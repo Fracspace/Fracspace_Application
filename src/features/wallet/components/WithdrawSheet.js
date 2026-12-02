@@ -46,6 +46,13 @@ function Field({label, error, ...input}) {
 
 function AmountStep({balance, win, amount, setAmount, onNext, onClose}) {
   const [err, setErr] = useState(null);
+  const input = useRef(null);
+  // Focus once the sheet has finished opening: autoFocus raised the keyboard
+  // before the sheet had measured itself, so it opened behind the keyboard.
+  useEffect(() => {
+    const t = setTimeout(() => input.current?.focus(), 450);
+    return () => clearTimeout(t);
+  }, []);
   const [shakeStyle, shake] = useShake();
   const cap = withdrawCap(balance, win);
   const a = Number(amount) || 0;
@@ -79,7 +86,7 @@ function AmountStep({balance, win, amount, setAmount, onNext, onClose}) {
           placeholderTextColor="#3F3F46"
           style={[styles.amtInput, err && styles.bad]}
           accessibilityLabel="Amount"
-          autoFocus
+          ref={input}
         />
       </Animated.View>
       <Text variant="caption" center>
@@ -158,6 +165,11 @@ function AddAccountForm({onCancel, onContinue, busy}) {
 
 function OtpStep({channel, onVerify, onResend, onBack, busy}) {
   const [otp, setOtp] = useState('');
+  const input = useRef(null);
+  useEffect(() => {
+    const t = setTimeout(() => input.current?.focus(), 350);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <Animated.View entering={FadeInRight.duration(400)}>
       <View style={styles.titleRow}>
@@ -174,7 +186,7 @@ function OtpStep({channel, onVerify, onResend, onBack, busy}) {
         textContentType="oneTimeCode"
         autoComplete="sms-otp"
         maxLength={6}
-        autoFocus
+        ref={input}
         style={styles.otp}
         placeholder="••••••"
         placeholderTextColor="#3F3F46"
@@ -271,7 +283,7 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({email, phone, ba
   };
 
   return (
-    <Sheet ref={ref} onDismiss={reset}>
+    <Sheet ref={ref} onDismiss={reset} dismissible={!busy}>
       {step === 'amount' && <AmountStep balance={balance} win={win} amount={amount} setAmount={setAmount} onNext={goAccount} onClose={close} />}
 
       {step === 'account' && (

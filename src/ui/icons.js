@@ -49,14 +49,14 @@ export function Icon({name, size = 20, color = colors.white, strokeWidth}) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       {icon.s.map((sh, i) => {
-        const common = {key: i, stroke: color, strokeWidth: sh.w ?? sw, strokeLinecap: 'round', strokeLinejoin: 'round', fill: sh.fill ? color : 'none'};
+        const common = {stroke: color, strokeWidth: sh.w ?? sw, strokeLinecap: 'round', strokeLinejoin: 'round', fill: sh.fill ? color : 'none'};
         if (sh.type === 'rect') {
-          return <Rect {...common} x={sh.x} y={sh.y} width={sh.width} height={sh.height} rx={sh.rx} />;
+          return <Rect key={i} {...common} x={sh.x} y={sh.y} width={sh.width} height={sh.height} rx={sh.rx} />;
         }
         if (sh.type === 'circle') {
-          return <Circle {...common} cx={sh.cx} cy={sh.cy} r={sh.r} />;
+          return <Circle key={i} {...common} cx={sh.cx} cy={sh.cy} r={sh.r} />;
         }
-        return <Path {...common} d={sh.d} />;
+        return <Path key={i} {...common} d={sh.d} />;
       })}
     </Svg>
   );

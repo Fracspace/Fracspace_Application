@@ -41,6 +41,7 @@ export const OtpSheet = forwardRef(function OtpSheet({destination, onVerify, onR
   return (
     <Sheet
       ref={ref}
+      onOpen={() => input.current?.focus()}
       onDismiss={() => {
         setCode('');
         setBusy(false);
@@ -69,7 +70,6 @@ export const OtpSheet = forwardRef(function OtpSheet({destination, onVerify, onR
           textContentType="oneTimeCode"
           autoComplete="sms-otp"
           maxLength={6}
-          autoFocus
           style={styles.hidden}
           caretHidden
         />

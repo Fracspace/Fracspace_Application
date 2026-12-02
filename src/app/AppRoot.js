@@ -3,13 +3,8 @@
 // App.js still owns the outer providers: Redux, AppContext, gesture root,
 // NavigationContainer, deep links, push notifications.
 import React from 'react';
-import {SheetProvider} from '@ui';
 import {TabNavigator} from './navigation/TabNavigator';
 
 export default function AppRoot() {
-  return (
-    <SheetProvider>
-      <TabNavigator />
-    </SheetProvider>
-  );
+  return <TabNavigator />;
 }

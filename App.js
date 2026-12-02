@@ -25,6 +25,8 @@ import { applyStatusBarForRoute } from './Screen/utils/statusBar';
 import { trackEvent, trackScreen } from './Screen/utils/analytics';
 import { recoverOpenBookings, watchOpenBookings } from './Screen/Version2_O/SpecialSection/api/recover';
 import './Screen/flags/flagStore'; // app flags: saved copy now, fresh copy in the background
+// New UI (Variant B): sheet + toast hosts, a pass-through while NEW_UI is off.
+import UIProviders from './src/app/UIProviders';
 
 // OTA updates: Stallion on both platforms.
 import * as Stallion from 'react-native-stallion';
@@ -621,7 +623,9 @@ const App = () => {
                   }
                 }}
               >
-                <NavigationStack />
+                <UIProviders>
+                  <NavigationStack />
+                </UIProviders>
               </NavigationContainer>
               </ErrorBoundary>
               {!isConnected && (

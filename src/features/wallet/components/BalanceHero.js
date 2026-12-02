@@ -3,7 +3,7 @@
 // that drops into the pocket's notch, and the balance + Withdraw button.
 import React, {useState} from 'react';
 import {Image, StyleSheet, View} from 'react-native';
-import Animated, {FadeInDown, useAnimatedStyle} from 'react-native-reanimated';
+import Animated, {Easing, FadeInDown, useAnimatedStyle} from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, {Defs, LinearGradient as SvgLinear, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
 import {E, Icon, PressScale, Text, colors, fonts, kf, radii, useLoop, useReducedMotion} from '@ui';
@@ -68,8 +68,8 @@ function GoldCard({reduced}) {
   }));
   return (
     <Animated.View entering={reduced ? undefined : FadeInDown.delay(300).springify().damping(12)} style={[styles.card, styles.gold]}>
-      <Animated.View style={[StyleSheet.absoluteFill, a]}>
-        <LinearGradient colors={['#F8E7B4', '#E2C27A', '#B8924F']} locations={[0, 0.45, 1]} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={[StyleSheet.absoluteFill, styles.cardRadius]} />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.cardClip, a]}>
+        <LinearGradient colors={['#F8E7B4', '#E2C27A', '#B8924F']} locations={[0, 0.45, 1]} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={['#FFF1C4', '#C9A24A']} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={styles.chip} />
         <Svg width={18} height={18} viewBox="0 0 24 24" style={styles.nfc}>
           <Path d="M8.5 7.5a6 6 0 0 1 0 9M12 5a9.5 9.5 0 0 1 0 14M5 10a2.5 2.5 0 0 1 0 4" stroke="rgba(26,22,17,0.55)" strokeWidth={2} strokeLinecap="round" fill="none" />
@@ -86,7 +86,10 @@ function GoldCard({reduced}) {
   );
 }
 
-// Coin falls into the notch over 4.5s; burst dots fire as it lands.
+// Coin falls into the notch over 4.5s and slips into the pocket: it is drawn
+// under the front pocket (like the board's DOM order), so the last part of
+// the drop disappears behind it. Burst dots fire above the slot as it lands.
+const COIN_EASE = Easing.bezierFn(0.55, 0, 0.45, 1); // w5coin timing function
 const BURST = [
   [-22, -14],
   [22, -14],
@@ -99,8 +102,12 @@ function Coin() {
   const a = useAnimatedStyle(() => {
     const v = p.value;
     return {
-      opacity: v > 0.69 ? 0 : kf(v, [[0, 0], [0.14, 1], [0.68, 1]]),
-      transform: [{translateY: kf(v, [[0, -36], [0.52, 67], [0.68, 112]], E.easeInOut)}, {rotateY: `${kf(v, [[0, 0], [0.52, 360], [0.68, 540]])}deg`}],
+      opacity: v > 0.69 ? 0 : kf(v, [[0, 0], [0.14, 1], [0.68, 1]], COIN_EASE),
+      transform: [
+        {perspective: 400},
+        {translateY: kf(v, [[0, -36], [0.52, 67], [0.68, 112]], COIN_EASE)},
+        {rotateY: `${kf(v, [[0, 0], [0.52, 360], [0.68, 540]], COIN_EASE)}deg`},
+      ],
     };
   });
   return (
@@ -142,12 +149,16 @@ function pocketPath(w) {
   const c = w / 2;
   return `M22 0 H${c - 30} A30 30 0 0 0 ${c + 30} 0 H${w - 22} A22 22 0 0 1 ${w} 22 V${POCKET_H - 26} A26 26 0 0 1 ${w - 26} ${POCKET_H} H26 A26 26 0 0 1 0 ${POCKET_H - 26} V22 A22 22 0 0 1 22 0 Z`;
 }
-/** Dashed stitch 8pt inside, with its own wider notch (r38 centred 8pt above the top). */
+/**
+ * Dashed stitch 8pt inside the pocket. Like the board's CSS mask (a r38 circle
+ * centred on the pocket's top edge), the stitch simply stops short of the
+ * notch, leaving an 8pt gap, instead of following it.
+ */
 function stitchPath(w) {
   const c = w / 2;
-  const dx = 34.5; // where a r38 circle at y=-8 crosses y=8
+  const dx = Math.sqrt(38 * 38 - 8 * 8); // where the r38 circle crosses the stitch line (y = 8)
   const b = POCKET_H - 8;
-  return `M24 8 H${c - dx} A38 38 0 0 0 ${c + dx} 8 H${w - 24} A16 16 0 0 1 ${w - 8} 24 V${b - 20} A20 20 0 0 1 ${w - 28} ${b} H28 A20 20 0 0 1 8 ${b - 20} V24 A16 16 0 0 1 24 8 Z`;
+  return `M${c + dx} 8 H${w - 24} A16 16 0 0 1 ${w - 8} 24 V${b - 20} A20 20 0 0 1 ${w - 28} ${b} H28 A20 20 0 0 1 8 ${b - 20} V24 A16 16 0 0 1 24 8 H${c - dx}`;
 }
 
 export function BalanceHero({balance, lastQuarter, onWithdraw, withdrawDisabled}) {
@@ -191,7 +202,7 @@ export function BalanceHero({balance, lastQuarter, onWithdraw, withdrawDisabled}
           <Text variant="label" style={styles.balLabel}>
             Wallet balance
           </Text>
-          <Text style={styles.balance} adjustsFontSizeToFit numberOfLines={1}>
+          <Text style={styles.balance} numberOfLines={1}>
             {balance}
           </Text>
           <View style={styles.row}>
@@ -226,7 +237,7 @@ const styles = StyleSheet.create({
   back: {...StyleSheet.absoluteFillObject, borderRadius: 26, overflow: 'hidden', borderWidth: 1, borderColor: colors.whiteA(0.1)},
   star: {position: 'absolute', width: 20, height: 20},
   card: {position: 'absolute', left: '50%', marginLeft: -CARD_W / 2, width: CARD_W, height: CARD_H, borderRadius: 14, overflow: 'hidden'},
-  cardRadius: {borderRadius: 14},
+  cardClip: {borderRadius: 14, overflow: 'hidden'},
   blue: {top: 12, borderWidth: 1, borderColor: 'rgba(160,185,255,0.35)'},
   blueTag: {position: 'absolute', right: 14, top: 12, fontFamily: fonts.extrabold, fontSize: 8.5, letterSpacing: 2, color: 'rgba(255,255,255,0.75)'},
   gold: {top: 20, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 9, shadowOffset: {width: 0, height: 8}, elevation: 6, overflow: 'visible'},
@@ -234,14 +245,14 @@ const styles = StyleSheet.create({
   nfc: {position: 'absolute', left: 52, top: 17},
   cardLogo: {position: 'absolute', right: 14, top: 14, height: 14, width: 56, tintColor: '#000', opacity: 0.55},
   goldTag: {position: 'absolute', left: 16, top: 48, fontFamily: fonts.extrabold, fontSize: 8, letterSpacing: 1.76, color: 'rgba(26,22,17,0.5)'},
-  sheen: {position: 'absolute', top: -30, width: 100, height: 210},
-  coin: {position: 'absolute', top: 0, left: '50%', marginLeft: -17, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', zIndex: 3},
+  sheen: {position: 'absolute', top: -30, width: 100, height: 210}, // clipped by cardClip
+  coin: {position: 'absolute', top: 0, left: '50%', marginLeft: -17, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', zIndex: 1, elevation: 8}, // over the cards (elevation 6), under the pocket (zIndex 2, elevation 10)
   coinGlyph: {fontFamily: fonts.extrabold, fontSize: 16, color: '#6B4A1C'},
   burst: {position: 'absolute', top: POCKET_TOP - 2, left: '50%', marginLeft: -2, width: 4, height: 4, borderRadius: 2, backgroundColor: '#FFE6B0', zIndex: 4},
   front: {position: 'absolute', left: 0, right: 0, bottom: 0, height: POCKET_H, zIndex: 2, shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 13, shadowOffset: {width: 0, height: -10}, elevation: 10},
   frontBody: {flex: 1, paddingTop: 30, paddingHorizontal: 20, paddingBottom: 18},
   balLabel: {color: colors.periwinkleSoft},
-  balance: {fontFamily: fonts.extrabold, fontSize: 34, letterSpacing: -0.68, color: '#F2F2F2', marginTop: 4},
+  balance: {fontFamily: fonts.extrabold, fontSize: 34, lineHeight: 42, letterSpacing: -0.68, color: '#F2F2F2', marginTop: 4, includeFontPadding: false},
   row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12},
   lq: {flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1},
   lqIcon: {width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(110,231,160,0.16)', borderWidth: 1, borderColor: 'rgba(110,231,160,0.35)'},

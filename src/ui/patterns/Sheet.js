@@ -1,11 +1,13 @@
-import React, {forwardRef, useCallback} from 'react';
-import {StyleSheet, View} from 'react-native';
+import React, {forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState} from 'react';
+import {BackHandler, StyleSheet, View} from 'react-native';
+import {NavigationContext} from '@react-navigation/native';
 import LinearGradient from 'react-native-linear-gradient';
 import BottomSheet, {BottomSheetBackdrop, BottomSheetModal, BottomSheetView} from '@gorhom/bottom-sheet';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, glassGradient, radii, spacing} from '../theme';
 
 // `.sh` + `.scrim2` + `.grab2` from the boards, on top of @gorhom/bottom-sheet.
-// Needs <SheetProvider> (BottomSheetModalProvider) above it; AppRoot adds it.
+// Needs <SheetProvider> above it: src/app/UIProviders.js mounts one for the whole app.
 
 function SheetBackground({style}) {
   return (
@@ -21,6 +23,11 @@ function Backdrop(props) {
 
 const common = {
   backgroundComponent: SheetBackground,
+  // Sheet rises with the keyboard and returns to its own height when the
+  // keyboard closes (without 'restore' it stayed tall and left a gap). The app
+  // is edge-to-edge, so the window doesn't resize: keep the default adjustPan.
+  keyboardBehavior: 'interactive',
+  keyboardBlurBehavior: 'restore',
   handleIndicatorStyle: {width: 40, height: 5, borderRadius: 3, backgroundColor: colors.whiteA(0.18)},
   enableDynamicSizing: true,
   enablePanDownToClose: true,
@@ -29,13 +36,63 @@ const common = {
 /**
  * Modal sheet (withdraw, filters, confirmations). Open it with
  * `ref.current.present()` and close with `ref.current.dismiss()`.
- * Content sizes the sheet unless `snapPoints` is passed.
+ * Content sizes the sheet unless `snapPoints` is passed. `onOpen` fires once it
+ * has settled open (focus inputs there, not with autoFocus).
  */
-export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss, contentStyle}, ref) {
-  const backdrop = useCallback(p => <Backdrop {...p} />, []);
+export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss, onOpen, dismissible = true, contentStyle}, ref) {
+  const modal = useRef(null);
+  const [open, setOpen] = useState(false);
+  const backdrop = useCallback(p => <Backdrop {...p} pressBehavior={dismissible ? 'close' : 'none'} />, [dismissible]);
+  const insets = useSafeAreaInsets();
+  // The sheet host sits above navigation (UIProviders), so the screen
+  // underneath can't see it. Without these, Android back navigated the screen
+  // and the sheet stayed open on top of the next one.
+  const navigation = useContext(NavigationContext);
+
+  useImperativeHandle(ref, () => ({
+    present: (...a) => modal.current?.present(...a),
+    dismiss: (...a) => modal.current?.dismiss(...a),
+    close: (...a) => modal.current?.close(...a),
+    expand: (...a) => modal.current?.expand(...a),
+    snapToIndex: (...a) => modal.current?.snapToIndex(...a),
+  }));
+
+  // Hardware back closes the sheet first (ignored while it can't be dismissed, e.g. submitting).
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (dismissible) {
+        modal.current?.dismiss();
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, dismissible]);
+
+  // Leaving the screen (tab switch, push, back) takes its sheet with it.
+  useEffect(() => navigation?.addListener?.('blur', () => modal.current?.dismiss()), [navigation]);
+
   return (
-    <BottomSheetModal ref={ref} {...common} snapPoints={snapPoints} enableDynamicSizing={!snapPoints} backdropComponent={backdrop} onDismiss={onDismiss}>
-      <BottomSheetView style={[styles.content, contentStyle]}>{children}</BottomSheetView>
+    <BottomSheetModal
+      ref={modal}
+      {...common}
+      enablePanDownToClose={dismissible}
+      snapPoints={snapPoints}
+      enableDynamicSizing={!snapPoints}
+      backdropComponent={backdrop}
+      onDismiss={() => {
+        setOpen(false);
+        onDismiss?.();
+      }}
+      onChange={i => {
+        setOpen(i >= 0);
+        if (i >= 0) {
+          onOpen?.();
+        }
+      }}>
+      <BottomSheetView style={[styles.content, {paddingBottom: 24 + insets.bottom}, contentStyle]}>{children}</BottomSheetView>
     </BottomSheetModal>
   );
 });
