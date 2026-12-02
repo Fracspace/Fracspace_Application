@@ -8,7 +8,7 @@ import {BackIcon, GlassCard, Icon, IconButton, PressScale, SectionHeader, Text, 
 import {CONTACT} from '../policies';
 
 const HERO = require('@assets/images/about-hero.jpg');
-const WORDMARK = require('@assets/images/fracspace-wordmark.png');
+const WORDMARK = require('@assets/images/fracspace-logo.png');
 
 const STATS = [
   ['200+', 'Fractions sold'],
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   hero: {height: 360, overflow: 'hidden', borderBottomLeftRadius: 32, borderBottomRightRadius: 32, backgroundColor: colors.bgRaised},
   back: {position: 'absolute', left: 16},
   heroText: {position: 'absolute', left: 20, right: 20, bottom: 24},
-  wordmark: {height: 22, width: 131, tintColor: colors.white},
+  wordmark: {height: 22, width: 88},
   heroTitle: {fontFamily: fonts.extrabold, fontSize: 27, lineHeight: 31, letterSpacing: -0.54, color: colors.white, marginTop: 14},
   lead: {fontFamily: fonts.regular, fontSize: 14, lineHeight: 23, color: '#D6CFC3', paddingTop: 20},
   stats: {flexDirection: 'row', marginTop: 18, borderRadius: 22, backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},

@@ -4,6 +4,8 @@ import BookingHistory from '../BookingHistory';
 import WalletAmount from '../Version2_O/WalletAmount';
 import SiteHistory from '../SiteHistory';
 import Profile from '../Profile';
+// New UI takes over these routes when NEW_UI is on (src/app/screens.js).
+import { uiScreen } from '../../src/app/screens';
 // import ProfileScreen from './ProfileScreen';
 // import SiteVisitHis from './SiteVisitHis';
 // import PurchaseHistory from './PurchaseHistory';
@@ -30,8 +32,8 @@ export default function ProfileStack() {
         <Stack.Screen name='CoinHistory' component={CoinHistory}/> */}
 
         <Stack.Screen name="Profile" component={Profile} options={{headerShown: false}}/>
-        <Stack.Screen name="BookingHistory" component={BookingHistory} options={{headerShown: false}}/>
-        <Stack.Screen name="WalletAmount" component={WalletAmount} options={{headerShown: false}}/>
+        <Stack.Screen name="BookingHistory" component={uiScreen('BookingHistory', BookingHistory)} options={{headerShown: false}}/>
+        <Stack.Screen name="WalletAmount" component={uiScreen('WalletAmount', WalletAmount)} options={{headerShown: false}}/>
         <Stack.Screen name="SiteHistory" component={SiteHistory} options={{headerShown: false}}/>
     </Stack.Navigator>
   );

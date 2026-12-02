@@ -3,7 +3,7 @@ import {Image, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {Icon, IconButton, colors, spacing} from '@ui';
 
-const WORDMARK = require('@assets/images/fracspace-wordmark.png');
+const WORDMARK = require('@assets/images/fracspace-logo.png');
 
 /** `.hdr.hfix` on HomeV3B: logo left, Saved + Notifications glass buttons right. */
 export function HomeHeader({hasUnread = false}) {
@@ -26,7 +26,7 @@ export function HomeHeader({hasUnread = false}) {
 
 const styles = StyleSheet.create({
   hdr: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.gutter, paddingTop: 16, paddingBottom: 10},
-  logo: {height: 26, width: 155, tintColor: colors.white},
+  logo: {height: 26, width: 104},
   actions: {flexDirection: 'row', gap: 8},
   dot: {position: 'absolute', top: 11, right: 12, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.periwinkle, borderWidth: 2, borderColor: colors.glassBottom},
 });

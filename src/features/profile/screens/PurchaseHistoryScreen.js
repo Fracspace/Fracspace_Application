@@ -1,0 +1,300 @@
+import React, {useCallback, useMemo, useState} from 'react';
+import {ActivityIndicator, Image, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
+import Animated, {FadeInDown, useAnimatedStyle} from 'react-native-reanimated';
+import LinearGradient from 'react-native-linear-gradient';
+import Svg, {Path} from 'react-native-svg';
+import {useFocusEffect} from '@react-navigation/native';
+import {useSelector} from 'react-redux';
+import {Button, ConfirmDialog, GlassCard, Header, Icon, Pill, Screen, Text, colors, fonts, radii, spacing, useLoop, useToast} from '@ui';
+import {useSession} from '@hooks/useSession';
+import {inr, priceLabel} from '@utils/money';
+import {cancelBooking, fetchBookings} from '../purchases';
+
+const FILTERS = [
+  ['all', 'All'],
+  ['action', 'Needs action'],
+  ['progress', 'In progress'],
+  ['done', 'Allotted'],
+];
+const TONE = {
+  ok: ['rgba(110,231,160,0.12)', colors.positiveBright],
+  bad: ['rgba(255,120,110,0.12)', colors.negative],
+  warn: ['rgba(242,184,92,0.12)', colors.goldDeep],
+  neutral: ['rgba(245,245,247,0.12)', colors.ink],
+};
+const PILL = {
+  ok: ['rgba(110,231,160,0.1)', colors.positiveBright],
+  fail: ['rgba(255,120,110,0.12)', colors.negative],
+  wait: [colors.whiteA(0.06), colors.label],
+};
+
+function Spinner() {
+  const p = useLoop(1600);
+  const a = useAnimatedStyle(() => ({transform: [{rotate: `${p.value * 360}deg`}]}));
+  return (
+    <Animated.View style={a}>
+      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+        <Path d="M12 3a9 9 0 1 1-9 9" stroke={colors.goldDeep} strokeWidth={2.6} strokeLinecap="round" />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+function StepIcon({state}) {
+  if (state === 'ok') {
+    return (
+      <View style={[styles.si, styles.siOk]}>
+        <Icon name="check" size={14} color={colors.onInk} strokeWidth={3} />
+      </View>
+    );
+  }
+  if (state === 'fail') {
+    return (
+      <View style={[styles.si, styles.siFail]}>
+        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+          <Path d="M7 7l10 10M17 7 7 17" stroke="#FF8A7E" strokeWidth={2.6} strokeLinecap="round" />
+        </Svg>
+      </View>
+    );
+  }
+  if (state === 'proc') {
+    return (
+      <View style={[styles.si, styles.siProc]}>
+        <Spinner />
+      </View>
+    );
+  }
+  return <View style={[styles.si, styles.siWait]} />;
+}
+
+const initialsOf = n =>
+  String(n)
+    .split(/\s+/)
+    .slice(0, 3)
+    .map(w => w[0] || '')
+    .join('')
+    .toUpperCase();
+
+function BookingCard({c, listing, i, onCancel}) {
+  const [bg, fg] = TONE[c.badge.tone];
+  return (
+    <Animated.View entering={FadeInDown.delay(i * 60).duration(500)}>
+      <GlassCard inset>
+        <View style={styles.bkh}>
+          <View style={styles.thumb}>
+            {listing?.image?.Image1 ? (
+              <Image source={{uri: listing.image.Image1}} style={StyleSheet.absoluteFill} />
+            ) : (
+              <LinearGradient colors={['#1E3A4A', '#10202A']} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={[StyleSheet.absoluteFill, styles.center]}>
+                <Text style={styles.initials}>{initialsOf(c.name)}</Text>
+              </LinearGradient>
+            )}
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.name} numberOfLines={2}>
+              {c.name}
+            </Text>
+            <Text variant="caption" numberOfLines={1}>
+              {[c.location, listing?.FC_Price && `Frac value ${priceLabel(listing.FC_Price)}`].filter(Boolean).join(' · ')}
+            </Text>
+          </View>
+          <View style={[styles.badge, {backgroundColor: bg}]}>
+            <Text style={[styles.badgeText, {color: fg}]}>{c.badge.label}</Text>
+          </View>
+        </View>
+        <View style={styles.tl}>
+          {c.steps.map((s, k) => {
+            const [pb, pf] = PILL[s.state] || PILL.wait;
+            return (
+              <View key={s.title} style={[styles.step, k > 0 && styles.stepDiv]}>
+                {k < c.steps.length - 1 && <View style={styles.connector} />}
+                <StepIcon state={s.state} />
+                <View style={styles.flex}>
+                  <View style={styles.stepTop}>
+                    <Text style={[styles.stepTitle, s.state === 'wait' && styles.stepWait]}>{s.title}</Text>
+                    {s.amountKey && c.amount ? <Text style={styles.stepAmt}>{inr(c.amount)}</Text> : null}
+                  </View>
+                  <View style={[styles.spill, {backgroundColor: pb}]}>
+                    <Text style={[styles.spillText, {color: pf}]}>{s.pill}</Text>
+                  </View>
+                  {s.note ? (
+                    <Text variant="caption" style={styles.note}>
+                      {s.note}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+        {c.canCancel && (
+          <View style={styles.cancel}>
+            <Button variant="ghost" size="sm" title="Cancel booking" onPress={() => onCancel(c)} />
+            <Text variant="caption" style={styles.cancelNote}>
+              Free cancellation ends in {c.cancelDays} day{c.cancelDays === 1 ? '' : 's'}. Platform fee is non-refundable.
+            </Text>
+          </View>
+        )}
+      </GlassCard>
+    </Animated.View>
+  );
+}
+
+/** Purchase history (PurchaseHistoryV2B + legacy cancel). Route: BookingHistory. */
+export function PurchaseHistoryScreen() {
+  const toast = useToast();
+  const {email} = useSession();
+  const allRaw = useSelector(s => s.home?.AllProperties);
+  const byId = useMemo(() => new Map((allRaw || []).map(p => [p._id, p])), [allRaw]);
+  const [cards, setCards] = useState(null);
+  const [error, setError] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const [refreshing, setRefreshing] = useState(false);
+  const [toCancel, setToCancel] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setCards(await fetchBookings(email));
+      setError(false);
+    } catch (e) {
+      setError(true);
+      setCards(prev => prev ?? []);
+    }
+  }, [email]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const list = cards ?? [];
+  const counts = {total: list.length, done: list.filter(c => c.group === 'done').length, action: list.filter(c => c.group === 'action').length};
+  const shown = filter === 'all' ? list : list.filter(c => c.group === filter);
+
+  const confirmCancel = async () => {
+    setCancelling(true);
+    try {
+      toast(await cancelBooking(email, toCancel), {duration: 2500});
+      setToCancel(null);
+      load();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
+  return (
+    <Screen withTabBar={false} header={<Header title="Purchase history" back />}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}>
+        {cards === null ? (
+          <ActivityIndicator color={colors.text} style={styles.loading} />
+        ) : list.length === 0 ? (
+          <GlassCard style={styles.emptyAll}>
+            <Text style={styles.emptyTitle}>{error ? 'Couldn’t load your bookings' : 'No bookings yet'}</Text>
+            <Text variant="caption" center>
+              {error ? 'Pull down to try again.' : 'Frac bookings you make will show up here.'}
+            </Text>
+          </GlassCard>
+        ) : (
+          <>
+            <Animated.View entering={FadeInDown.duration(800)} style={styles.sum}>
+              {[
+                [counts.total, 'Bookings'],
+                [counts.done, 'Allotted'],
+                [counts.action, 'Need action'],
+              ].map(([v, l], k) => (
+                <View key={l} style={[styles.sumCell, k > 0 && styles.sumDiv]}>
+                  <Text style={[styles.sumVal, k === 2 && v > 0 && styles.sumWarn]}>{v}</Text>
+                  <Text variant="caption" style={styles.sumLabel}>
+                    {l}
+                  </Text>
+                </View>
+              ))}
+            </Animated.View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              {FILTERS.map(([k, l]) => (
+                <Pill key={k} label={l} selected={filter === k} onPress={() => setFilter(k)} />
+              ))}
+            </ScrollView>
+            <View style={styles.list}>
+              {shown.length ? (
+                shown.map((c, i) => <BookingCard key={c.id} c={c} i={i} listing={byId.get(c.propertyId)} onCancel={setToCancel} />)
+              ) : (
+                <GlassCard style={styles.empty}>
+                  <Text style={styles.emptyTitle}>Nothing here yet</Text>
+                  <Text variant="caption" center>
+                    Bookings in this stage will appear here.
+                  </Text>
+                </GlassCard>
+              )}
+            </View>
+          </>
+        )}
+      </ScrollView>
+      <ConfirmDialog
+        visible={!!toCancel}
+        title="Cancel this booking?"
+        message={toCancel ? `Cancel your booking for ${toCancel.name}? The platform fee is non-refundable.` : ''}
+        confirmLabel="Cancel booking"
+        cancelLabel="Keep it"
+        busy={cancelling}
+        onCancel={() => setToCancel(null)}
+        onConfirm={confirmCancel}
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: {flex: 1, minWidth: 0},
+  center: {alignItems: 'center', justifyContent: 'center'},
+  scroll: {paddingBottom: 60},
+  loading: {marginTop: 60},
+  sum: {flexDirection: 'row', marginTop: 8, marginHorizontal: spacing.gutter, borderRadius: 20, backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
+  sumCell: {flex: 1, padding: 14, alignItems: 'center'},
+  sumDiv: {borderLeftWidth: 1, borderLeftColor: colors.hairline},
+  sumVal: {fontFamily: fonts.extrabold, fontSize: 20, color: colors.white},
+  sumWarn: {color: colors.negative},
+  sumLabel: {fontSize: 11, marginTop: 2},
+  chips: {gap: 8, paddingHorizontal: spacing.gutter, paddingTop: 16},
+  list: {gap: 14, paddingHorizontal: spacing.gutter, paddingTop: 14},
+  bkh: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.hairline},
+  thumb: {width: 48, height: 48, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.bgRaised},
+  initials: {fontFamily: fonts.extrabold, fontSize: 12, letterSpacing: 0.72, color: '#9FD3E8'},
+  name: {fontFamily: fonts.bold, fontSize: 14.5, lineHeight: 19, color: colors.white},
+  badge: {height: 24, paddingHorizontal: 9, borderRadius: 8, justifyContent: 'center', maxWidth: 120},
+  badgeText: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: 0.6},
+  tl: {paddingVertical: 6, paddingHorizontal: 16},
+  step: {flexDirection: 'row', gap: 14, paddingVertical: 12},
+  stepDiv: {borderTopWidth: 1, borderTopColor: colors.whiteA(0.05)},
+  connector: {position: 'absolute', left: 13, top: 42, bottom: -12, width: 2, borderLeftWidth: 2, borderStyle: 'dotted', borderLeftColor: colors.whiteA(0.18)},
+  si: {width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center'},
+  siOk: {backgroundColor: colors.ink},
+  siFail: {backgroundColor: 'rgba(255,120,110,0.14)', borderWidth: 1, borderColor: 'rgba(255,120,110,0.6)'},
+  siProc: {backgroundColor: 'rgba(242,184,92,0.12)', borderWidth: 1, borderColor: 'rgba(242,184,92,0.6)'},
+  siWait: {borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.whiteA(0.22)},
+  stepTop: {flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8},
+  stepTitle: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
+  stepWait: {color: colors.navText},
+  stepAmt: {fontFamily: fonts.semibold, fontSize: 12, color: colors.muted},
+  spill: {alignSelf: 'flex-start', height: 22, paddingHorizontal: 9, borderRadius: radii.pill, justifyContent: 'center', marginTop: 6},
+  spillText: {fontFamily: fonts.bold, fontSize: 10.5},
+  note: {lineHeight: 17, marginTop: 6},
+  cancel: {gap: 8, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4},
+  cancelNote: {fontSize: 11},
+  empty: {padding: 28, alignItems: 'center', gap: 6},
+  emptyAll: {margin: spacing.gutter, marginTop: 40, padding: 28, alignItems: 'center', gap: 6},
+  emptyTitle: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
+});

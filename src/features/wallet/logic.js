@@ -1,0 +1,180 @@
+// Pure wallet rules (no React, no network) so they can be unit-tested.
+// Ported from Screen/Version2_O/WalletAmount.js; differences are noted inline.
+
+export const WITHDRAW_LIMIT = 100000; // ₹1,00,000 per rolling 48 hours
+export const WINDOW_MS = 48 * 60 * 60 * 1000;
+
+const num = v => {
+  const n = Number(String(v ?? '').replace(/[^\d.-]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
+
+const isWithdrawal = t => t?.transactionType === 'withdrawal' || t?.type === 'withdraw';
+
+// Legacy used completedAt only, so a request still processing (no completedAt)
+// didn't count toward the limit. Prefer when it was asked for.
+const startedAt = t => Date.parse(t?.initiatedAt || t?.completedAt);
+
+/**
+ * The rolling 48-hour withdrawal window.
+ * → {active, requested, left, endsAt, msLeft}
+ */
+export function withdrawalWindow(transactions = [], now = Date.now()) {
+  const recent = transactions
+    .filter(isWithdrawal)
+    .map(t => ({at: startedAt(t), amount: num(t.amount)}))
+    .filter(t => Number.isFinite(t.at) && now - t.at < WINDOW_MS && now >= t.at)
+    .sort((a, b) => a.at - b.at);
+  if (!recent.length) {
+    return {active: false, requested: 0, left: WITHDRAW_LIMIT, endsAt: null, msLeft: 0};
+  }
+  const requested = recent.reduce((s, t) => s + t.amount, 0);
+  const endsAt = recent[0].at + WINDOW_MS;
+  return {
+    active: true,
+    requested,
+    left: Math.max(0, WITHDRAW_LIMIT - requested),
+    endsAt,
+    msLeft: Math.max(0, endsAt - now),
+  };
+}
+
+/** Largest amount the user may request right now. */
+export const withdrawCap = (balance, win) => Math.max(0, Math.min(num(balance), win.left));
+
+/** Why `amount` can't be withdrawn, or null. */
+export function amountError(amount, balance, win) {
+  const a = num(amount);
+  if (!a) {
+    return null;
+  }
+  if (a > num(balance)) {
+    return 'That’s more than your wallet balance';
+  }
+  if (a > win.left) {
+    return win.active ? `You can withdraw up to ₹${win.left.toLocaleString('en-IN')} until your 48-hr limit resets` : 'You can withdraw up to ₹1,00,000 at a time';
+  }
+  return null;
+}
+
+/** "47:59:59" (hours can exceed 24). */
+export function clock(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const p = n => String(n).padStart(2, '0');
+  return [p(Math.floor(s / 3600)), p(Math.floor((s % 3600) / 60)), p(s % 60)];
+}
+
+// Status / stage chips. Unknown values fall back to a grey chip with the raw text.
+const TONE = {
+  success: 'ok',
+  completed: 'ok',
+  credited: 'ok',
+  processing: 'wait',
+  pending: 'wait',
+  initiated: 'wait',
+  requested: 'wait',
+  failed: 'bad',
+  rejected: 'bad',
+  cancelled: 'bad',
+  canceled: 'bad',
+  reversed: 'bad',
+};
+export function chip(value) {
+  const v = String(value || '').trim();
+  if (!v) {
+    return null;
+  }
+  return {label: v.charAt(0).toUpperCase() + v.slice(1).toLowerCase(), tone: TONE[v.toLowerCase()] || 'wait'};
+}
+
+const IST = 'Asia/Kolkata';
+const dayKey = d => d.toLocaleDateString('en-CA', {timeZone: IST}); // YYYY-MM-DD in IST
+
+/** Group transactions of one kind by IST day, newest first. */
+export function groupHistory(transactions = [], kind = 'withdrawal', now = new Date()) {
+  const rows = transactions
+    .filter(t => (kind === 'withdrawal' ? t?.transactionType === 'withdrawal' : t?.transactionType === 'deposit'))
+    .map(t => ({t, at: new Date(t.completedAt || t.initiatedAt)}))
+    .filter(r => !Number.isNaN(r.at.getTime()))
+    .sort((a, b) => b.at - a.at);
+  const today = dayKey(now);
+  const yesterday = dayKey(new Date(now.getTime() - 864e5));
+  const groups = [];
+  rows.forEach(({t, at}) => {
+    const k = dayKey(at);
+    let g = groups[groups.length - 1];
+    if (!g || g.key !== k) {
+      const label = k === today ? 'Today' : k === yesterday ? 'Yesterday' : at.toLocaleDateString('en-IN', {timeZone: IST, day: 'numeric', month: 'long', year: 'numeric'});
+      g = {key: k, label, items: []};
+      groups.push(g);
+    }
+    const concert = /^concert/i.test(t.reason || '') || !!t.relatedBookingId;
+    g.items.push({
+      id: t._id || `${k}-${g.items.length}`,
+      type: t.transactionType === 'deposit' ? 'Payout' : 'Withdrawal',
+      amount: num(t.amount),
+      status: chip(t.status),
+      stage: t.transactionType === 'withdrawal' ? chip(t.stage) : null,
+      date: at.toLocaleDateString('en-GB', {timeZone: IST, day: '2-digit', month: 'short', year: 'numeric'}),
+      time: at.toLocaleTimeString('en-GB', {timeZone: IST, hour: '2-digit', minute: '2-digit', hour12: false}),
+      note: t.description || null,
+      concert,
+      raw: t,
+    });
+  });
+  return groups;
+}
+
+/** Bank accounts, primary first. Falls back to the single `bankDetails`. */
+export function accountsOf(info) {
+  const list = Array.isArray(info?.bankDetailsList) && info.bankDetailsList.length ? info.bankDetailsList : info?.bankDetails?.accountNumber ? [{...info.bankDetails, isPrimary: true}] : [];
+  return list
+    .filter(a => a?.accountNumber)
+    .map(a => ({
+      number: String(a.accountNumber),
+      mask: `••${String(a.accountNumber).slice(-4)}`,
+      bank: a.bankName || 'Bank account',
+      name: a.accountHolderName || '',
+      ifsc: a.ifscCode || '',
+      primary: !!a.isPrimary,
+    }))
+    .sort((a, b) => Number(b.primary) - Number(a.primary));
+}
+
+/** Quarter cards; per-property amounts don't exist in the API, so rows show name + image only. */
+export function quartersOf(info) {
+  return (info?.quarterlyPayouts || []).map((q, i) => ({
+    key: `${q.quarterName || 'q'}-${i}`,
+    name: q.quarterName || '—',
+    total: num(q.amount),
+    withdrawn: !!q.debited,
+    properties: (q.properties?.length ? q.properties : info?.propertyDetails || []).map((p, j) => ({
+      key: `${p.propertyName || 'p'}-${j}`,
+      name: p.propertyName || 'Property',
+      image: p.propertyImage || null,
+    })),
+  }));
+}
+
+export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+
+/** Field errors for a new bank account ({} when valid). Legacy checked only name + bank. */
+export function accountErrors({bank, name, number, ifsc}) {
+  const e = {};
+  if (!String(bank || '').trim()) {
+    e.bank = 'Enter the bank name';
+  }
+  if (String(name || '').trim().length < 2) {
+    e.name = 'Enter the account holder’s name';
+  }
+  if (!/^\d{9,18}$/.test(String(number || ''))) {
+    e.number = 'Account number should be 9–18 digits';
+  }
+  if (!IFSC_RE.test(String(ifsc || '').toUpperCase())) {
+    e.ifsc = 'IFSC looks like HDFC0001234';
+  }
+  return e;
+}
+
+/** OTP goes by SMS to Indian numbers, else by email (legacy rule). */
+export const otpChannel = phone => (String(phone || '').startsWith('+91') ? 'sms' : 'email');

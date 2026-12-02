@@ -6,10 +6,12 @@
 // push notification and deep link opens the new design.
 import React from 'react';
 import {SheetProvider, ToastProvider} from '@ui';
-import {AboutScreen, PoliciesScreen, PrivacyDataScreen} from '@features/profile';
+import {AboutScreen, PoliciesScreen, PrivacyDataScreen, PurchaseHistoryScreen} from '@features/profile';
 import {NotificationsScreen} from '@features/notifications';
 import {SavedScreen} from '@features/saved';
 import {PostcardScreen} from '@features/postcard';
+import {WalletScreen} from '@features/wallet';
+import {CoOwnScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
 import {NEW_UI} from './config';
 
 /**
@@ -39,6 +41,12 @@ const OVERRIDES = {
   NotificationsScreen: withProviders(NotificationsScreen),
   Like: withProviders(SavedScreen),
   Blogs: withProviders(PostcardScreen),
+  Owned: withProviders(CoOwnScreen), // Portfolio tab root
+  Dashboard: withProviders(InvestmentScreen), // per-property, params {ownedProDetails}
+  MonthlyInsight: withProviders(TransferScreen, {step: 'hub'}), // Exit & transfer hub
+  Transfer: withProviders(TransferScreen, {step: 'choose'}),
+  BookingHistory: withProviders(PurchaseHistoryScreen),
+  WalletAmount: withProviders(WalletScreen), // inside the Wallet tab (verified users; others still see ProfileVerification)
 };
 
 /** The new screen for a legacy route when NEW_UI is on, else the legacy one. */
@@ -52,5 +60,6 @@ export const NEW_ROUTES = NEW_UI
       {name: 'Policies', component: withProviders(PoliciesScreen)},
       {name: 'PrivacyData', component: withProviders(PrivacyDataScreen)},
       {name: 'Postcard', component: withProviders(PostcardScreen)},
+      {name: 'ExitV2', component: withProviders(ExitScreen)},
     ]
   : [];

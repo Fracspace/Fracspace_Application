@@ -24,3 +24,43 @@ export {
   Like as AddLike,
   DisLike,
 } from '../../Screen/Services/UserApi';
+
+// Wallet (same calls as Screen/Version2_O/WalletAmount.js).
+export {
+  GetWalletInfo,
+  GetWalletTransaction,
+  SendOtpForVerification,
+  SendOtpForVerificationToEmail,
+  VerifyOtp,
+  VerifyOtpAndStoreMessageEmail,
+  UploadBankData,
+  SetPrimaryAccount,
+  RequestForWithdrawal,
+} from '../../Screen/Services/UserApi';
+
+// Portfolio (Owned.js / Dashboard.js).
+export {RentalData} from '../../Screen/Services/UserApi';
+export {fetchProperties} from '../../Screen/redux/reducer/homeReducer';
+
+// Exit, transfer (Dashboard.js / MonthlyInsight.js / Transfer.js) and purchase history (BookingHistory.js).
+export {
+  GetFeedbackFormForExit,
+  SubmitFeedbackForm,
+  SendConfirmationOTP,
+  SendConfirmationOTPEmail,
+  VerifyOtpAndStoreMessage,
+  TransferPropertyOTP,
+  TransferPropertyOTPVerify,
+  TransferProperty,
+  GetBookingDetails,
+  GetBookingCancleedCoOwned,
+} from '../../Screen/Services/UserApi';
+export {profileDetails} from '../../Screen/redux/reducer/profileReducer';
+export {
+  BOOKING_STAGE,
+  BOOKING_STATUS,
+  normalizeBookingStatus,
+  getBookingStageIndex,
+  getRemainingCancellationDays,
+  canCancelBooking,
+} from '../../Screen/constants/bookingEnums';

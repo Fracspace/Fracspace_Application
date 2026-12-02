@@ -12,6 +12,7 @@ const PREVIEW = [
   ['About Fracspace', 'Aboutus', undefined],
   ['Policies', 'Policies', undefined],
   ['Privacy & data', 'PrivacyData', undefined],
+  ['Purchase history', 'BookingHistory', undefined],
   ['Postcard · Varanasi', 'Postcard', {id: 'varanasi'}],
   ['Postcard · Sri Lanka', 'Postcard', {id: 'srilanka'}],
   ['Postcard · South India', 'Postcard', {id: 'south-india'}],

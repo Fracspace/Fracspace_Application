@@ -1,0 +1,134 @@
+import React, {useEffect, useMemo} from 'react';
+import {FlatList, StyleSheet, View} from 'react-native';
+import Animated, {FadeInDown} from 'react-native-reanimated';
+import Svg, {Defs, Ellipse, RadialGradient, Stop} from 'react-native-svg';
+import {useNavigation} from '@react-navigation/native';
+import {useDispatch, useSelector} from 'react-redux';
+import {Screen, SectionHeader, Text, colors, fonts, spacing, useToast} from '@ui';
+import {fetchProperties} from '@legacy/index';
+import {useSession} from '@hooks/useSession';
+import {inrOrText, inrShort} from '@utils/money';
+import {holdingsOf} from '../logic';
+import {DiscoverCard, EmptyPortfolio, HoldingCard, PassportCard} from '../components/Cards';
+import {EarningsCard} from '../components/EarningsCard';
+
+function TopGlow() {
+  return (
+    <Svg width="100%" height={320} style={styles.glow} pointerEvents="none">
+      <Defs>
+        <RadialGradient id="g" cx="70%" cy="0%" rx="90%" ry="70%">
+          <Stop offset="0" stopColor="rgb(110,140,255)" stopOpacity={0.16} />
+          <Stop offset="0.45" stopColor="rgb(110,140,255)" stopOpacity={0.04} />
+          <Stop offset="0.75" stopColor="rgb(110,140,255)" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Ellipse cx="70%" cy={0} rx="90%" ry={224} fill="url(#g)" />
+    </Svg>
+  );
+}
+
+const rise = i => FadeInDown.delay(50 + i * 100).duration(800);
+
+/** Portfolio tab root (CoOwnV2B). */
+export function CoOwnScreen() {
+  const nav = useNavigation();
+  const toast = useToast();
+  const dispatch = useDispatch();
+  const {user, verified, ownedProperties} = useSession();
+  const allRaw = useSelector(s => s.home?.AllProperties);
+  const all = useMemo(() => allRaw || [], [allRaw]);
+  const holdings = useMemo(() => holdingsOf(ownedProperties), [ownedProperties]);
+  const ownedIds = useMemo(() => new Set(holdings.map(h => h.id)), [holdings]);
+  const discover = useMemo(() => all.filter(p => !ownedIds.has(p._id)).slice(0, 8), [all, ownedIds]);
+  const investedTotal = holdings.reduce((s, h) => s + h.invested, 0);
+
+  useEffect(() => {
+    if (!all.length) {
+      dispatch(fetchProperties());
+    }
+  }, [all.length, dispatch]);
+
+  const explore = () => nav.navigate('HomeStack');
+
+  // Legacy rule: unverified users see the empty state even if they own property.
+  if (!verified || !holdings.length) {
+    return (
+      <Screen scroll>
+        <TopGlow />
+        <EmptyPortfolio onExplore={explore} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen scroll>
+      <TopGlow />
+      <Animated.Text entering={rise(0)} style={styles.title}>
+        Build your wealth, together.
+      </Animated.Text>
+
+      <Animated.View entering={rise(1)} style={styles.pad24}>
+        <PassportCard holdings={holdings} onPress={() => toast('Co-own Passport is coming soon')} />
+      </Animated.View>
+
+      <Animated.View entering={rise(2)} style={styles.pad14}>
+        <EarningsCard
+          qPaymentInfo={user?.QPaymentInfo}
+          invested={investedTotal ? inrShort(investedTotal) : user?.investedAmount ? String(user.investedAmount) : null}
+          earned={inrOrText(user?.currentAmount) || null}
+        />
+      </Animated.View>
+
+      <Animated.View entering={rise(3)}>
+        <View style={styles.propsHead}>
+          <Text style={styles.propsTitle}>Your properties</Text>
+          <Text variant="caption">
+            {holdings.length} · {inrShort(investedTotal)} invested
+          </Text>
+        </View>
+        <FlatList
+          horizontal
+          data={holdings}
+          keyExtractor={h => String(h.id)}
+          renderItem={({item}) => <HoldingCard h={item} onPress={() => nav.navigate('Dashboard', {ownedProDetails: item.raw})} />}
+          contentContainerStyle={styles.rail}
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={222}
+          decelerationRate="fast"
+        />
+      </Animated.View>
+
+      {discover.length > 0 && (
+        <View style={styles.grow}>
+          <SectionHeader title="Grow your passport" kicker={null} actionLabel="View all →" onAction={explore} />
+          <Text variant="small" color="muted" style={styles.growSub}>
+            Each new destination adds a stamp
+          </Text>
+          <FlatList
+            horizontal
+            data={discover}
+            keyExtractor={p => String(p._id)}
+            renderItem={({item}) => <DiscoverCard p={item} onPress={() => nav.navigate('Property', {details: item, Id: item._id})} />}
+            contentContainerStyle={styles.rail2}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={238}
+            decelerationRate="fast"
+          />
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  glow: {position: 'absolute', top: 0, left: 0},
+  title: {fontFamily: fonts.bold, fontSize: 17, lineHeight: 22, letterSpacing: -0.17, color: colors.text, textAlign: 'center', paddingTop: 28, paddingHorizontal: spacing.gutter},
+  pad24: {paddingTop: 24, paddingHorizontal: spacing.gutter},
+  pad14: {paddingTop: 14, paddingHorizontal: spacing.gutter},
+  propsHead: {flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: spacing.gutter, marginTop: 14, marginBottom: 12},
+  propsTitle: {fontFamily: fonts.extrabold, fontSize: 16, color: colors.white},
+  rail: {gap: 12, paddingHorizontal: spacing.gutter, paddingBottom: 6},
+  grow: {paddingTop: 34},
+  growSub: {paddingHorizontal: spacing.gutter, marginTop: -10, marginBottom: 14},
+  rail2: {gap: 14, paddingHorizontal: spacing.gutter},
+});

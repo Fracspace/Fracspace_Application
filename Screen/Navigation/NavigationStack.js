@@ -302,7 +302,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="Owned"
-          component={Owned}
+          component={uiScreen('Owned', Owned)}
           options={{ headerShown: false }}
         />
         {/* 2nd Phase */}
@@ -318,7 +318,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="Dashboard"
-          component={Dashboard}
+          component={uiScreen('Dashboard', Dashboard)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
@@ -363,7 +363,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="BookingHistory"
-          component={BookingHistory}
+          component={uiScreen('BookingHistory', BookingHistory)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
@@ -499,12 +499,12 @@ useEffect(() => {
         />
         <Stack.Screen
           name="MonthlyInsight"
-          component={MonthlyInsight}
+          component={uiScreen('MonthlyInsight', MonthlyInsight)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
           name="Transfer"
-          component={Transfer}
+          component={uiScreen('Transfer', Transfer)}
           options={{ headerShown: false }}
         />
         <Stack.Screen

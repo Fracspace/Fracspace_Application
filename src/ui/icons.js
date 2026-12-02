@@ -36,6 +36,7 @@ const ICONS = {
   calendar: {w: 1.8, s: [{type: 'rect', x: 4, y: 5, width: 16, height: 15, rx: 2.5}, P('M8 3v4M16 3v4M4 10h16')]},
   sparkle: {w: 1.8, s: [P('M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6')]},
   gift: {w: 1.8, s: [{type: 'rect', x: 3.5, y: 8, width: 17, height: 12, rx: 2}, P('M3.5 12h17M12 8v12M12 8S10.5 4 8 4.5 7 8 12 8Zm0 0s1.5-4 4-3.5S17 8 12 8Z')]},
+  bank: {w: 1.8, s: [P('M3 10 12 4l9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18')]},
   trash: {w: 1.9, s: [P('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')]},
 };
 
