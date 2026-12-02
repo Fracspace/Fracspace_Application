@@ -64,6 +64,7 @@ import BottomNavigations from './BottomNavigation';
 // New UI (Variant B): the only place legacy code reaches into src/. See src/app/config.js.
 import { NEW_UI } from '../../src/app/config';
 import NewAppRoot from '../../src/app/AppRoot';
+import { uiScreen, NEW_ROUTES } from '../../src/app/screens';
 import LiveStream from '../Version2_O/altaira/LiveStream';
 import EnquirtyFS from '../Version2_O/EnquirtyFS';
 import VerificationOrWallet from './VerificationOrWallet';
@@ -231,6 +232,7 @@ useEffect(() => {
           component={LoginPage}
           options={{ headerShown: false }}
         /> */}
+        {NEW_ROUTES.map(r => <Stack.Screen key={r.name} name={r.name} component={r.component} options={{ headerShown: false }} />)}
         <Stack.Screen
           name="BottomNavigations"
           component={NEW_UI ? NewAppRoot : BottomNavigations}
@@ -295,7 +297,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="Like"
-          component={Like}
+          component={uiScreen('Like', Like)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
@@ -306,12 +308,12 @@ useEffect(() => {
         {/* 2nd Phase */}
         <Stack.Screen
           name="Privacy"
-          component={Privacy}
+          component={uiScreen('Privacy', Privacy)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
           name="Aboutus"
-          component={Aboutus}
+          component={uiScreen('Aboutus', Aboutus)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
@@ -351,7 +353,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="TermsAndCondition"
-          component={TermsAndCondition}
+          component={uiScreen('TermsAndCondition', TermsAndCondition)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
@@ -507,12 +509,12 @@ useEffect(() => {
         />
         <Stack.Screen
           name="NotificationsScreen"
-          component={NotificationsScreen}
+          component={uiScreen('NotificationsScreen', NotificationsScreen)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
           name="Blogs"
-          component={Blogs}
+          component={uiScreen('Blogs', Blogs)}
           options={{ headerShown: false }}
         />
         <Stack.Screen

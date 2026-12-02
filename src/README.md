@@ -18,7 +18,10 @@ src/
 1. `src/ui` imports nothing from features, services, sdui, app or legacy code.
 2. A feature imports another feature only through its `index.js` (`@features/home`).
 3. `src/` imports legacy code only through `@legacy/index`.
-4. `Screen/` never imports from `src/`. The one exception is the `NEW_UI` switch in `Screen/Navigation/NavigationStack.js`.
+4. `Screen/` never imports from `src/`, except from `src/app/`:
+   - `config.js` and `AppRoot.js`, for the `NEW_UI` switch in `NavigationStack.js`;
+   - `screens.js`, where a legacy route is registered as `component={uiScreen('Privacy', Privacy)}` so the new screen answers the old route name. Add new takeovers to `OVERRIDES` there.
+   `src/legacy/stacks.js` (the legacy tab stacks) is imported only by the tab navigator. Features must never import it, or the imports form a cycle.
 5. Use the aliases (`@ui`, `@sdui`, `@features/*`, `@services/*`, `@legacy/*`, `@assets/*` …), never `../../../`.
 6. Keep screens small: they compose sections and components, logic goes in hooks, and API calls go in the feature's `api.js`.
 
@@ -43,4 +46,4 @@ features/<name>/
 
 ## Trying the new UI
 
-Set `NEW_UI = true` in `src/app/config.js`. After login, the new tab bar and Home load. The other tabs still show their legacy stacks until they are redesigned.
+Set `NEW_UI = true` in `src/app/config.js`. After login, the new tab bar and Home load, and every route listed in `src/app/screens.js` opens its new screen. Everything else is still the legacy UI.

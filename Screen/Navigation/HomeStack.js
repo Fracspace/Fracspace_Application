@@ -19,6 +19,8 @@ import InteriorFSec from '../Version2_O/InteriorFSec';
 import InteriorFormThird from '../Version2_O/InteriorFormThird';
 import Locationview from '../Version2_O/Locationview';
 import Like from '../Like';
+// New UI takes over these routes when NEW_UI is on (src/app/screens.js).
+import { uiScreen } from '../../src/app/screens';
 import ConcertDetails from '../Version2_O/Concert/ConcertDetails';
 import ConcertBookings from '../Version2_O/Concert/ConcertBookings';
 import ConcertBookingDetail from '../Version2_O/Concert/ConcertBookingDetail';
@@ -41,7 +43,7 @@ export default function HomeStack() {
         <Stack.Screen name="Book" component={Book} />
         <Stack.Screen name="Enquirenew" component={Enquirenew} />
         <Stack.Screen name="Review" component={Review} />
-        <Stack.Screen name="Like" component={Like} />
+        <Stack.Screen name="Like" component={uiScreen('Like', Like)} />
 
         {/* ------ Altaira ----- */}
         <Stack.Screen name="LableProperty" component={LableProperty}/>
@@ -73,7 +75,7 @@ export default function HomeStack() {
         <Stack.Screen name="EnquirtyFS" component={EnquirtyFS}/>
 
 
-        <Stack.Screen name="Blogs" component={Blogs}/>
+        <Stack.Screen name="Blogs" component={uiScreen('Blogs', Blogs)}/>
         {/* <Stack.Screen name="CoOwnHomePage" component={CoOwnHomePage}/> */}
         {/* <Stack.Screen name="PropertyListing" component={PropertyListing} />
         <Stack.Screen name="CoOwnPropDetail" component={CoOwnPropDetail} />

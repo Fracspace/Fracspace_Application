@@ -12,9 +12,15 @@ export {useFlag} from '../../Screen/flags/useFlag';
 // Firebase analytics helpers
 export {trackEvent, trackScreen} from '../../Screen/utils/analytics';
 
-// Tab stacks the new tab bar still hosts until each tab is redesigned.
-export {default as LegacyHomeStack} from '../../Screen/Navigation/HomeStack';
-export {default as LegacyWalletTab} from '../../Screen/Navigation/VerificationOrWallet';
-export {default as LegacyHubStack} from '../../Screen/Navigation/SpecialSectionStack';
-export {default as LegacyPortfolioStack} from '../../Screen/Navigation/DashboardStack';
-export {default as LegacyProfileStack} from '../../Screen/Navigation/ProfileStack';
+// Session / user (email, profile, owned properties) lives in the old AppContext.
+export {AppContext} from '../../Screen/Context/AppContext';
+
+// Endpoints not yet moved to the shared client (old axios helpers, return {data}).
+export {
+  GetAllNotification,
+  MonitorNotification,
+  DeleteNotification,
+  LikeData,
+  Like as AddLike,
+  DisLike,
+} from '../../Screen/Services/UserApi';

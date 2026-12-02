@@ -4,7 +4,7 @@ import React from 'react';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {HomeScreen} from '@features/home';
-import {LegacyHomeStack, LegacyHubStack, LegacyPortfolioStack, LegacyProfileStack, LegacyWalletTab} from '@legacy/index';
+import {LegacyHomeStack, LegacyHubStack, LegacyPortfolioStack, LegacyProfileStack, LegacyWalletTab} from '@legacy/stacks';
 import {colors} from '@ui';
 import {TabBar} from './TabBar';
 import {ROUTES} from './routes';
