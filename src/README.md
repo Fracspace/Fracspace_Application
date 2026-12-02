@@ -47,3 +47,7 @@ features/<name>/
 ## Trying the new UI
 
 Set `NEW_UI = true` in `src/app/config.js`. After login, the new tab bar and Home load, and every route listed in `src/app/screens.js` opens its new screen. Everything else is still the legacy UI.
+
+## Android text gotcha
+
+Don't use `adjustsFontSizeToFit` on Android: it shrinks the text box and clips the bottom of the glyphs (commas end up looking like dots). Give big numbers a fixed `lineHeight` with `includeFontPadding: false`, and use `numberOfLines={1}` if needed.

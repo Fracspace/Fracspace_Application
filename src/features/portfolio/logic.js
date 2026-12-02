@@ -29,6 +29,15 @@ export function parseQuarter(label) {
     const fy = startMonth >= 3 ? yr + 1 : yr;
     return {q, fy};
   }
+  // A single month: "Nov'24", "Nov 2024", "November 2024". Fracspace payout
+  // quarters don't follow Apr–Mar, so this only places the payout in a
+  // financial year; the label itself is shown as sent (monthOnly).
+  m = s.toLowerCase().match(/^([a-z]{3})[a-z]*\s*['’]?\s*(\d{2}|\d{4})$/);
+  if (m && MONTHS.includes(m[1])) {
+    const month = MONTHS.indexOf(m[1]);
+    const yr = Number(m[2]) < 100 ? 2000 + Number(m[2]) : Number(m[2]);
+    return {q: month >= 3 ? Math.floor((month - 3) / 3) + 1 : 4, fy: month >= 3 ? yr + 1 : yr, month, monthOnly: true};
+  }
   return null;
 }
 
@@ -46,14 +55,15 @@ export function quarterlySeries(qPaymentInfo = []) {
       const p = parseQuarter(raw);
       return {
         label: String(raw),
-        short: p ? `Q${p.q} ${FY_SHORT(p.fy)}` : String(raw),
-        range: p ? `${RANGES[p.q - 1]} ${String(p.q === 4 ? p.fy : p.fy - 1).slice(-2)}` : String(raw),
+        short: p && !p.monthOnly ? `Q${p.q} ${FY_SHORT(p.fy)}` : String(raw),
+        range: p && !p.monthOnly ? `${RANGES[p.q - 1]} ${String(p.q === 4 ? p.fy : p.fy - 1).slice(-2)}` : String(raw),
+        month: p?.month ?? null,
         fy: p?.fy ?? null,
         q: p?.q ?? null,
         amount: num(x?.value),
       };
     })
-    .sort((a, b) => (a.fy && b.fy ? a.fy - b.fy || a.q - b.q : 0));
+    .sort((a, b) => (a.fy && b.fy ? a.fy - b.fy || a.q - b.q || (a.month ?? 0) - (b.month ?? 0) : 0));
 }
 
 /** Sum quarters into financial years (only if every label parsed). */
@@ -179,4 +189,19 @@ export function bookingsOf(data = []) {
       amount: num(b.rentalAmount),
     };
   });
+}
+
+/**
+ * The backend's `location` is often a full address
+ * ("265P+HX7, Panniyar P.O, …, Munnar, Kerala 685619"); cards show the town.
+ */
+export function shortCity(location) {
+  const parts = String(location || '')
+    .split(',')
+    .map(p => p.replace(/\d{5,6}/g, '').trim())
+    .filter(p => /^[A-Za-z][A-Za-z .'-]*$/.test(p));
+  if (parts.length >= 2) {
+    return parts[parts.length - 2];
+  }
+  return parts[0] || String(location || '').split(',')[0].trim();
 }

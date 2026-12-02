@@ -84,3 +84,32 @@ describe('holdings and bookings', () => {
     expect(b).toMatchObject({initials: 'AR', nights: 2, via: 'MAKEMYTRIP', amount: 4905});
   });
 });
+
+describe('shortCity', () => {
+  const {shortCity} = require('../src/features/portfolio/logic');
+  it('picks the town out of a full address', () => {
+    expect(shortCity('265P+HX7, Panniyar P.O, Chundal, Pooppara, Munnar, Kerala 685619')).toBe('Munnar');
+    expect(shortCity('Hyderabad')).toBe('Hyderabad');
+    expect(shortCity('')).toBe('');
+  });
+});
+
+describe('month-style payout labels', () => {
+  it('places "Nov\'24"-style labels in a financial year but keeps the label', () => {
+    expect(parseQuarter("Nov'24")).toMatchObject({fy: 2025, monthOnly: true});
+    expect(parseQuarter('Feb 2025')).toMatchObject({fy: 2025, monthOnly: true});
+    expect(parseQuarter("May'26")).toMatchObject({fy: 2027, monthOnly: true});
+    const q = quarterlySeries([
+      {label: "May'26", value: 500},
+      {label: "Nov'24", value: 22400},
+      {label: "Feb'25", value: 29600},
+      {label: "May'25", value: 10100},
+    ]);
+    expect(q.map(x => x.short)).toEqual(["Nov'24", "Feb'25", "May'25", "May'26"]);
+    expect(yearlySeries(q).map(y => [y.fy, y.amount])).toEqual([
+      [2025, 52000],
+      [2026, 10100],
+      [2027, 500],
+    ]);
+  });
+});

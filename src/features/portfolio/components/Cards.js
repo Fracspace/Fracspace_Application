@@ -1,11 +1,12 @@
 // Portfolio cards: passport teaser, owned-property card, discover card.
-import React from 'react';
+import React, {useState} from 'react';
 import {Image, StyleSheet, View} from 'react-native';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
 import {Button, Icon, Pill, PressScale, Text, colors, fonts, kf, radii, useLoop} from '@ui';
 import {inr, priceLabel} from '@utils/money';
+import {shortCity} from '../logic';
 
 const AVATAR_TONES = [
   ['#E6E6E6', '#10163F'],
@@ -13,15 +14,14 @@ const AVATAR_TONES = [
   ['#F6E3E0', '#8A2A1E'],
 ];
 
-const initials = name =>
-  String(name || '')
-    .replace(/fracspace|by|–|-/gi, ' ')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(w => w[0] || '')
-    .join('')
-    .toUpperCase() || '•';
+/** Stamp initials: "HILLTOP BY FRACSPACE" → "HI", "FRACSPACE ABODE-I" → "AB", "Altaira" → "AL". */
+const initials = name => {
+  const words = String(name || '')
+    .replace(/fracspace|\bby\b/gi, ' ')
+    .split(/[\s–-]+/)
+    .filter(w => /[a-z]/i.test(w) && !/^(i|ii|iii|iv)$/i.test(w));
+  return (words[0] || '•').slice(0, 2).toUpperCase();
+};
 
 function PassportBook() {
   const p = useLoop(4000, {alternate: true});
@@ -40,16 +40,21 @@ function PassportBook() {
 
 /** `.pcard`: Co-own Passport teaser. Stamps = owned properties' initials. */
 export function PassportCard({holdings, onPress}) {
+  // Drawn at the card's real width: a fixed 350-wide viewBox was cropped and cut
+  // off the frame's left edge on narrower phones.
+  const [w, setW] = useState(0);
   return (
     <PressScale to={0.96} onPress={onPress} accessibilityRole="button" accessibilityLabel="Co-own Passport">
-      <View style={styles.pcard}>
+      <View style={styles.pcard} onLayout={e => setW(e.nativeEvent.layout.width)}>
         <LinearGradient colors={['#1A2152', '#10163F', '#090C24']} locations={[0, 0.45, 1]} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={StyleSheet.absoluteFill} />
-        <Svg width="100%" height={150} viewBox="0 0 350 150" preserveAspectRatio="xMaxYMid slice" style={StyleSheet.absoluteFill}>
-          {[44, 68, 92, 116].map(r => (
-            <Circle key={r} cx={300} cy={75} r={r} stroke="#fff" strokeOpacity={0.07} fill="none" />
-          ))}
-          <Rect x={8} y={8} width={334} height={134} rx={18} stroke="#fff" strokeOpacity={0.3} fill="none" />
-        </Svg>
+        {w > 0 && (
+          <Svg width={w} height={150} style={StyleSheet.absoluteFill}>
+            {[44, 68, 92, 116].map(r => (
+              <Circle key={r} cx={w - 52} cy={75} r={r} stroke="#fff" strokeOpacity={0.07} fill="none" />
+            ))}
+            <Rect x={8.5} y={8.5} width={w - 17} height={133} rx={18} stroke="#fff" strokeOpacity={0.3} fill="none" />
+          </Svg>
+        )}
         <View style={styles.pLeft}>
           <View>
             <Text style={styles.brand}>FRACSPACE</Text>
@@ -99,7 +104,11 @@ export function HoldingCard({h, onPress}) {
             </View>
           </View>
           <View style={styles.meta}>
-            {h.city ? <Text style={styles.metaText}>{h.city}</Text> : null}
+            {h.city ? (
+              <Text style={[styles.metaText, styles.shrink]} numberOfLines={1}>
+                {shortCity(h.city)}
+              </Text>
+            ) : null}
             {h.city && h.fracs ? <View style={styles.sep} /> : null}
             {h.fracs ? <Text style={styles.metaText}>{`${h.fracs} frac${h.fracs === 1 ? '' : 's'}`}</Text> : null}
           </View>
@@ -189,6 +198,7 @@ const styles = StyleSheet.create({
   ppcName: {flex: 1, fontFamily: fonts.bold, fontSize: 17, lineHeight: 20, color: colors.white},
   arrowTile: {width: 38, height: 38, borderRadius: radii.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2E2E33', borderWidth: 1, borderColor: colors.borderSoft},
   meta: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  shrink: {flexShrink: 1},
   metaText: {fontFamily: fonts.regular, fontSize: 12, color: colors.label},
   sep: {width: 1, height: 12, backgroundColor: colors.whiteA(0.25)},
   invested: {fontFamily: fonts.bold, fontSize: 13.5, color: colors.periwinkle},

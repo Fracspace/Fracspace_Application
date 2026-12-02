@@ -28,3 +28,14 @@ describe('inrOrText', () => {
     expect(inrOrText('')).toBe('');
   });
 });
+
+describe('groupIN', () => {
+  const {groupIN, inr} = require('../src/utils/money');
+  it('groups without Intl', () => {
+    expect(groupIN(62657)).toBe('62,657');
+    expect(groupIN(288269)).toBe('2,88,269');
+    expect(groupIN(15400000)).toBe('1,54,00,000');
+    expect(groupIN(999)).toBe('999');
+    expect(inr(1234.5, {paise: true})).toBe('₹1,234.50');
+  });
+});

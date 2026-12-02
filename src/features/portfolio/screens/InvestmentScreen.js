@@ -21,7 +21,7 @@ import {BackIcon, Button, ConfirmDialog, E, GlassCard, Icon, IconButton, Pill, P
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, priceLabel} from '@utils/money';
-import {STAGES, holdingsOf, ordinal, ownershipSince, yearsWord} from '../logic';
+import {STAGES, holdingsOf, ordinal, ownershipSince, shortCity, yearsWord} from '../logic';
 import {GuestBookings} from '../components/GuestBookings';
 
 const TABS = [
@@ -34,7 +34,7 @@ function Tile({label, value, tone}) {
   return (
     <View style={styles.tile}>
       <Text variant="label">{label}</Text>
-      <Text style={[styles.tileVal, tone && {color: tone}]} adjustsFontSizeToFit numberOfLines={1}>
+      <Text style={[styles.tileVal, tone && {color: tone}]} numberOfLines={1}>
         {value}
       </Text>
     </View>
@@ -171,7 +171,8 @@ export function InvestmentScreen({route}) {
     );
   }
 
-  const docs = owned.ownershipDocuments || [];
+  // The API can repeat a URL; show each document once.
+  const docs = [...new Set((owned.ownershipDocuments || []).filter(Boolean))];
   const eligible = !!owned.eligibleToResell;
   const pending = !!h.exit;
 
@@ -194,7 +195,7 @@ export function InvestmentScreen({route}) {
           <IconButton overPhoto accessibilityLabel="Back" onPress={() => nav.goBack()} style={[styles.heroBack, {top: insets.top + 8}]}>
             <BackIcon />
           </IconButton>
-          {h.city ? <Pill variant="photo" label={h.city} left={<Icon name="pin" size={12} color={colors.ink} strokeWidth={2.2} />} style={styles.city} /> : null}
+          {h.city ? <Pill variant="photo" label={shortCity(h.city)} left={<Icon name="pin" size={12} color={colors.ink} strokeWidth={2.2} />} style={styles.city} /> : null}
         </View>
 
         <Animated.View entering={FadeInDown.delay(50).duration(800)} style={styles.titleBlock}>
@@ -268,7 +269,9 @@ export function InvestmentScreen({route}) {
                 </Text>
                 <GlassCard inset style={styles.mt12}>
                   {docs.map((url, i) => {
-                    const [title, short] = docLabel(url);
+                    const [base, short] = docLabel(url);
+                    const same = docs.filter(u => docLabel(u)[0] === base);
+                    const title = same.length > 1 ? `${base} ${same.indexOf(url) + 1}` : base;
                     return (
                       <Pressable key={url} onPress={() => nav.navigate('DisplayDoc', {Link: url})} style={[styles.doc, i > 0 && styles.divider]} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
                         <View style={styles.docIcon}>
@@ -343,7 +346,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 12,
-    backgroundColor: 'rgba(17,17,19,0.94)',
+    backgroundColor: colors.bg, // solid: the board's blur isn't available on Android, and see-through text showed behind
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
   },
@@ -357,7 +360,7 @@ const styles = StyleSheet.create({
   tabs: {paddingTop: 18, paddingHorizontal: spacing.gutter},
   bento: {flexDirection: 'row', gap: 10, paddingTop: 16, paddingHorizontal: spacing.gutter},
   tile: {flex: 1, minHeight: 96, padding: 14, borderRadius: 22, justifyContent: 'space-between', backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
-  tileVal: {fontFamily: fonts.extrabold, fontSize: 20, color: colors.white},
+  tileVal: {fontFamily: fonts.extrabold, fontSize: 20, lineHeight: 26, color: colors.white, includeFontPadding: false},
   pad16: {paddingTop: 16, paddingHorizontal: spacing.gutter},
   insight: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,120,110,0.25)'},
   insightIcon: {width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,120,110,0.14)'},

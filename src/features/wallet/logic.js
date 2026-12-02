@@ -1,6 +1,8 @@
 // Pure wallet rules (no React, no network) so they can be unit-tested.
 // Ported from Screen/Version2_O/WalletAmount.js; differences are noted inline.
 
+import {inr} from '@utils/money';
+
 export const WITHDRAW_LIMIT = 100000; // ₹1,00,000 per rolling 48 hours
 export const WINDOW_MS = 48 * 60 * 60 * 1000;
 
@@ -52,7 +54,7 @@ export function amountError(amount, balance, win) {
     return 'That’s more than your wallet balance';
   }
   if (a > win.left) {
-    return win.active ? `You can withdraw up to ₹${win.left.toLocaleString('en-IN')} until your 48-hr limit resets` : 'You can withdraw up to ₹1,00,000 at a time';
+    return win.active ? `You can withdraw up to ${inr(win.left)} until your 48-hr limit resets` : 'You can withdraw up to ₹1,00,000 at a time';
   }
   return null;
 }

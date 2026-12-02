@@ -29,7 +29,9 @@ function styleFor(q) {
   if (q.type === 'text') {
     return 'text';
   }
-  if (q.options.length === 5) {
+  // Emoji row only for the 5-point satisfaction scale; other 5-option
+  // questions (e.g. the reason) are a 2-column list, as on the board.
+  if (q.options.length === 5 && /satisf/i.test(q.question)) {
     return 'emoji';
   }
   if (q.options.length <= 3 && q.options.every(o => String(o).length <= 16)) {
@@ -59,7 +61,7 @@ function Question({q, i, value, onChange}) {
                 <Pressable key={o} onPress={() => onChange(o)} style={[styles.emojiTile, on && styles.tileOn]} accessibilityRole="radio" accessibilityState={{checked: on}} accessibilityLabel={o}>
                   <Text style={[styles.emoji, !on && styles.emojiOff]}>{EMOJI[k]}</Text>
                   <Text style={[styles.emojiLabel, on && styles.labelOn]} numberOfLines={2}>
-                    {o}
+                    {String(o).replace(/^(very)\s+/i, '$1\n')}
                   </Text>
                 </Pressable>
               );
@@ -317,7 +319,7 @@ const styles = StyleSheet.create({
   tileOn: {borderColor: colors.ink, backgroundColor: 'rgba(245,245,247,0.08)'},
   labelOn: {color: colors.white},
   emojiRow: {flexDirection: 'row', gap: 6, marginTop: 16},
-  emojiTile: {flex: 1, height: 88, borderRadius: 16, alignItems: 'center', paddingTop: 12, paddingBottom: 8, paddingHorizontal: 2, backgroundColor: colors.bgRaised, borderWidth: 1.5, borderColor: colors.hairline},
+  emojiTile: {flex: 1, height: 88, borderRadius: 16, alignItems: 'center', paddingTop: 12, paddingBottom: 8, paddingHorizontal: 0, backgroundColor: colors.bgRaised, borderWidth: 1.5, borderColor: colors.hairline},
   emoji: {fontSize: 26},
   emojiOff: {opacity: 0.6},
   emojiLabel: {fontFamily: fonts.regular, fontSize: 9, lineHeight: 11, color: '#8E8E93', textAlign: 'center', marginTop: 6},

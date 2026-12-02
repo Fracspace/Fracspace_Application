@@ -29,6 +29,9 @@ export function Button({
 }) {
   const s = SIZES[size] ?? SIZES.md;
   const block = variant === 'block';
+  // A button given flex or alignSelf: 'stretch' (e.g. Cancel / Yes side by side) fills its space.
+  const st = StyleSheet.flatten(style) || {};
+  const fill = block || !!st.flex || st.alignSelf === 'stretch';
   const light = variant === 'primary' || block;
   const off = disabled || loading;
   const textColor = light ? colors.onInk : colors.text;
@@ -49,7 +52,7 @@ export function Button({
   const frame = [
     styles.base,
     {height: s.height, paddingHorizontal: s.paddingHorizontal, borderRadius: block ? radii.md : radii.pill},
-    block && styles.block,
+    fill && styles.block,
   ];
 
   return (

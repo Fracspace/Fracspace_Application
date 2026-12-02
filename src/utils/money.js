@@ -12,16 +12,30 @@ const toNumber = v => {
 /** True when `v` is a plain number or a numeric string like "1,20,000". */
 export const isNumeric = v => typeof v === 'number' || /^\s*-?[\d,.]+\s*$/.test(String(v ?? ''));
 
+/**
+ * 1234567 → "12,34,567" (Indian grouping). Done by hand: toLocaleString on
+ * Android's Hermes doesn't reliably honour 'en-IN' and printed "62.657".
+ */
+export function groupIN(int) {
+  const s = String(Math.trunc(Math.abs(int)));
+  if (s.length <= 3) {
+    return s;
+  }
+  const last3 = s.slice(-3);
+  const rest = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+  return `${rest},${last3}`;
+}
+
 /** ₹1,20,000 (whole rupees unless `paise` is set). */
 export function inr(v, {paise = false} = {}) {
   const n = toNumber(v);
   if (!Number.isFinite(n)) {
     return '';
   }
-  return `${n < 0 ? '−' : ''}₹${Math.abs(n).toLocaleString('en-IN', {
-    minimumFractionDigits: paise ? 2 : 0,
-    maximumFractionDigits: paise ? 2 : 0,
-  })}`;
+  const a = Math.abs(n);
+  const whole = paise ? Math.floor(a) : Math.round(a);
+  const frac = paise ? `.${String(Math.round((a - Math.floor(a)) * 100)).padStart(2, '0')}` : '';
+  return `${n < 0 ? '−' : ''}₹${groupIN(whole)}${frac}`;
 }
 
 /** ₹10 L, ₹1.25 Cr, ₹48,000 — for cards and chips. */
@@ -38,7 +52,7 @@ export function inrShort(v) {
   if (a >= 1e5) {
     return `${sign}₹${+(a / 1e5).toFixed(2)} L`;
   }
-  return `${sign}₹${a.toLocaleString('en-IN')}`;
+  return `${sign}₹${groupIN(Math.round(a))}`;
 }
 
 /** Formats a price the backend may send as a number or as display text. */

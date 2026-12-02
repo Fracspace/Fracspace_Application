@@ -82,6 +82,7 @@ export function EarningsCard({qPaymentInfo, invested, earned}) {
         {years && (
           <View style={styles.seg}>
             <SegmentedTabs
+              size="sm"
               options={[
                 {key: 'q', label: 'Quarterly'},
                 {key: 'y', label: 'Yearly'},
@@ -121,7 +122,7 @@ export function EarningsCard({qPaymentInfo, invested, earned}) {
             </View>
             <View style={styles.flex}>
               <Text variant="label">Total earnings</Text>
-              <Text style={styles.total} adjustsFontSizeToFit numberOfLines={1}>
+              <Text style={styles.total} numberOfLines={1}>
                 {inr(total)}
               </Text>
               <Text variant="caption" style={styles.sub}>
@@ -187,7 +188,7 @@ const styles = StyleSheet.create({
   faded: {opacity: 0.25},
   card: {padding: 18},
   head: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10},
-  seg: {width: 190},
+  seg: {},
   none: {alignItems: 'center', gap: 6, paddingVertical: 22},
   noneTitle: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
   row: {flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 14},
@@ -195,7 +196,7 @@ const styles = StyleSheet.create({
   centre: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24},
   centreLabel: {fontFamily: fonts.semibold, fontSize: 9.5, letterSpacing: 0.76, color: colors.label, textTransform: 'uppercase', textAlign: 'center'},
   centreValue: {fontFamily: fonts.extrabold, fontSize: 17, color: colors.white, marginTop: 2},
-  total: {fontFamily: fonts.extrabold, fontSize: 24, color: colors.white, marginTop: 4},
+  total: {fontFamily: fonts.extrabold, fontSize: 24, lineHeight: 30, color: colors.white, marginTop: 4, includeFontPadding: false},
   sub: {marginTop: 4},
   pager: {flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16},
   pg: {width: 32, height: 32, alignItems: 'center', justifyContent: 'center'},
