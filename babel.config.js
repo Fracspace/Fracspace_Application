@@ -8,6 +8,26 @@ module.exports = api => {
     presets: ['module:@react-native/babel-preset'],
     plugins: [
       ...(isProduction ? ['transform-remove-console'] : []),
+      // Short imports for the new UI in src/ (keep in sync with tsconfig.json paths).
+      [
+        'module-resolver',
+        {
+          root: ['.'],
+          extensions: ['.ios.js', '.android.js', '.js', '.jsx', '.ts', '.tsx', '.json'],
+          alias: {
+            '@app': './src/app',
+            '@ui': './src/ui',
+            '@sdui': './src/sdui',
+            '@features': './src/features',
+            '@services': './src/services',
+            '@legacy': './src/legacy',
+            '@store': './src/store',
+            '@hooks': './src/hooks',
+            '@utils': './src/utils',
+            '@assets': './src/assets',
+          },
+        },
+      ],
       // Must stay last.
       'react-native-reanimated/plugin',
     ],

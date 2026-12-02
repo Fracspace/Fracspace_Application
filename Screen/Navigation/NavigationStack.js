@@ -61,6 +61,9 @@ import PdfViewerScreen from '../Version2_O/PdfScreen';
 import AltairaExperience from '../Version2_O/altaira/AltairaExperience';
 import EdgeFab from '../Version2_O/altaira/FloatingButton';
 import BottomNavigations from './BottomNavigation';
+// New UI (Variant B): the only place legacy code reaches into src/. See src/app/config.js.
+import { NEW_UI } from '../../src/app/config';
+import NewAppRoot from '../../src/app/AppRoot';
 import LiveStream from '../Version2_O/altaira/LiveStream';
 import EnquirtyFS from '../Version2_O/EnquirtyFS';
 import VerificationOrWallet from './VerificationOrWallet';
@@ -230,7 +233,7 @@ useEffect(() => {
         /> */}
         <Stack.Screen
           name="BottomNavigations"
-          component={BottomNavigations}
+          component={NEW_UI ? NewAppRoot : BottomNavigations}
           options={{ headerShown: false }}
         />
         <Stack.Screen name="MembershipHome" component={MembershipHome} options={{headerShown:false}}/>

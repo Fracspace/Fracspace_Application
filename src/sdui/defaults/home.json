@@ -1,0 +1,15 @@
+{
+  "screen": "home",
+  "version": 0,
+  "sections": [
+    {"id": "home.announcements", "type": "announcements", "state": "live", "order": 10, "props": {}},
+    {"id": "home.recommended", "type": "recommended", "state": "live", "order": 20, "props": {"title": "Recommended for you", "limit": 6}},
+    {"id": "home.altaira", "type": "flagship", "state": "live", "order": 30, "props": {"propertySlug": "altaira"}},
+    {"id": "home.stays", "type": "stays", "state": "live", "order": 40, "props": {}},
+    {"id": "home.experience", "type": "experience", "state": "live", "order": 50, "props": {}},
+    {"id": "home.postcards", "type": "postcards", "state": "live", "order": 60, "props": {}},
+    {"id": "home.stories", "type": "stories", "state": "live", "order": 70, "props": {}},
+    {"id": "home.press", "type": "press", "state": "live", "order": 80, "props": {}},
+    {"id": "home.outro", "type": "outro", "state": "live", "order": 90, "props": {}}
+  ]
+}
