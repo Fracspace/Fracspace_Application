@@ -178,6 +178,14 @@ describe('toDetail', () => {
     expect(toDetail(P({investmentDetails: {show: true, broi: {...broi, percentage: null}}})).yield).toBe(null);
     expect(toDetail(P({investmentDetails: {show: false, broi}})).yield).toBe(null);
   });
+  it('falls back to yieldPct, hidden while ops leave it empty', () => {
+    expect(toDetail(P({yieldPct: 8})).yield).toEqual({pct: 8, label: 'yield', tenure: 'Annual', note: ''});
+    expect(toDetail(P({yieldPct: null})).yield).toBe(null);
+    expect(toDetail(P({yieldPct: ''})).yield).toBe(null);
+    expect(toDetail(P({yieldPct: 0})).yield).toBe(null);
+    const broi = {percentage: 7, label: 'BROI Yield', tenure: 'Annual', description: ''};
+    expect(toDetail(P({yieldPct: 8, investmentDetails: {show: true, broi}})).yield.pct).toBe(7);
+  });
   it('builds the plan rows from investmentDetails', () => {
     const d = toDetail(
       P({

@@ -173,7 +173,7 @@ export function toDetail(p) {
       spv: str(p?.SPV),
       booking: str(p?.BookingAmt ?? p?.BookingAmount),
     },
-    yield: inv && pct != null ? {pct, label: str(inv.broi.label) || 'Yield', tenure: str(inv.broi.tenure), note: str(inv.broi.description)} : null,
+    yield: yieldOf(inv, pct, p?.yieldPct),
     plan: inv ? planOf(inv) : [],
     benefits: (p?.Benefits || []).filter(b => str(b?.name)).map(b => ({title: str(b.name), desc: str(b.description), icon: b.image || null})),
     amenities: (p?.DistinctiveAmenities || []).filter(a => str(a?.name)).map(a => ({name: str(a.name), icon: a.image || null})),
@@ -182,6 +182,18 @@ export function toDetail(p) {
     soldOut: left === 0,
     raw: p,
   };
+}
+
+/**
+ * The yield card: investmentDetails.broi when shown (it has its own label and
+ * note), else the spec's `yieldPct` (set by ops, often empty). Neither → null.
+ */
+function yieldOf(inv, broiPct, yieldPct) {
+  if (inv && broiPct != null) {
+    return {pct: broiPct, label: str(inv.broi.label) || 'Yield', tenure: str(inv.broi.tenure), note: str(inv.broi.description)};
+  }
+  const n = typeof yieldPct === 'number' ? yieldPct : toInt(yieldPct);
+  return n != null && n > 0 ? {pct: n, label: 'yield', tenure: 'Annual', note: ''} : null;
 }
 
 /** investmentDetails rows the old screen showed (Altaira – Villa): label / value / note. */
