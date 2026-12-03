@@ -4,7 +4,7 @@ import Animated, {FadeInDown} from 'react-native-reanimated';
 import Svg, {Defs, Ellipse, RadialGradient, Stop} from 'react-native-svg';
 import {useNavigation} from '@react-navigation/native';
 import {useDispatch, useSelector} from 'react-redux';
-import {Screen, SectionHeader, Text, colors, fonts, spacing, useToast} from '@ui';
+import {Screen, SectionHeader, Text, colors, fonts, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inrOrText, inrShort} from '@utils/money';
@@ -32,7 +32,6 @@ const rise = i => FadeInDown.delay(50 + i * 100).duration(800);
 /** Portfolio tab root (CoOwnV2B). */
 export function CoOwnScreen() {
   const nav = useNavigation();
-  const toast = useToast();
   const dispatch = useDispatch();
   const {user, verified, ownedProperties} = useSession();
   const allRaw = useSelector(s => s.home?.AllProperties);
@@ -68,7 +67,7 @@ export function CoOwnScreen() {
       </Animated.Text>
 
       <Animated.View entering={rise(1)} style={styles.pad24}>
-        <PassportCard holdings={holdings} onPress={() => toast('Co-own Passport is coming soon')} />
+        <PassportCard holdings={holdings} onPress={() => nav.navigate('Passport')} />
       </Animated.View>
 
       <Animated.View entering={rise(2)} style={styles.pad14}>

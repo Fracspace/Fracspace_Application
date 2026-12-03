@@ -107,7 +107,7 @@ describe('resolveAction', () => {
     expect(resolveAction('fracspace://stays', ctx)).toEqual({kind: 'route', name: 'SpecialSectionStack', params: {screen: 'Stays', params: undefined, initial: false}});
     expect(resolveAction('fracspace://stays/hilltop', ctx).params).toEqual({screen: 'StayDetail', params: {stayId: 'hilltop'}, initial: false});
     expect(resolveAction('fracspace://wallet', ctx).name).toBe('VerificationOrWallet');
-    expect(resolveAction('fracspace://passport', ctx).name).toBe('DashboardStack');
+    expect(resolveAction('fracspace://passport', ctx)).toEqual({kind: 'route', name: 'Passport', params: undefined});
     expect(resolveAction('fracspace://postcard/varanasi', ctx)).toEqual({kind: 'route', name: 'Postcard', params: {id: 'varanasi'}});
     expect(resolveAction('fracspace://shop', ctx).params.screen).toBe('IvaShop');
     expect(resolveAction('fracspace://concerts', ctx).name).toBe('ConcertDetails');

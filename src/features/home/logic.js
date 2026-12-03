@@ -174,7 +174,7 @@ export function resolveAction(action, {properties = [], postcardIds = []} = {}) 
     case 'stays':
       return id ? tab('SpecialSectionStack', 'StayDetail', {stayId: id}) : tab('SpecialSectionStack', 'Stays');
     case 'passport':
-      return tab('DashboardStack'); // the Passport screen is Phase 4; Portfolio until then
+      return route('Passport');
     case 'wallet':
       return tab('VerificationOrWallet');
     case 'postcard':

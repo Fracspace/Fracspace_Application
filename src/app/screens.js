@@ -17,6 +17,7 @@ import {ListingScreen, PhotoViewerScreen, PropertyScreen} from '@features/proper
 import {BookScreen, BookingResultScreen} from '@features/book';
 import {AltairaScreen} from '@features/altaira';
 import {KycScreen} from '@features/kyc';
+import {PassportScreen} from '@features/passport';
 import {NEW_UI} from './config';
 
 /**
@@ -76,5 +77,6 @@ export const NEW_ROUTES = NEW_UI
       {name: 'ExitV2', component: withProviders(ExitScreen)},
       {name: 'PhotoViewer', component: withProviders(PhotoViewerScreen)}, // property photos, params {images, index, title}
       {name: 'Kyc', component: withProviders(KycScreen)}, // e-KYC from Profile (the Wallet tab hosts it for unverified users)
+      {name: 'Passport', component: withProviders(PassportScreen)}, // Co-own Passport (Home's fracspace://passport, Portfolio's passport card)
     ]
   : [];
