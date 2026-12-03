@@ -11,7 +11,7 @@
       "kicker": "Coming soon · South Hyderabad",
       "title": "An ultra-luxury private mansion",
       "subtitle": "Designed for privacy, refined living and exceptional experiences.",
-      "cta": {"label": "Get early access", "action": "fracspace://listing"}
+      "cta": {"label": "Get early access", "action": "fracspace://property/fracspace-estate"}
     },
     {
       "id": "ann_passport_2026",

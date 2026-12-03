@@ -113,6 +113,11 @@ describe('resolveAction', () => {
     expect(resolveAction('fracspace://concerts', ctx).name).toBe('ConcertDetails');
   });
 
+  it('opens Fracspace Estate from the mansion slide', () => {
+    const estate = {_id: 'e', name: 'FRACSPACE ESTATE', AvailableFractions: '30'};
+    expect(resolveAction('fracspace://property/fracspace-estate', {properties: [...P, estate]}).params.Id).toBe('e');
+  });
+
   it('sends unknown properties to the listing', () => {
     expect(resolveAction('fracspace://property/mansion', ctx).name).toBe('Home');
   });
