@@ -6,6 +6,7 @@ Read this before starting any piece of the redesign. Each session gets this file
 
 - **The redesign:** a whole new UI for the Fracspace React Native app (bare RN 0.81, new arch, Hermes, Android edge-to-edge). It ships through the Play Store and App Store, **not OTA**.
 - **Design source:** the "Variant B" boards (titled `B · …`) of the design canvas **Fracspace Co-own Flow**, https://claude.ai/artifact/19LDo8V7tAH2Lz918HoM6X. Read the artifact with the Artifact tool (`action: "read"`). Each screen's markup is in `project/<Name>V2B.dc.html` (Home: `HomeV3B`). Ignore the Dark, v2 and District rows.
+- **Backend build tracker:** https://claude.ai/artifact/K47W2mhLGRaaMdHYiYET9B (a Claude Doc; read it with the docs `read` tool). It's the backend team's status for each spec item (built, deployed or not) and the decisions they took. Re-read it before wiring an endpoint. If it disagrees with the spec, the spec wins.
 - **Backend spec:** "App Layout & Announcements API", https://claude.ai/artifact/RJpErsf92wivURYDT4mvma. Sections are **backend-controlled** through `GET /app/layout?screen=<name>`. If a screen needs a field the backend doesn't have, add it to that spec's "missing fields" part. Don't invent data in the app.
 - **Branch:** work happens on `feature/new-ui-v2`, or on a branch cut from it.
 
@@ -17,10 +18,12 @@ Read this before starting any piece of the redesign. Each session gets this file
 | Phase 1 | Policies, About, Privacy & data, Notifications, Saved, Postcard |
 | Phase 2 | Wallet, Co-own, Investment, Exit & transfer, Exit, Purchase history |
 | Fix passes | Wallet, Portfolio, Phase 1 screens |
+| Phase 3A | Home (HomeV3B), backend-driven announcements |
+| Phase 3B | Property listing, property detail, photo viewer |
 
 ### Still to do
 
-- **Phase 3:** Home + announcements, Listing + property detail, BookFrac + Altaira.
+- **Phase 3C:** BookFrac + Altaira.
 - **Phase 4:** Profile, Site visits, Comp stays, KYC, Passport.
 
 ## Code rules
@@ -56,7 +59,7 @@ Read this before starting any piece of the redesign. Each session gets this file
 - **Transfer:** means property → property, not person → person.
 - **Exit:** keep the legacy warning text. Don't show the "Refunds within 90 days" line.
 - **Purchase history:** keeps Cancel booking and its countdown.
-- **Home variant:** the Home layout to use (`HomeV3B`, B2, Outro or Street) is **not decided yet**. Ask the user before building Home.
+- **Home variant:** `HomeV3B` (decided 2026-12-03).
 - **Anything else:** when the board and the current app disagree on something about money, legal or flow, ask the user. Don't guess.
 
 ## Testing on the phone
@@ -73,6 +76,7 @@ The user's Android phone is connected over wireless adb, and Metro runs on port 
 | Go back | `adb shell input keyevent 4` |
 
 - Only one session can use the phone and Metro at a time.
+- **Screenshots cost a lot of tokens.** Take one only when it really matters. If checking a flow would need several, ask the user to check it on their phone and tell you what they see.
 - Home currently shows a "DEV · NEW SCREENS" list of shortcuts. Keep it until Phase 3 replaces Home, then move the shortcuts behind `__DEV__`.
 
 ## When you finish
