@@ -276,13 +276,13 @@ useEffect(() => {
         />
         <Stack.Screen
           name="Home"
-          component={Home}
+          component={uiScreen('Home', Home)}
           options={{ headerShown: false }}
         />
      
         <Stack.Screen
           name="Property"
-          component={Property}
+          component={uiScreen('Property', Property)}
           options={{ headerShown: false }}
         />
         <Stack.Screen

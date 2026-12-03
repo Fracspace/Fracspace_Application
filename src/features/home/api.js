@@ -1,6 +1,6 @@
 // Home endpoints. Property list and likes reuse the legacy helpers; stays use
 // the Special Section client (GET /stays/home, user token).
-import {AddLike, DisLike} from '@legacy/index';
+import {AddLike, DisLike, LikeData} from '@legacy/index';
 import {request} from '@services/http/client';
 
 const TIMEOUT_MS = 10000;
@@ -27,4 +27,13 @@ export async function setSaved(email, propertyId, saved) {
     throw new Error(res?.message || 'Could not update saved properties');
   }
   return true;
+}
+
+/** Ids of the user's saved properties (same call as the old Home and Saved). */
+export async function fetchLikedIds(email) {
+  const {data: res} = await withTimeout(LikeData(JSON.stringify({email})));
+  if (!res?.success) {
+    throw new Error(res?.message || 'Could not load saved properties');
+  }
+  return Array.isArray(res.pIds) ? res.pIds : [];
 }

@@ -38,8 +38,8 @@ export default function HomeStack() {
   return (
     <Stack.Navigator initialRouteName='HomePage' screenOptions={{ headerShown: false }}>
         <Stack.Screen name="HomePage" component={HomePage} />
-        <Stack.Screen name="Home" component={Home} />
-        <Stack.Screen name="Property" component={Property} />
+        <Stack.Screen name="Home" component={uiScreen('Home', Home)} />
+        <Stack.Screen name="Property" component={uiScreen('Property', Property)} />
         <Stack.Screen name="Book" component={Book} />
         <Stack.Screen name="Enquirenew" component={Enquirenew} />
         <Stack.Screen name="Review" component={Review} />

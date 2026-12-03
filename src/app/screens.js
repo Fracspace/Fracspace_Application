@@ -11,6 +11,7 @@ import {SavedScreen} from '@features/saved';
 import {PostcardScreen} from '@features/postcard';
 import {WalletScreen} from '@features/wallet';
 import {CoOwnScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
+import {ListingScreen, PropertyScreen} from '@features/property';
 import {NEW_UI} from './config';
 
 /**
@@ -43,6 +44,8 @@ const OVERRIDES = {
   Transfer: withProviders(TransferScreen, {step: 'choose'}),
   BookingHistory: withProviders(PurchaseHistoryScreen),
   WalletAmount: withProviders(WalletScreen), // inside the Wallet tab (verified users; others still see ProfileVerification)
+  Home: withProviders(ListingScreen), // property listing (params {details} ignored: the list comes from Redux)
+  Property: withProviders(PropertyScreen), // params {details, Id}; Book now still opens legacy Book
 };
 
 /** The new screen for a legacy route when NEW_UI is on, else the legacy one. */

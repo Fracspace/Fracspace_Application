@@ -4,6 +4,9 @@ import {useNavigation} from '@react-navigation/native';
 import {useDispatch, useSelector} from 'react-redux';
 import {fetchProperties} from '@legacy/index';
 import {POSTCARDS} from '@features/postcard';
+import {useToast} from '@ui';
+import {useSession} from '@hooks/useSession';
+import {fetchLikedIds, setSaved} from './api';
 import {propertyTarget, resolveAction} from './logic';
 
 const EMPTY = [];
@@ -81,4 +84,45 @@ export function useOnce(load) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return state;
+}
+
+let likesAsked = '';
+
+/**
+ * Saved (hearted) property ids. They live in the legacy AppContext as
+ * `LikeData`, shared with Saved and the old screens; loaded once per user. `toggle(id)` is optimistic and rolls
+ * back with a toast if the call fails.
+ */
+export function useSaved() {
+  const {email, globalState, setGlobalState} = useSession();
+  const toast = useToast();
+  const raw = globalState?.LikeData;
+  const liked = useMemo(() => new Set(raw || []), [raw]);
+  useEffect(() => {
+    // AppContext starts LikeData as [], so "empty" can't mean "not loaded":
+    // fetch once per signed-in user per app session.
+    if (!email || likesAsked === email) {
+      return;
+    }
+    likesAsked = email;
+    fetchLikedIds(email)
+      .then(ids => setGlobalState?.(s => ({...s, LikeData: ids})))
+      .catch(() => {
+        likesAsked = '';
+      });
+  }, [email, setGlobalState]);
+  const toggle = useCallback(
+    id => {
+      const on = !liked.has(id);
+      const set = add => setGlobalState?.(s => ({...s, LikeData: add ? [...new Set([...(s.LikeData || []), id])] : (s.LikeData || []).filter(x => x !== id)}));
+      set(on);
+      setSaved(email, id, on).catch(() => {
+        set(!on);
+        toast('Couldn’t update saved. Try again.');
+      });
+      return on;
+    },
+    [email, liked, setGlobalState, toast],
+  );
+  return {liked, toggle, canSave: !!email};
 }

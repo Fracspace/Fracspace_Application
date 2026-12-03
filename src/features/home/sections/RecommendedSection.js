@@ -5,39 +5,17 @@ import React, {useCallback, useMemo} from 'react';
 import {Image, Pressable, StyleSheet, View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
-import {Icon, PressScale, Reveal, Text, colors, fonts, ls, spacing, useToast} from '@ui';
-import {useSession} from '@hooks/useSession';
+import {Icon, PressScale, Reveal, Text, colors, fonts, ls, spacing} from '@ui';
 import {SectionHead} from '../components/SectionHead';
 import {ComingSoon} from '../components/ComingSoon';
-import {useHomeNav, useProperties} from '../hooks';
+import {useHomeNav, useProperties, useSaved} from '../hooks';
 import {recommendedOf} from '../logic';
-import {setSaved} from '../api';
 
 const CARD_W = 272;
 const CARD_H = 376;
 const GAP = 286; // distance between card centres
 const SLIDE = Easing.bezierFn(0.22, 1.2, 0.36, 1); // .cc transition
 const HEART_ON = '#FF5A6E';
-
-/** Liked ids live in the legacy AppContext (LikeData), as on the old Home and Saved. */
-function useSaved() {
-  const {email, globalState, setGlobalState} = useSession();
-  const toast = useToast();
-  const liked = useMemo(() => new Set(globalState?.LikeData || []), [globalState?.LikeData]);
-  const toggle = useCallback(
-    id => {
-      const on = !liked.has(id);
-      const set = add => setGlobalState?.(s => ({...s, LikeData: add ? [...(s.LikeData || []), id] : (s.LikeData || []).filter(x => x !== id)}));
-      set(on);
-      setSaved(email, id, on).catch(() => {
-        set(!on);
-        toast('Couldn’t update saved. Try again.');
-      });
-    },
-    [email, liked, setGlobalState, toast],
-  );
-  return {liked, toggle, canSave: !!email};
-}
 
 function Heart({on, onPress, name}) {
   return (

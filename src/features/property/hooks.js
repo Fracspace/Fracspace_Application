@@ -1,0 +1,76 @@
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {Share} from 'react-native';
+import {useDispatch, useSelector} from 'react-redux';
+import {refrerLink, trackEvent} from '@legacy/index';
+import {fetchProperty, fetchRates} from './api';
+
+/**
+ * One property. Shows the list item passed in the route params straight away
+ * and refreshes it from getPropertyById (as the old screen did).
+ */
+export function useProperty(id, initial) {
+  const [raw, setRaw] = useState(initial && initial._id ? initial : null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    if (!id) {
+      return Promise.resolve();
+    }
+    setFailed(false);
+    return fetchProperty(id)
+      .then(setRaw)
+      .catch(() => setFailed(true));
+  }, [id]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  return {raw, failed, reload: load};
+}
+
+/** INR → other currency rates, fetched once the user asks for USD. */
+export function useRates(wanted) {
+  const [rates, setRates] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!wanted || rates) {
+      return;
+    }
+    let alive = true;
+    fetchRates()
+      .then(r => alive && setRates(r))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [wanted, rates]);
+  return {rates, failed};
+}
+
+/**
+ * Share a property: the user's referral link when they have a code, else the
+ * plain property link (same links and analytics as the old screen).
+ */
+export function useShareProperty() {
+  const dispatch = useDispatch();
+  const referral = useSelector(s => s.property?.referralData);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!asked.current && !referral?.referralCode) {
+      asked.current = true;
+      dispatch(refrerLink());
+    }
+  }, [dispatch, referral?.referralCode]);
+  return useCallback(
+    async id => {
+      trackEvent('share_property', {property_id: id});
+      const message = referral?.referralCode
+        ? `Invest smarter with Fracspace 🚀\nJoin using my link:\nhttps://fracspace.onelink.me/OVdL?deep_link_value=property&af_sub1=${referral.referralCode}&af_sub2=${id}`
+        : `🏠 A property was shared with you on Fracspace.\n\nTap below to view:\nhttps://fracspace.onelink.me/OVdL/oh6t4r97?deep_link_value=property_share&deep_link_sub1=${id}`;
+      try {
+        await Share.share({message});
+      } catch (e) {
+        // dismissed
+      }
+    },
+    [referral?.referralCode],
+  );
+}
