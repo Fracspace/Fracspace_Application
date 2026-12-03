@@ -1,5 +1,5 @@
-// `.nav`: the Variant B floating glass tab bar. 5 columns: Home, Wallet,
-// the gold centre button, Portfolio, Profile. Blurred, translucent pill 16pt
+// `.nav`: the Variant B floating glass tab bar. 5 columns: Home, Wallet (KYC
+// until the profile is verified), the gold centre button, Portfolio, Profile. Blurred, translucent pill 16pt
 // from the edges; the active tab is white with a small dot under its label.
 import React from 'react';
 import {Platform, StyleSheet, View} from 'react-native';
@@ -8,6 +8,7 @@ import {getFocusedRouteNameFromRoute} from '@react-navigation/native';
 import {BlurView} from '@react-native-community/blur';
 import Svg, {Circle, Path, Rect} from 'react-native-svg';
 import {PressScale, Text, colors, fonts, shadows} from '@ui';
+import {useSession} from '@hooks/useSession';
 import {NavCore} from './NavCore';
 import {TABS} from './routes';
 
@@ -24,6 +25,13 @@ const ICONS = {
     <>
       <Rect x={5} y={3.5} width={14} height={17} rx={2.5} stroke={c} strokeWidth={1.7} fill="none" />
       <Path d="M8.5 8h7M8.5 12h7M8.5 16h4" stroke={c} strokeWidth={1.7} strokeLinecap="round" />
+    </>
+  ),
+  // Shield with a tick: the Wallet tab while the profile isn't verified (KYC).
+  kyc: c => (
+    <>
+      <Path d="M12 3.5 5 6.3v5.4c0 4.3 2.9 7.4 7 8.8 4.1-1.4 7-4.5 7-8.8V6.3Z" stroke={c} strokeWidth={1.7} strokeLinejoin="round" fill="none" />
+      <Path d="m9 12 2.2 2.2L15.3 10" stroke={c} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </>
   ),
   profile: c => (
@@ -65,8 +73,13 @@ function onTabRoot(route, tab) {
   return nested == null || tab.roots.includes(nested);
 }
 
+// Until the profile is verified the Wallet tab holds verification (the new
+// KYC, or the old ProfileVerification), so it's labelled KYC.
+const KYC_TAB = {label: 'KYC', icon: 'kyc'};
+
 export function TabBar({state, navigation}) {
   const insets = useSafeAreaInsets();
+  const {verified} = useSession();
   const route = state.routes[state.index];
   const current = TABS.find(t => t.name === route.name);
   if (current && !onTabRoot(route, current)) {
@@ -94,7 +107,11 @@ export function TabBar({state, navigation}) {
           {tab.centre ? (
             <NavCore onPress={() => go(tab, i)} style={styles.coreRaised} />
           ) : (
-            <NavItem tab={tab} active={state.index === i} onPress={() => go(tab, i)} />
+            <NavItem
+              tab={tab.name === 'VerificationOrWallet' && !verified ? {...tab, ...KYC_TAB} : tab}
+              active={state.index === i}
+              onPress={() => go(tab, i)}
+            />
           )}
         </View>
       ))}
