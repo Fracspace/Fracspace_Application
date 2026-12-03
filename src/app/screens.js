@@ -11,7 +11,7 @@ import {SavedScreen} from '@features/saved';
 import {PostcardScreen} from '@features/postcard';
 import {WalletScreen} from '@features/wallet';
 import {CoOwnScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
-import {ListingScreen, PropertyScreen} from '@features/property';
+import {ListingScreen, PhotoViewerScreen, PropertyScreen} from '@features/property';
 import {NEW_UI} from './config';
 
 /**
@@ -60,5 +60,6 @@ export const NEW_ROUTES = NEW_UI
       {name: 'PrivacyData', component: withProviders(PrivacyDataScreen)},
       {name: 'Postcard', component: withProviders(PostcardScreen)},
       {name: 'ExitV2', component: withProviders(ExitScreen)},
+      {name: 'PhotoViewer', component: withProviders(PhotoViewerScreen)}, // property photos, params {images, index, title}
     ]
   : [];

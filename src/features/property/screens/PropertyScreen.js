@@ -126,7 +126,7 @@ export function PropertyScreen() {
   const left = d.left;
   const kicker = [d.city.toUpperCase(), d.soldOut ? 'SOLD OUT' : d.showAvailability ? `${left} ${d.unit.toUpperCase()} LEFT` : ''].filter(Boolean).join(' · ');
   const liked = saved.liked.has(d.id);
-  const openPhoto = i => nav.navigate('BookingStatus', {Image: d.images, selectedIndex: i});
+  const openPhoto = i => nav.navigate('PhotoViewer', {images: d.images, index: i, title: d.name});
   const book = () => {
     // Same as the old screen: non-INR properties enquire instead of booking.
     if (d.currency !== 'INR') {
