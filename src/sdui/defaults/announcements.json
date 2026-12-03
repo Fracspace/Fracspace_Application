@@ -1,0 +1,46 @@
+{
+  "version": 0,
+  "slides": [
+    {
+      "id": "ann_mansion_2026",
+      "order": 10,
+      "media": {"type": "scene", "name": "mansion", "fallbackImage": null},
+      "motion": "fade-up",
+      "tone": "dark",
+      "accent": "periwinkle",
+      "kicker": "Coming soon · South Hyderabad",
+      "title": "An ultra-luxury private mansion",
+      "subtitle": "Designed for privacy, refined living and exceptional experiences.",
+      "cta": {"label": "Get early access", "action": "fracspace://listing"}
+    },
+    {
+      "id": "ann_passport_2026",
+      "order": 20,
+      "media": {"type": "scene", "name": "passport", "fallbackImage": null},
+      "motion": "fade-up",
+      "tone": "dark",
+      "accent": "periwinkle",
+      "kicker": "New in the app",
+      "title": "Meet your Co-own Passport",
+      "subtitle": "Collect a stamp for every place you co-own and unlock new tiers.",
+      "cta": {"label": "Open passport", "action": "fracspace://passport"}
+    },
+    {
+      "id": "ann_stays_25off",
+      "order": 30,
+      "media": {
+        "type": "image",
+        "url": "https://d1nj26fz89n9xw.cloudfront.net/fracspace_properties_images/Alleppey/AlleppeyY2.jpeg",
+        "fallbackImage": null
+      },
+      "motion": "ken-burns",
+      "tone": "dark",
+      "accent": "periwinkle",
+      "kicker": "Co-owner perk",
+      "title": "25% off your next stay",
+      "subtitle": "Backwater cottages, hill homes and more, at rates only co-owners get.",
+      "cta": {"label": "Book a stay", "action": "fracspace://stays"},
+      "badge": {"value": "25%", "label": "OFF", "ring": "CO-OWNER PERK ✦ EXCLUSIVE RATES ✦ "}
+    }
+  ]
+}

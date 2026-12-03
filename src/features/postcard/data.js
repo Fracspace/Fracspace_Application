@@ -17,6 +17,8 @@ export const POSTCARDS = [
   {
     id: 'srilanka',
     legacyKey: 'SrilankaBlog',
+    place: 'Sri Lanka', // Home → Postcards row
+    tagline: 'Chasing the island breeze',
     // Old screen: 'Chasing the Island Breeze – ' + bold 'Sri Lanka' + ', Known as ' +
     // bold 'The Pearl of the Indian Ocean or The Land of Gem-stones.'
     title: 'Chasing the Island Breeze',
@@ -178,6 +180,8 @@ export const POSTCARDS = [
   {
     id: 'varanasi',
     legacyKey: 'VaranasiBlog',
+    place: 'Varanasi',
+    tagline: 'The calling – work meets divine',
     title: 'Varanasi',
     titleAccent: 'The Calling – Work meets Divine',
     date: 'July 28, 2025',
@@ -283,6 +287,8 @@ export const POSTCARDS = [
   {
     id: 'south-india',
     legacyKey: 'SouthIndia',
+    place: 'South India',
+    tagline: 'From the road – a journey across South India',
     // Old screen: medium-weight 'FROM THE ROAD' + ' - A JOURNEY ACROSS SOUTH INDIA' (uppercase style).
     title: 'FROM THE ROAD',
     titleAccent: 'A JOURNEY ACROSS SOUTH INDIA',

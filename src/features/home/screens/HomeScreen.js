@@ -1,13 +1,19 @@
-import React, {useCallback, useState} from 'react';
-import {RefreshControl, StyleSheet, View} from 'react-native';
-import {useNavigation} from '@react-navigation/native';
-import {Row, RowGroup, Screen, Text, colors, spacing} from '@ui';
-import {SectionRenderer, refreshLayout} from '@sdui';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {RefreshControl, StatusBar, StyleSheet, View} from 'react-native';
+import Animated, {useAnimatedScrollHandler, useSharedValue} from 'react-native-reanimated';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
+import {LoopGate, RevealScope, Row, RowGroup, Text, colors, spacing} from '@ui';
+import {SectionRenderer, refreshAnnouncements, refreshLayout} from '@sdui';
+import {fetchNotifications} from '@features/notifications';
+import {useSession} from '@hooks/useSession';
 import {HomeHeader} from '../components/HomeHeader';
+import {HEADER_H, HomeChrome} from '../components/HomeChrome';
+import {useProperties} from '../hooks';
 import '../sections'; // registers the Home sections
 
-// Dev only, until Profile (Phase 4) links to these: quick way to open the
-// Phase 1 screens on a device with NEW_UI on.
+// Dev builds only, until Profile (Phase 4) links to these: quick way to open
+// the new screens on a device with NEW_UI on. Never shown in release builds.
 const PREVIEW = [
   ['About Fracspace', 'Aboutus', undefined],
   ['Policies', 'Policies', undefined],
@@ -32,28 +38,94 @@ function DevPreview() {
   );
 }
 
-/** Home (Variant B). Everything below the header comes from the layout API. */
+/** Unread dot on the bell: any notification in the last 45 days not yet opened. */
+function useHasUnread(focused) {
+  const {email, ownedProperties} = useSession();
+  const [unread, setUnread] = useState(false);
+  useEffect(() => {
+    if (!focused || !email) {
+      return;
+    }
+    let alive = true;
+    fetchNotifications(email, ownedProperties)
+      .then(list => alive && setUnread(list.some(n => n.unread)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [focused, email, ownedProperties]);
+  return unread;
+}
+
+/**
+ * Home (Variant B, board "B · Home · v3"). The header floats over the page;
+ * everything below it comes from the layout API (GET /app/layout?screen=home)
+ * or its bundled default.
+ */
 export function HomeScreen() {
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const scrollY = useSharedValue(0);
+  const contentRef = useRef(null);
+  const [viewportH, setViewportH] = useState(800);
+  const [hero, setHero] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const {refresh: refreshProperties} = useProperties();
+  const hasUnread = useHasUnread(focused);
+
+  const onScroll = useAnimatedScrollHandler(e => {
+    scrollY.value = e.contentOffset.y;
+  });
+
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    refreshLayout('home').finally(() => setRefreshing(false));
-  }, []);
+    refreshProperties();
+    Promise.allSettled([refreshLayout('home'), refreshAnnouncements()]).finally(() => setRefreshing(false));
+  }, [refreshProperties]);
+
+  const padTop = useMemo(() => ({paddingTop: hero ? 0 : insets.top + HEADER_H}), [hero, insets.top]);
+  const chrome = useMemo(() => ({setHero, topInset: insets.top, focused}), [insets.top, focused]);
 
   return (
-    <Screen
-      scroll
-      header={<HomeHeader />}
-      scrollProps={{
-        refreshControl: <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />,
-      }}>
-      {__DEV__ && <DevPreview />}
-      <SectionRenderer screen="home" />
-    </Screen>
+    <View style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      <LoopGate active={focused}>
+        <HomeChrome.Provider value={chrome}>
+          <RevealScope scrollY={scrollY} contentRef={contentRef} viewportH={viewportH}>
+            <Animated.ScrollView
+              style={styles.flex}
+              onScroll={onScroll}
+              scrollEventThrottle={16}
+              showsVerticalScrollIndicator={false}
+              onLayout={e => setViewportH(e.nativeEvent.layout.height)}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor={colors.text}
+                  progressViewOffset={insets.top + HEADER_H}
+                />
+              }>
+              <View
+                ref={contentRef}
+                collapsable={false}
+                style={[styles.content, padTop]}>
+                <SectionRenderer screen="home" />
+                {__DEV__ && <DevPreview />}
+              </View>
+            </Animated.ScrollView>
+          </RevealScope>
+        </HomeChrome.Provider>
+      </LoopGate>
+      <HomeHeader topInset={insets.top} scrollY={scrollY} hasUnread={hasUnread} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  dev: {paddingHorizontal: spacing.gutter, paddingTop: spacing.md},
+  root: {flex: 1, backgroundColor: colors.bg},
+  flex: {flex: 1},
+  content: {paddingBottom: spacing.tabBarClearance},
+  dev: {paddingHorizontal: spacing.gutter, paddingTop: spacing.section},
   devGroup: {marginTop: 10},
 });
