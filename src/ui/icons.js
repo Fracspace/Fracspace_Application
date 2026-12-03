@@ -53,6 +53,9 @@ const ICONS = {
   camera: {w: 1.8, s: [P('M4 8h3l2-3h6l2 3h3v11H4Z'), {type: 'circle', cx: 12, cy: 13, r: 3.5}]},
   image: {w: 1.8, s: [{type: 'rect', x: 3.5, y: 4.5, width: 17, height: 15, rx: 3}, {type: 'circle', cx: 9, cy: 10, r: 1.8}, P('m4 17 5-4.5 4 3.5 3-2.5 4 3.5')]},
   navigate: {w: 1.8, s: [P('M3 11 21 3l-8 18-2-8Z')]},
+  user: {w: 1.8, s: [{type: 'circle', cx: 12, cy: 8, r: 4}, P('M4 21a8 8 0 0 1 16 0')]},
+  fingerprint: {w: 1.8, s: [P('M7 11a5 5 0 0 1 10 0v2a14 14 0 0 1-1.5 6.5'), P('M12 11v2a17 17 0 0 1-2 8'), P('M4 9.5a8.5 8.5 0 0 1 16 0M4.2 14a20 20 0 0 0 .3-3')]},
+  idCard: {w: 1.8, s: [{type: 'rect', x: 3, y: 5, width: 18, height: 14, rx: 2.5}, {type: 'circle', cx: 8.5, cy: 11, r: 2}, P('M5.5 16a3 3 0 0 1 6 0M14 10h4M14 13h3')]},
 };
 
 export function Icon({name, size = 20, color = colors.white, strokeWidth}) {

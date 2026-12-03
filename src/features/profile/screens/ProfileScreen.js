@@ -14,6 +14,7 @@ import messaging from '@react-native-firebase/messaging';
 import {ConfirmDialog, Icon, PressScale, Row, RowGroup, Screen, Text, colors, fonts, useToast} from '@ui';
 import {refrerLink, useAccountActions} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
+import {KYC_FLOW_ENABLED} from '@features/kyc';
 import {applyProfile, errorText, fetchProfile, uploadProfilePhoto} from '../account';
 import {compStayProperties, docRoute, documentsOf, referralShareText} from '../logic';
 import {Identity} from '../components/Identity';
@@ -184,6 +185,8 @@ export function ProfileScreen() {
               ))}
             </View>
           ) : null}
+          {/* New e-KYC (dev builds while KYC_FLOW_ENABLED): not on the board, which only shows the Verified chip. */}
+          {KYC_FLOW_ENABLED && !user?.verification ? <Row icon="shield" title="Verify your identity" chevron onPress={go('Kyc')} /> : null}
           <Row icon="clock" title="Purchase history" chevron onPress={go('BookingHistory')} />
           <Row icon="pin" title="Site visit history" chevron onPress={go('SiteHistory')} />
           <Row icon="heart" title="Saved properties" chevron onPress={go('Like')} />
