@@ -76,6 +76,16 @@ export function PropertyScreen() {
     }
   }, [id]);
 
+  // Site visits' "Book visit again" opens straight on the visit picker (once the property has loaded).
+  const openVisit = !!route.params?.openVisit;
+  const visitOpened = useRef(false);
+  useEffect(() => {
+    if (openVisit && d && !visitOpened.current) {
+      visitOpened.current = true;
+      enquire.current?.open('visit');
+    }
+  }, [openVisit, d]);
+
   useEffect(() => {
     if (ratesFailed && currency === 'USD') {
       setCurrency('INR');

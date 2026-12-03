@@ -38,6 +38,21 @@ const ICONS = {
   gift: {w: 1.8, s: [{type: 'rect', x: 3.5, y: 8, width: 17, height: 12, rx: 2}, P('M3.5 12h17M12 8v12M12 8S10.5 4 8 4.5 7 8 12 8Zm0 0s1.5-4 4-3.5S17 8 12 8Z')]},
   bank: {w: 1.8, s: [P('M3 10 12 4l9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18')]},
   trash: {w: 1.9, s: [P('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')]},
+  // ProfileV2B / SiteVisitsV2B rows
+  document: {w: 1.8, s: [P('M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Z'), P('M14 3v5h5M9 14l2 2 4-4')]},
+  clock: {w: 1.8, s: [{type: 'circle', cx: 12, cy: 12, r: 9}, P('M12 7v5l3 2')]},
+  chat: {w: 1.8, s: [P('M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z')]},
+  whatsappFull: {w: 1.8, s: [P('M20.5 11.6a8.5 8.5 0 0 1-12.6 7.4L3.5 20l1.1-4.2A8.5 8.5 0 1 1 20.5 11.6Z'), P('M9 8.5c0 3.5 2.6 6.5 6.5 6.5l1-1.6-2-1-1 1c-1.2-.5-2.3-1.6-2.8-2.8l1-1-1-2Z')]},
+  star: {w: 1.8, s: [P('m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9Z')]},
+  shield: {w: 1.8, s: [P('M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6Z'), P('M9 12h6M9 15h4')]},
+  lock: {w: 1.8, s: [{type: 'rect', x: 5, y: 11, width: 14, height: 10, rx: 2}, P('M8 11V7a4 4 0 0 1 8 0v4'), P('M12 15v2')]},
+  info: {w: 1.8, s: [{type: 'circle', cx: 12, cy: 12, r: 9}, P('M12 11v6M12 7.5h.01')]},
+  bed: {w: 1.8, s: [P('M3 18V7M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6'), {type: 'circle', cx: 7, cy: 11, r: 2}]},
+  logout: {w: 1.8, s: [P('M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3'), P('M10 16l-4-4 4-4M6 12h10')]},
+  share: {w: 1.8, s: [{type: 'circle', cx: 18, cy: 5, r: 2.5}, {type: 'circle', cx: 6, cy: 12, r: 2.5}, {type: 'circle', cx: 18, cy: 19, r: 2.5}, P('m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4')]},
+  camera: {w: 1.8, s: [P('M4 8h3l2-3h6l2 3h3v11H4Z'), {type: 'circle', cx: 12, cy: 13, r: 3.5}]},
+  image: {w: 1.8, s: [{type: 'rect', x: 3.5, y: 4.5, width: 17, height: 15, rx: 3}, {type: 'circle', cx: 9, cy: 10, r: 1.8}, P('m4 17 5-4.5 4 3.5 3-2.5 4 3.5')]},
+  navigate: {w: 1.8, s: [P('M3 11 21 3l-8 18-2-8Z')]},
 };
 
 export function Icon({name, size = 20, color = colors.white, strokeWidth}) {

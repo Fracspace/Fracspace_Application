@@ -31,10 +31,10 @@ export default function ProfileStack() {
         <Stack.Screen name='UploadDocuments' component={UploadDocuments} />
         <Stack.Screen name='CoinHistory' component={CoinHistory}/> */}
 
-        <Stack.Screen name="Profile" component={Profile} options={{headerShown: false}}/>
+        <Stack.Screen name="Profile" component={uiScreen('Profile', Profile)} options={{headerShown: false}}/>
         <Stack.Screen name="BookingHistory" component={uiScreen('BookingHistory', BookingHistory)} options={{headerShown: false}}/>
         <Stack.Screen name="WalletAmount" component={uiScreen('WalletAmount', WalletAmount)} options={{headerShown: false}}/>
-        <Stack.Screen name="SiteHistory" component={SiteHistory} options={{headerShown: false}}/>
+        <Stack.Screen name="SiteHistory" component={uiScreen('SiteHistory', SiteHistory)} options={{headerShown: false}}/>
     </Stack.Navigator>
   );
 }

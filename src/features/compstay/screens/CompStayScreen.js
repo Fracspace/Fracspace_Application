@@ -1,0 +1,299 @@
+// Complimentary stay request (board "B · 19d · Complimentary stay booking").
+// Takes over the legacy `Enquire` route, which the old Dashboard opened with
+// {property: ownedItem}; Profile opens it with no params. Sends the old
+// Enquire.js request unchanged. Not built from the board, because there is no
+// backend for them (backend spec, missing fields): nights left, Transfers
+// (airport cabs and prices), room type / suite upgrade, and "Your requests".
+// Fee notice and confirmation keep the legacy wording (product decision).
+import React, {useMemo, useState} from 'react';
+import {Image, Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import Animated, {FadeIn, ZoomIn} from 'react-native-reanimated';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useNavigation, useRoute} from '@react-navigation/native';
+import {Button, GlassCard, Header, Icon, PressScale, Screen, Text, colors, fonts, ls, useToast} from '@ui';
+import {useSession} from '@hooks/useSession';
+import {compStayProperties} from '@features/profile';
+import {requestCompStay} from '../api';
+import {canSubmit, guestsLabel, pickDay, shortDate} from '../logic';
+import {RangeCalendar} from '../components/RangeCalendar';
+
+const initials = n =>
+  String(n)
+    .split(' ')
+    .filter(w => /^[A-Z]/.test(w))
+    .slice(0, 2)
+    .map(w => w[0])
+    .join('');
+
+function Thumb({p, small}) {
+  const s = small ? styles.thumbSm : styles.thumb;
+  return p.image ? (
+    <Image source={{uri: p.image}} style={s} />
+  ) : (
+    <View style={[s, styles.ini]}>
+      <Text style={styles.iniT}>{initials(p.name)}</Text>
+    </View>
+  );
+}
+
+function Label({children}) {
+  return <Text style={styles.fl}>{children}</Text>;
+}
+
+function PropertyPicker({list, value, onChange}) {
+  const [open, setOpen] = useState(false);
+  const sel = list.find(p => p.id === value) || list[0];
+  if (!sel) {
+    return null;
+  }
+  const many = list.length > 1;
+  return (
+    <View style={styles.fld}>
+      <Label>Property</Label>
+      <PressScale to={0.98} disabled={!many} onPress={() => setOpen(o => !o)} accessibilityRole="button" accessibilityState={{expanded: open}}>
+        <GlassCard radius={18} inset style={styles.sel}>
+          <Thumb p={sel} />
+          <View style={styles.flex}>
+            <Text style={styles.pn} numberOfLines={1}>
+              {sel.name}
+            </Text>
+            {sel.city ? (
+              <Text variant="caption" numberOfLines={1}>
+                {sel.city}
+              </Text>
+            ) : null}
+          </View>
+          {many ? (
+            <View style={open && styles.up}>
+              <Icon name="chevronDown" size={18} color={colors.ink} />
+            </View>
+          ) : null}
+        </GlassCard>
+      </PressScale>
+      {open ? (
+        <Animated.View entering={FadeIn.duration(250)}>
+          <GlassCard radius={18} inset>
+            {list.map((p, i) => {
+              const on = p.id === sel.id;
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => {
+                    onChange(p.id);
+                    setOpen(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{selected: on}}
+                  style={[styles.ddi, i > 0 && styles.ddiDiv, on && styles.ddiOn]}>
+                  <Thumb p={p} small />
+                  <View style={styles.flex}>
+                    <Text style={styles.pn} numberOfLines={1}>
+                      {p.name}
+                    </Text>
+                    {p.city ? (
+                      <Text variant="caption" numberOfLines={1}>
+                        {p.city}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {on ? (
+                    <View style={styles.ck}>
+                      <Icon name="check" size={11} color={colors.onInk} />
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </GlassCard>
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+function Guests({value, onChange}) {
+  return (
+    <View style={styles.fld}>
+      <Label>Guests</Label>
+      <GlassCard radius={18} inset style={styles.gst}>
+        <Text style={[styles.pn, styles.flex]}>{guestsLabel(value)}</Text>
+        <PressScale to={0.86} onPress={() => onChange(Math.max(1, value - 1))} accessibilityLabel="Fewer guests" style={[styles.sp, value <= 1 && styles.spOff]}>
+          <Text style={styles.spT}>−</Text>
+        </PressScale>
+        <Text style={styles.gn}>{value}</Text>
+        <PressScale to={0.86} onPress={() => onChange(value + 1)} accessibilityLabel="More guests" style={styles.sp}>
+          <Text style={styles.spT}>+</Text>
+        </PressScale>
+      </GlassCard>
+    </View>
+  );
+}
+
+/** The old Enquire screen's fee notice, word for word. */
+function FeeNote() {
+  return (
+    <GlassCard radius={18} padding={16} inset>
+      <Text style={styles.noteK}>PLEASE NOTE</Text>
+      <Text style={styles.noteT}>
+        <Text style={styles.noteB}>Effective 1 October 2026</Text>, a cleaning and laundry fee of <Text style={styles.noteB}>₹1,500 per stay</Text> will apply to all
+        complimentary stays, <Text style={styles.noteB}>irrespective of the duration of your stay.</Text>
+      </Text>
+      <Text variant="caption" style={styles.noteS}>
+        Your accommodation remains complimentary. This fee covers cleaning and laundry services and helps us maintain a comfortable and welcoming environment for every guest.
+      </Text>
+    </GlassCard>
+  );
+}
+
+/** `.pcd`: confirmation with the old screen's alert text. */
+function Done({visible, summary, onClose}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.scrim}>
+        <Animated.View entering={ZoomIn.springify().damping(14)} style={styles.pcd}>
+          <View style={styles.pck}>
+            <Icon name="check" size={28} color={colors.positiveBright} />
+          </View>
+          <Text style={styles.pt}>Thanks for your submission!</Text>
+          <Text variant="small" center style={styles.pm}>
+            Our team is currently reviewing your booking request. Please allow us upto 24 hours to confirm your booking status.
+          </Text>
+          <View style={styles.psum}>
+            <Text style={styles.psumT}>{summary}</Text>
+          </View>
+          <Button title="Done" variant="block" size="md" onPress={onClose} style={styles.pbtn} />
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
+export function CompStayScreen() {
+  const nav = useNavigation();
+  const route = useRoute();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  const {user, email} = useSession();
+  const list = useMemo(() => compStayProperties(user?.ownedProperties), [user?.ownedProperties]);
+  // The old Dashboard passed the owned item; it may not be in `list` (e.g. a fresh session), so keep it as an option.
+  const passed = route.params?.property;
+  const options = useMemo(() => {
+    const name = passed?.propertyDetails?.name;
+    if (!name || list.some(p => p.name === name)) {
+      return list;
+    }
+    const d = passed.propertyDetails;
+    return [{id: d._id || name, name, city: d.location || '', image: d.image?.Image1 || null, raw: passed}, ...list];
+  }, [list, passed]);
+  const [pid, setPid] = useState(() => {
+    const name = passed?.propertyDetails?.name;
+    return (name && (options.find(p => p.name === name) || {}).id) || options[0]?.id;
+  });
+  const property = options.find(p => p.id === pid) || options[0];
+  const [range, setRange] = useState({cin: null, cout: null});
+  const [guests, setGuests] = useState(2);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+
+  const ok = canSubmit({property, ...range, guests});
+  const sumTop = ok ? property.name : 'Pick your dates';
+  const sumBot = ok ? `${shortDate(range.cin)} → ${shortDate(range.cout)} · ${guestsLabel(guests)}` : 'Check-in and check-out';
+
+  const submit = async () => {
+    if (!ok) {
+      toast(property ? 'Select check-in and check-out' : 'No property to book a stay at');
+      return;
+    }
+    setBusy(true);
+    try {
+      await requestCompStay({propertyName: property.name, email: user?.email || email, ...range, guests});
+      setDone(`${property.name} · ${shortDate(range.cin)} → ${shortDate(range.cout)} · ${guestsLabel(guests)}`);
+      setRange({cin: null, cout: null});
+    } catch (e) {
+      toast(e?.response?.data?.message || (e?.request ? 'Please check your internet connection' : e?.message) || 'Could not send your request');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen withTabBar={false} header={<Header title="Complimentary stay" back />}>
+      <ScrollView contentContainerStyle={[styles.tb, {paddingBottom: 130 + insets.bottom}]} showsVerticalScrollIndicator={false}>
+        {options.length ? (
+          <PropertyPicker list={options} value={property?.id} onChange={setPid} />
+        ) : (
+          <GlassCard padding={16} inset>
+            <Text style={styles.pn}>No property to book a stay at</Text>
+            <Text variant="caption" style={styles.noteS}>
+              Complimentary stays can be requested at the properties you co-own.
+            </Text>
+          </GlassCard>
+        )}
+        <View style={styles.fld}>
+          <Label>Dates</Label>
+          <RangeCalendar cin={range.cin} cout={range.cout} onPick={dt => setRange(r => pickDay(r, dt))} />
+        </View>
+        <Guests value={guests} onChange={setGuests} />
+        <FeeNote />
+      </ScrollView>
+      <View style={[styles.dock, {bottom: 14 + insets.bottom}]}>
+        <View style={styles.flex}>
+          <Text variant="caption" numberOfLines={1}>
+            {sumTop}
+          </Text>
+          <Text style={styles.dockB} numberOfLines={1}>
+            {sumBot}
+          </Text>
+        </View>
+        <Button title="Submit" onPress={submit} loading={busy} disabled={busy} style={[styles.go, !ok && styles.goOff]} />
+      </View>
+      <Done
+        visible={!!done}
+        summary={done}
+        onClose={() => {
+          setDone(null);
+          nav.goBack();
+        }}
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: {flex: 1, minWidth: 0},
+  tb: {paddingTop: 18, paddingHorizontal: 20, gap: 12},
+  fld: {gap: 8},
+  fl: {fontFamily: fonts.extrabold, fontSize: 10.5, letterSpacing: ls(0.14, 10.5), textTransform: 'uppercase', color: '#8E8E93', marginLeft: 2},
+  sel: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingLeft: 10, paddingRight: 14},
+  up: {transform: [{rotate: '180deg'}]},
+  thumb: {width: 44, height: 44, borderRadius: 12},
+  thumbSm: {width: 36, height: 36, borderRadius: 10},
+  ini: {alignItems: 'center', justifyContent: 'center', backgroundColor: '#1A1F3A', borderWidth: 1, borderColor: 'rgba(222,222,222,0.25)'},
+  iniT: {fontFamily: fonts.extrabold, fontSize: 12, color: colors.textSoft},
+  pn: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
+  ddi: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingLeft: 8, paddingRight: 14},
+  ddiDiv: {borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)'},
+  ddiOn: {backgroundColor: 'rgba(245,245,247,0.06)'},
+  ck: {width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink},
+  gst: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingRight: 12, paddingLeft: 16},
+  sp: {width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#232327'},
+  spOff: {opacity: 0.4},
+  spT: {fontFamily: fonts.bold, fontSize: 18, lineHeight: 22, color: colors.white, includeFontPadding: false},
+  gn: {minWidth: 22, textAlign: 'center', fontFamily: fonts.bold, fontSize: 16, color: colors.white},
+  noteK: {fontFamily: fonts.extrabold, fontSize: 10.5, letterSpacing: ls(0.14, 10.5), color: colors.goldDeep},
+  noteT: {marginTop: 8, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSoft},
+  noteB: {fontFamily: fonts.bold, color: colors.white},
+  noteS: {marginTop: 8, lineHeight: 17},
+  dock: {position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingRight: 12, paddingLeft: 18, borderRadius: 24, backgroundColor: '#161519', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', zIndex: 30, elevation: 30},
+  dockB: {marginTop: 2, fontFamily: fonts.bold, fontSize: 13.5, color: colors.white},
+  go: {height: 50, borderRadius: 16, paddingHorizontal: 26},
+  goOff: {opacity: 0.4},
+  scrim: {flex: 1, backgroundColor: 'rgba(5,5,7,0.65)', alignItems: 'center', justifyContent: 'center', padding: 24},
+  pcd: {width: '100%', maxWidth: 320, paddingTop: 26, paddingHorizontal: 22, paddingBottom: 18, borderRadius: 28, alignItems: 'center', backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)'},
+  pck: {width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(110,231,160,0.14)'},
+  pt: {marginTop: 14, fontFamily: fonts.bold, fontSize: 18, color: colors.white, textAlign: 'center'},
+  pm: {marginTop: 6, lineHeight: 19},
+  psum: {alignSelf: 'stretch', marginTop: 14, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.bgRaised},
+  psumT: {fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: colors.navText, textAlign: 'center'},
+  pbtn: {alignSelf: 'stretch', marginTop: 16},
+});

@@ -76,3 +76,9 @@ export {refrerLink} from '../../Screen/redux/reducer/propertyReducer';
 export {PaymentPayU} from '../../Screen/Services/UserApi';
 export {profileDetailsById, labelProperty} from '../../Screen/redux/reducer/propertyReducer';
 export {trackPurchase, trackPaymentFailed} from '../../Screen/utils/analytics';
+
+// Profile tab, site visits, complimentary stays (Profile.js / SiteHistory.js /
+// Enquire.js). Logout and Delete Account stay the shared legacy hook, so the
+// Home side menu and the new Profile behave the same.
+export {ProfileDetails, ProfilePic, SiteVisitHistory, StayBooking} from '../../Screen/Services/UserApi';
+export {default as useAccountActions} from '../../Screen/utils/useAccountActions';

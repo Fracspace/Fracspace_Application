@@ -287,12 +287,12 @@ useEffect(() => {
         />
         <Stack.Screen
           name="Enquire"
-          component={Enquire}
+          component={uiScreen('Enquire', Enquire)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
           name="Profile"
-          component={Profile}
+          component={uiScreen('Profile', Profile)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
@@ -358,7 +358,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="SiteHistory"
-          component={SiteHistory}
+          component={uiScreen('SiteHistory', SiteHistory)}
           options={{ headerShown: false }}
         />
         <Stack.Screen

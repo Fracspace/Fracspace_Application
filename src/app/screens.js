@@ -5,7 +5,9 @@
 // answers the same route name, so every existing navigate('Privacy') call,
 // push notification and deep link opens the new design.
 import React from 'react';
-import {AboutScreen, PoliciesScreen, PrivacyDataScreen, PurchaseHistoryScreen} from '@features/profile';
+import {AboutScreen, PoliciesScreen, PrivacyDataScreen, ProfileScreen, PurchaseHistoryScreen} from '@features/profile';
+import {SiteVisitsScreen} from '@features/visits';
+import {CompStayScreen} from '@features/compstay';
 import {NotificationsScreen} from '@features/notifications';
 import {SavedScreen} from '@features/saved';
 import {PostcardScreen} from '@features/postcard';
@@ -54,6 +56,9 @@ const OVERRIDES = {
   LablePropertyDis: withProviders(AltairaScreen), // params {data}
   IntroAnim: withProviders(AltairaScreen), // Android alias of LableProperty
   LabelsDescription: withProviders(AltairaScreen), // Android alias of LablePropertyDis
+  Profile: withProviders(ProfileScreen), // Profile tab root (and the root-stack Profile route)
+  SiteHistory: withProviders(SiteVisitsScreen), // params {site} optional; the screen loads the list itself
+  Enquire: withProviders(CompStayScreen), // complimentary stay request, params {property: ownedItem} optional
 };
 
 /** The new screen for a legacy route when NEW_UI is on, else the legacy one. */
