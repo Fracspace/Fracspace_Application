@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 import {BlurView} from '@react-native-community/blur';
 import {PressScale} from '../motion';
 import {colors} from '../theme';
@@ -14,8 +14,9 @@ export function IconButton({onPress, size = 44, overPhoto = false, accessibility
   return (
     <PressScale to={0.88} duration={400} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={style}>
       {overPhoto ? (
-        <View style={[styles.photo, round]}>
-          <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={12} reducedTransparencyFallbackColor={colors.bg} />
+        <View style={[styles.photo, round, Platform.OS === 'android' && styles.photoAndroid]}>
+          {/* Android: the blur view can veil the whole window grey, so it gets a solid tint instead. */}
+          {Platform.OS === 'ios' ? <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={12} reducedTransparencyFallbackColor={colors.bg} /> : null}
           <View style={[StyleSheet.absoluteFill, styles.center]}>{children}</View>
         </View>
       ) : (
@@ -30,4 +31,5 @@ export function IconButton({onPress, size = 44, overPhoto = false, accessibility
 const styles = StyleSheet.create({
   center: {alignItems: 'center', justifyContent: 'center'},
   photo: {overflow: 'hidden', borderWidth: 1, borderColor: colors.whiteA(0.2), backgroundColor: colors.bgA(0.42)},
+  photoAndroid: {backgroundColor: colors.bgA(0.62)},
 });

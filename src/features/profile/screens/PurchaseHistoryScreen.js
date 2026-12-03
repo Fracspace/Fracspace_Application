@@ -1,5 +1,5 @@
 import React, {useCallback, useMemo, useState} from 'react';
-import {ActivityIndicator, Image, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, FlatList, Image, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
 import Animated, {FadeInDown, useAnimatedStyle} from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, {Path} from 'react-native-svg';
@@ -140,6 +140,8 @@ function BookingCard({c, listing, i, onCancel}) {
   );
 }
 
+const Gap = () => <View style={styles.gap} />;
+
 /** Purchase history (PurchaseHistoryV2B + legacy cancel). Route: BookingHistory. */
 export function PurchaseHistoryScreen() {
   const toast = useToast();
@@ -194,55 +196,65 @@ export function PurchaseHistoryScreen() {
 
   return (
     <Screen withTabBar={false} header={<Header title="Purchase history" back />}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}>
-        {cards === null ? (
-          <ActivityIndicator color={colors.text} style={styles.loading} />
-        ) : list.length === 0 ? (
+      {cards === null ? (
+        <ActivityIndicator color={colors.text} style={styles.loading} />
+      ) : list.length === 0 ? (
+        <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}>
           <GlassCard style={styles.emptyAll}>
             <Text style={styles.emptyTitle}>{error ? 'Couldn’t load your bookings' : 'No bookings yet'}</Text>
             <Text variant="caption" center>
               {error ? 'Pull down to try again.' : 'Frac bookings you make will show up here.'}
             </Text>
           </GlassCard>
-        ) : (
-          <>
-            <Animated.View entering={FadeInDown.duration(800)} style={styles.sum}>
-              {[
-                [counts.total, 'Bookings'],
-                [counts.done, 'Allotted'],
-                [counts.action, 'Need action'],
-              ].map(([v, l], k) => (
-                <View key={l} style={[styles.sumCell, k > 0 && styles.sumDiv]}>
-                  <Text style={[styles.sumVal, k === 2 && v > 0 && styles.sumWarn]}>{v}</Text>
-                  <Text variant="caption" style={styles.sumLabel}>
-                    {l}
-                  </Text>
-                </View>
-              ))}
-            </Animated.View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              {FILTERS.map(([k, l]) => (
-                <Pill key={k} label={l} selected={filter === k} onPress={() => setFilter(k)} />
-              ))}
-            </ScrollView>
-            <View style={styles.list}>
-              {shown.length ? (
-                shown.map((c, i) => <BookingCard key={c.id} c={c} i={i} listing={byId.get(c.propertyId)} onCancel={setToCancel} />)
-              ) : (
-                <GlassCard style={styles.empty}>
-                  <Text style={styles.emptyTitle}>Nothing here yet</Text>
-                  <Text variant="caption" center>
-                    Bookings in this stage will appear here.
-                  </Text>
-                </GlassCard>
-              )}
+        </ScrollView>
+      ) : (
+        // Virtualised: accounts can have hundreds of bookings (436 on a test
+        // account), and rendering them all at once kept the spinner up for ages.
+        <FlatList
+          data={shown}
+          keyExtractor={c => String(c.id)}
+          renderItem={({item, index}) => <BookingCard c={item} i={Math.min(index, 4)} listing={byId.get(item.propertyId)} onCancel={setToCancel} />}
+          ItemSeparatorComponent={Gap}
+          initialNumToRender={4}
+          windowSize={7}
+          maxToRenderPerBatch={6}
+          removeClippedSubviews
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+          ListHeaderComponent={
+            <View style={styles.listHead}>
+              <Animated.View entering={FadeInDown.duration(800)} style={styles.sum}>
+                {[
+                  [counts.total, 'Bookings'],
+                  [counts.done, 'Allotted'],
+                  [counts.action, 'Need action'],
+                ].map(([v, l], k) => (
+                  <View key={l} style={[styles.sumCell, k > 0 && styles.sumDiv]}>
+                    <Text style={[styles.sumVal, k === 2 && v > 0 && styles.sumWarn]}>{v}</Text>
+                    <Text variant="caption" style={styles.sumLabel}>
+                      {l}
+                    </Text>
+                  </View>
+                ))}
+              </Animated.View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                {FILTERS.map(([k, l]) => (
+                  <Pill key={k} label={l} selected={filter === k} onPress={() => setFilter(k)} />
+                ))}
+              </ScrollView>
             </View>
-          </>
-        )}
-      </ScrollView>
+          }
+          ListEmptyComponent={
+            <GlassCard style={styles.empty}>
+              <Text style={styles.emptyTitle}>Nothing here yet</Text>
+              <Text variant="caption" center>
+                Bookings in this stage will appear here.
+              </Text>
+            </GlassCard>
+          }
+        />
+      )}
       <ConfirmDialog
         visible={!!toCancel}
         title="Cancel this booking?"
@@ -260,7 +272,9 @@ export function PurchaseHistoryScreen() {
 const styles = StyleSheet.create({
   flex: {flex: 1, minWidth: 0},
   center: {alignItems: 'center', justifyContent: 'center'},
-  scroll: {paddingBottom: 60},
+  scroll: {paddingHorizontal: spacing.gutter, paddingBottom: 60},
+  listHead: {marginHorizontal: -spacing.gutter, paddingBottom: 14},
+  gap: {height: 14},
   loading: {marginTop: 60},
   sum: {flexDirection: 'row', marginTop: 8, marginHorizontal: spacing.gutter, borderRadius: 20, backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
   sumCell: {flex: 1, padding: 14, alignItems: 'center'},
@@ -269,7 +283,6 @@ const styles = StyleSheet.create({
   sumWarn: {color: colors.negative},
   sumLabel: {fontSize: 11, marginTop: 2},
   chips: {gap: 8, paddingHorizontal: spacing.gutter, paddingTop: 16},
-  list: {gap: 14, paddingHorizontal: spacing.gutter, paddingTop: 14},
   bkh: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.hairline},
   thumb: {width: 48, height: 48, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.bgRaised},
   initials: {fontFamily: fonts.extrabold, fontSize: 12, letterSpacing: 0.72, color: '#9FD3E8'},

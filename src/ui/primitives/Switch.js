@@ -4,6 +4,10 @@ import Animated, {interpolateColor, useAnimatedStyle, useSharedValue, withTiming
 import {E} from '../motion';
 import {colors} from '../theme';
 
+// Plain strings: worklets run on the UI thread and can't call colors.whiteA().
+const TRACK_OFF = colors.whiteA(0.14);
+const TRACK_ON = colors.periwinkle;
+
 /** `.sw`: 44×26 toggle, periwinkle when on, springy knob. */
 export function Switch({value, onValueChange, disabled, accessibilityLabel}) {
   const p = useSharedValue(value ? 1 : 0);
@@ -11,7 +15,7 @@ export function Switch({value, onValueChange, disabled, accessibilityLabel}) {
     p.value = withTiming(value ? 1 : 0, {duration: 350, easing: E.spring});
   }, [value, p]);
   const track = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(Math.min(Math.max(p.value, 0), 1), [0, 1], [colors.whiteA(0.14), colors.periwinkle]),
+    backgroundColor: interpolateColor(Math.min(Math.max(p.value, 0), 1), [0, 1], [TRACK_OFF, TRACK_ON]),
   }));
   const knob = useAnimatedStyle(() => ({transform: [{translateX: p.value * 18}]}));
   return (

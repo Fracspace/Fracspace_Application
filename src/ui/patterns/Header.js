@@ -30,10 +30,13 @@ export function Header({title, back = false, onBack, right, left, style}) {
     ) : null);
   return (
     <View style={[styles.hdr, style]}>
+      {/* Title is centred on the bar itself, so a wide right button ("Read all") can't squeeze or shift it. */}
+      <View style={styles.titleWrap} pointerEvents="none">
+        <Text variant="title" numberOfLines={1} style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
+      </View>
       <View style={styles.slot}>{leftNode}</View>
-      <Text variant="title" numberOfLines={1} style={styles.title} accessibilityRole="header">
-        {title}
-      </Text>
       <View style={[styles.slot, styles.right]}>{right}</View>
     </View>
   );
@@ -41,7 +44,8 @@ export function Header({title, back = false, onBack, right, left, style}) {
 
 const styles = StyleSheet.create({
   hdr: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.gutter, paddingTop: 16, paddingBottom: 10, zIndex: 5},
-  slot: {width: 44, minHeight: 44, justifyContent: 'center'},
+  slot: {minWidth: 44, minHeight: 44, justifyContent: 'center'},
   right: {alignItems: 'flex-end'},
-  title: {flex: 1, textAlign: 'center'},
+  titleWrap: {...StyleSheet.absoluteFillObject, top: 16, bottom: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 96},
+  title: {textAlign: 'center'},
 });

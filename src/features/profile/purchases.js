@@ -82,8 +82,20 @@ export function bookingCard(b) {
   };
 }
 
+/** The old axios helpers have no timeout; a stalled request kept the spinner forever. */
+function withTimeout(promise, ms = 20000) {
+  let t;
+  const timer = new Promise((_, reject) => {
+    t = setTimeout(() => reject(new Error('This is taking too long')), ms);
+  });
+  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
+}
+
 export async function fetchBookings(email) {
-  const {data} = await GetBookingDetails(JSON.stringify({email}));
+  if (!email) {
+    throw new Error('Not signed in');
+  }
+  const {data} = await withTimeout(GetBookingDetails(JSON.stringify({email})));
   if (!data?.success || !Array.isArray(data.data)) {
     throw new Error(data?.message || 'Couldn’t load bookings');
   }
