@@ -333,7 +333,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="Book"
-          component={Book}
+          component={uiScreen('Book', Book)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
@@ -541,12 +541,12 @@ useEffect(() => {
 
         <Stack.Screen
           name="LableProperty"
-          component={LableProperty}
+          component={uiScreen('LableProperty', LableProperty)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
           name="LablePropertyDis"
-          component={LablePropertyDis}
+          component={uiScreen('LablePropertyDis', LablePropertyDis)}
           options={{ headerShown: false }}
         />
         <Stack.Screen
@@ -557,15 +557,15 @@ useEffect(() => {
 
           <Stack.Screen
           name="PaymentSummary"
-          component={PaymentSummaryScreen}
+          component={uiScreen('PaymentSummary', PaymentSummaryScreen)}
           options={{ headerShown: false }}
         />
         
 
         {/* ------ Aliases: route names used by the Android app / backend ------ */}
         <Stack.Screen name="SelectRoomFS" component={SelectRoom} options={{ headerShown: false }} />
-        <Stack.Screen name="LabelsDescription" component={LablePropertyDis} options={{ headerShown: false }} />
-        <Stack.Screen name="IntroAnim" component={LableProperty} options={{ headerShown: false }} />
+        <Stack.Screen name="LabelsDescription" component={uiScreen('LabelsDescription', LablePropertyDis)} options={{ headerShown: false }} />
+        <Stack.Screen name="IntroAnim" component={uiScreen('IntroAnim', LableProperty)} options={{ headerShown: false }} />
         <Stack.Screen name="PdfViewerScreen" component={PdfViewerScreenAlias} options={{ headerShown: false }} />
         <Stack.Screen name="PropertyImages" component={Label} options={{ headerShown: false }} />
         <Stack.Screen name="EdgeFab" component={EdgeFab} options={{ headerShown: false }} />

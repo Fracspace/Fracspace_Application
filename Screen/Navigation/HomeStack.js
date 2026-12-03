@@ -40,17 +40,17 @@ export default function HomeStack() {
         <Stack.Screen name="HomePage" component={HomePage} />
         <Stack.Screen name="Home" component={uiScreen('Home', Home)} />
         <Stack.Screen name="Property" component={uiScreen('Property', Property)} />
-        <Stack.Screen name="Book" component={Book} />
+        <Stack.Screen name="Book" component={uiScreen('Book', Book)} />
         <Stack.Screen name="Enquirenew" component={Enquirenew} />
         <Stack.Screen name="Review" component={Review} />
         <Stack.Screen name="Like" component={uiScreen('Like', Like)} />
 
         {/* ------ Altaira ----- */}
-        <Stack.Screen name="LableProperty" component={LableProperty}/>
-        <Stack.Screen name="LablePropertyDis" component={LablePropertyDis}/>
+        <Stack.Screen name="LableProperty" component={uiScreen('LableProperty', LableProperty)}/>
+        <Stack.Screen name="LablePropertyDis" component={uiScreen('LablePropertyDis', LablePropertyDis)}/>
         {/* Aliases for route names used by the Android app */}
-        <Stack.Screen name="IntroAnim" component={LableProperty}/>
-        <Stack.Screen name="LabelsDescription" component={LablePropertyDis}/>
+        <Stack.Screen name="IntroAnim" component={uiScreen('IntroAnim', LableProperty)}/>
+        <Stack.Screen name="LabelsDescription" component={uiScreen('LabelsDescription', LablePropertyDis)}/>
         <Stack.Screen name="Packages" component={Packages}/>
 
         {/* ------ Interior ------- */}

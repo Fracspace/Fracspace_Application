@@ -69,3 +69,10 @@ export {
 export {PropertyDetailsById, SiteVisit, UploadEnquiry} from '../../Screen/Services/UserApi';
 export {videoSource} from '../../Screen/utils/videoSource';
 export {refrerLink} from '../../Screen/redux/reducer/propertyReducer';
+
+// BookFrac (Book.js → PaymentPage.js → PaymentSummaryScreen.js). The gateway
+// page and its verify/record steps stay legacy; the new screens only start
+// the payment and show the result.
+export {PaymentPayU} from '../../Screen/Services/UserApi';
+export {profileDetailsById, labelProperty} from '../../Screen/redux/reducer/propertyReducer';
+export {trackPurchase, trackPaymentFailed} from '../../Screen/utils/analytics';

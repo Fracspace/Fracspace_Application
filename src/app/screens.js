@@ -12,6 +12,8 @@ import {PostcardScreen} from '@features/postcard';
 import {WalletScreen} from '@features/wallet';
 import {CoOwnScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
 import {ListingScreen, PhotoViewerScreen, PropertyScreen} from '@features/property';
+import {BookScreen, BookingResultScreen} from '@features/book';
+import {AltairaScreen} from '@features/altaira';
 import {NEW_UI} from './config';
 
 /**
@@ -45,7 +47,13 @@ const OVERRIDES = {
   BookingHistory: withProviders(PurchaseHistoryScreen),
   WalletAmount: withProviders(WalletScreen), // inside the Wallet tab (verified users; others still see ProfileVerification)
   Home: withProviders(ListingScreen), // property listing (params {details} ignored: the list comes from Redux)
-  Property: withProviders(PropertyScreen), // params {details, Id}; Book now still opens legacy Book
+  Property: withProviders(PropertyScreen), // params {details, Id}
+  Book: withProviders(BookScreen), // params {property, Id}; pays through the legacy PaymentPage
+  PaymentSummary: withProviders(BookingResultScreen), // opened by the legacy PaymentPage after verify + record
+  LableProperty: withProviders(AltairaScreen), // "Discover Altaira" (Home's Altaira tile)
+  LablePropertyDis: withProviders(AltairaScreen), // params {data}
+  IntroAnim: withProviders(AltairaScreen), // Android alias of LableProperty
+  LabelsDescription: withProviders(AltairaScreen), // Android alias of LablePropertyDis
 };
 
 /** The new screen for a legacy route when NEW_UI is on, else the legacy one. */
