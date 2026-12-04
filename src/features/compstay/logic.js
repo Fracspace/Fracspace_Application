@@ -1,8 +1,9 @@
 // Complimentary stay request rules. No React here.
 //
-// Same request as the old Screen/Enquire.js (POST stay booking): propertyName,
-// email, check-in / check-out as the device locale string, numberOfGuests as a
-// string, bookingFor "me". Product decision (3 Dec 2026): no night or guest
+// Same request as the old Screen/Enquire.js (POST bookYourFreeStays):
+// propertyName, email, check-in / check-out as the device locale string,
+// numberOfGuests as a string, bookingFor "me"; plus propertyId and ISO
+// checkIn / checkOut (tracker row 23). Product decision (3 Dec 2026): no night or guest
 // caps (the old form had none), legacy fee notice and confirmation wording.
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -68,8 +69,8 @@ export const canGoBack = (y, m, today = new Date()) => y > today.getFullYear() |
 /** Dates are sent at noon so a day never slips across midnight in the locale string. */
 const atNoon = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0);
 
-/** The old Enquire payload. */
-export function stayPayload({propertyName, email, cin, cout, guests}) {
+/** The old Enquire payload plus propertyId (left out when unknown) and ISO checkIn / checkOut. */
+export function stayPayload({propertyId, propertyName, email, cin, cout, guests}) {
   return {
     propertyName,
     email,
@@ -77,7 +78,51 @@ export function stayPayload({propertyName, email, cin, cout, guests}) {
     checkOutDate: atNoon(cout).toLocaleString(),
     numberOfGuests: String(guests),
     bookingFor: 'me',
+    ...(propertyId ? {propertyId} : {}),
+    checkIn: atNoon(cin).toISOString(),
+    checkOut: atNoon(cout).toISOString(),
   };
+}
+
+// ---- Your requests: GET /users/me/stay-requests → {requests: [...]} ----
+// Item fields as the backend spec names them (id, propertyId, propertyName,
+// checkIn, checkOut, guests, status, requestedAt); status is pending or
+// confirmed. Anything missing is left out of the card.
+
+const STAY_STATUS = {pending: 'Pending', confirmed: 'Confirmed'};
+
+const isoDay = v => {
+  if (typeof v !== 'string' || !v) {
+    return null;
+  }
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/** → [{key, name, dates, nights, guests, status, state}], newest check-in first. */
+export function stayRequestsOf(data) {
+  const list = Array.isArray(data?.requests) ? data.requests : [];
+  return list
+    .filter(r => r && typeof r === 'object')
+    .map((r, i) => {
+      const cin = isoDay(r.checkIn);
+      const cout = isoDay(r.checkOut);
+      const g = Number(r.guests);
+      const st = String(r.status || '').toLowerCase();
+      return {
+        key: r.id || r._id || `stay-${i}`,
+        name: r.propertyName || null,
+        dates: cin && cout ? `${shortDate(cin)} → ${shortDate(cout)}` : cin ? shortDate(cin) : null,
+        nights: cin && cout && nightsBetween(cin, cout) > 0 ? nightsLabel(nightsBetween(cin, cout)) : null,
+        guests: Number.isFinite(g) && g > 0 ? guestsLabel(g) : null,
+        status: STAY_STATUS[st] || (st ? st.charAt(0).toUpperCase() + st.slice(1).replace(/[_-]+/g, ' ') : null),
+        state: STAY_STATUS[st] ? st : null,
+        at: cin ? cin.getTime() : null,
+      };
+    })
+    .map((r, i) => ({r, i}))
+    .sort((a, b) => (a.r.at != null && b.r.at != null ? b.r.at - a.r.at : a.r.at != null ? -1 : b.r.at != null ? 1 : a.i - b.i))
+    .map(x => x.r);
 }
 
 export const canSubmit = ({property, cin, cout, guests}) => !!property && nightsBetween(cin, cout) > 0 && guests >= 1;

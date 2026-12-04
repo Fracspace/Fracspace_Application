@@ -94,6 +94,41 @@ export function maskedValue(type, identity) {
   return null;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** ISO → "4 Dec 2026", or null. */
+export function dayLabel(iso) {
+  if (typeof iso !== 'string' || !iso) {
+    return null;
+  }
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/**
+ * The bank line from GET /kyc/me identity.bank (tracker row 24): the account
+ * holder's name, whether it matched (nameMatch null = nothing to compare, so
+ * nothing is said) and the day it was verified. The API can only say the
+ * account was verified, so no amount is mentioned.
+ * → {holderName, nameMatch: true | false | null, verifiedOn} (each null when missing)
+ */
+export function bankDetails(identity) {
+  const b = identity?.bank;
+  const holder = typeof b?.holderName === 'string' ? b.holderName.trim() : '';
+  return {
+    holderName: holder || null,
+    nameMatch: typeof b?.nameMatch === 'boolean' ? b.nameMatch : null,
+    verifiedOn: dayLabel(b?.verifiedAt),
+  };
+}
+
+/** The bank done box's detail lines, in order. */
+export function bankDetailLines(identity) {
+  const {holderName, nameMatch, verifiedOn} = bankDetails(identity);
+  const name = holderName ? `Account holder: ${holderName}${nameMatch === true ? ' · name matched' : ''}` : nameMatch === true ? 'Name matched' : null;
+  return [name, nameMatch === false ? 'The name on this account didn’t match' : null, verifiedOn ? `Verified on ${verifiedOn}` : null].filter(Boolean);
+}
+
 // ---- Photo ----
 // The server fills profilePicture with this placeholder until a photo is
 // uploaded (CompleteProfileScreen treats it the same way).

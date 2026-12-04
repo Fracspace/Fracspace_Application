@@ -4,7 +4,7 @@ import React, {useEffect} from 'react';
 import {Linking, StyleSheet, View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue, withSpring} from 'react-native-reanimated';
 import {Icon, Text, colors, fonts} from '@ui';
-import {SUPPORT_EMAIL, firstName, maskedValue} from '../logic';
+import {SUPPORT_EMAIL, bankDetails, firstName, maskedValue} from '../logic';
 import {K} from './parts';
 
 const VIEW = {
@@ -30,8 +30,9 @@ export function ResultPanel({kyc, userName}) {
     return null;
   }
   const name = firstName(kyc?.identity?.name) || firstName(userName);
+  const holder = bankDetails(kyc.identity).holderName;
   const rows = (kyc.steps || [])
-    .map(s => [LABELS[s.type] || s.label, maskedValue(s.type, kyc.identity)])
+    .flatMap(s => [[LABELS[s.type] || s.label, maskedValue(s.type, kyc.identity)], ...(s.type === 'bank' ? [['Account holder', holder]] : [])])
     .filter(([, val]) => val);
 
   return (

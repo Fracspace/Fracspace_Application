@@ -1,11 +1,12 @@
 // Complimentary stay request (board "B · 19d · Complimentary stay booking").
 // Takes over the legacy `Enquire` route, which the old Dashboard opened with
 // {property: ownedItem}; Profile opens it with no params. Sends the old
-// Enquire.js request unchanged. Not built from the board, because there is no
-// backend for them (backend spec, missing fields): nights left, Transfers
-// (airport cabs and prices), room type / suite upgrade, and "Your requests".
+// Enquire.js request plus propertyId and ISO dates, and lists "Your requests"
+// from GET /users/me/stay-requests. Not built from the board, because there
+// is no backend for them (tracker row 27): nights left, caps, Transfers
+// (airport cabs and prices) and room type / suite upgrade.
 // Fee notice and confirmation keep the legacy wording (product decision).
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Image, Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, ZoomIn} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -13,7 +14,7 @@ import {useNavigation, useRoute} from '@react-navigation/native';
 import {Button, GlassCard, Header, Icon, PressScale, Screen, Text, colors, fonts, ls, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
 import {compStayProperties} from '@features/profile';
-import {requestCompStay} from '../api';
+import {fetchStayRequests, requestCompStay} from '../api';
 import {canSubmit, guestsLabel, pickDay, shortDate} from '../logic';
 import {RangeCalendar} from '../components/RangeCalendar';
 
@@ -168,6 +169,52 @@ function Done({visible, summary, onClose}) {
   );
 }
 
+const SHOWN = 5;
+const STATE_TONE = {pending: ['rgba(242,184,92,0.14)', '#F2B85C'], confirmed: ['rgba(110,231,160,0.12)', colors.positiveBright]};
+
+/** Past requests (pending or confirmed), newest first. A handful at most, so no list virtualisation. */
+function StayRequests({list}) {
+  if (!list.length) {
+    return null;
+  }
+  const more = list.length - SHOWN;
+  return (
+    <View style={styles.fld}>
+      <Label>Your requests</Label>
+      <GlassCard radius={18} inset>
+        {list.slice(0, SHOWN).map((r, i) => {
+          const [bg, fg] = STATE_TONE[r.state] || [colors.whiteA(0.06), colors.label];
+          const sub = [r.dates, r.nights, r.guests].filter(Boolean).join(' · ');
+          return (
+            <View key={r.key} style={[styles.req, i > 0 && styles.ddiDiv]}>
+              <View style={styles.flex}>
+                <Text style={styles.pn} numberOfLines={1}>
+                  {r.name || 'Complimentary stay'}
+                </Text>
+                {sub ? (
+                  <Text variant="caption" numberOfLines={1}>
+                    {sub}
+                  </Text>
+                ) : null}
+              </View>
+              {r.status ? (
+                <View style={[styles.rst, {backgroundColor: bg}]}>
+                  <Text style={[styles.rstT, {color: fg}]}>{r.status}</Text>
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+      </GlassCard>
+      {more > 0 ? (
+        <Text variant="caption" style={styles.more}>
+          {`+ ${more} earlier ${more === 1 ? 'request' : 'requests'}`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 export function CompStayScreen() {
   const nav = useNavigation();
   const route = useRoute();
@@ -183,7 +230,7 @@ export function CompStayScreen() {
       return list;
     }
     const d = passed.propertyDetails;
-    return [{id: d._id || name, name, city: d.location || '', image: d.image?.Image1 || null, raw: passed}, ...list];
+    return [{id: d._id || name, propertyId: d._id || passed.propertyId || null, name, city: d.location || '', image: d.image?.Image1 || null, raw: passed}, ...list];
   }, [list, passed]);
   const [pid, setPid] = useState(() => {
     const name = passed?.propertyDetails?.name;
@@ -194,6 +241,14 @@ export function CompStayScreen() {
   const [guests, setGuests] = useState(2);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  const [requests, setRequests] = useState([]);
+
+  const loadRequests = useCallback(() => {
+    fetchStayRequests()
+      .then(setRequests)
+      .catch(() => {});
+  }, []);
+  useEffect(loadRequests, [loadRequests]);
 
   const ok = canSubmit({property, ...range, guests});
   const sumTop = ok ? property.name : 'Pick your dates';
@@ -206,7 +261,8 @@ export function CompStayScreen() {
     }
     setBusy(true);
     try {
-      await requestCompStay({propertyName: property.name, email: user?.email || email, ...range, guests});
+      await requestCompStay({propertyId: property.propertyId, propertyName: property.name, email: user?.email || email, ...range, guests});
+      loadRequests();
       setDone(`${property.name} · ${shortDate(range.cin)} → ${shortDate(range.cout)} · ${guestsLabel(guests)}`);
       setRange({cin: null, cout: null});
     } catch (e) {
@@ -235,6 +291,7 @@ export function CompStayScreen() {
         </View>
         <Guests value={guests} onChange={setGuests} />
         <FeeNote />
+        <StayRequests list={requests} />
       </ScrollView>
       <View style={[styles.dock, {bottom: 14 + insets.bottom}]}>
         <View style={styles.flex}>
@@ -260,6 +317,10 @@ export function CompStayScreen() {
 }
 
 const styles = StyleSheet.create({
+  req: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14},
+  rst: {height: 22, paddingHorizontal: 8, borderRadius: 999, justifyContent: 'center'},
+  rstT: {fontFamily: fonts.extrabold, fontSize: 10.5},
+  more: {marginTop: 8, marginHorizontal: 4},
   flex: {flex: 1, minWidth: 0},
   tb: {paddingTop: 18, paddingHorizontal: 20, gap: 12},
   fld: {gap: 8},

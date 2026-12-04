@@ -1,9 +1,10 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {ZoomIn} from 'react-native-reanimated';
 import {BottomSheetTextInput} from '@gorhom/bottom-sheet';
 import {Button, Header, Icon, Pill, Row, RowGroup, Screen, Sheet, Switch, Text, colors, fonts, radii, spacing, useToast} from '@ui';
-import {DEFAULT_PREFS, getMarketingPrefs, sendPrivacyRequest, setMarketingPrefs} from '../api';
+import {DEFAULT_PREFS, getMarketingPrefs, getPrivacyRequests, sendPrivacyRequest, setMarketingPrefs} from '../api';
+import {requestBadge, responseLine} from '../logic';
 import {CONTACT} from '../policies';
 
 const PREFS = [
@@ -15,14 +16,16 @@ const PREFS = [
 
 const CATEGORIES = ['Data misuse', 'Unwanted messages', 'Data breach concern', 'Other'];
 
-// Response times are not set yet (the board says "[X] days"), so the copy avoids a number.
+// The board's "[X] days" comes from responseDays, which is null until ops set
+// it; until then the copy promises no number. Every request gets a ticket.
+const ticketLine = t => (t ? `Ticket ${t} · ` : '');
 const SHEETS = {
   export: {
     title: 'Request my data',
     text: 'We’ll email you a copy of the personal data Fracspace holds about you.',
     cta: 'Request my data',
     doneTitle: 'Data request received',
-    doneText: () => 'You’ll receive your data by email.',
+    doneText: t => `${ticketLine(t)}You’ll receive your data by email.`,
   },
   correction: {
     title: 'Correct my details',
@@ -30,7 +33,7 @@ const SHEETS = {
     placeholder: 'e.g. My address has changed to…',
     cta: 'Submit',
     doneTitle: 'Correction request sent',
-    doneText: () => 'We’ll verify and update your details, and confirm by email.',
+    doneText: t => `${ticketLine(t)}We’ll verify and update your details, and confirm by email.`,
   },
   complaint: {
     title: 'Privacy complaint',
@@ -38,11 +41,11 @@ const SHEETS = {
     placeholder: 'Describe what happened',
     cta: 'Submit',
     doneTitle: 'Complaint registered',
-    doneText: t => `${t ? `Ticket #${t} · ` : ''}Our grievance officer will respond by email.`,
+    doneText: t => `${ticketLine(t)}Our grievance officer will respond by email.`,
   },
 };
 
-function RequestSheet({sheetRef, type, onDone}) {
+function RequestSheet({sheetRef, type, responseDays, onDone, onFail}) {
   const [cat, setCat] = useState(-1);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,10 +68,12 @@ function RequestSheet({sheetRef, type, onDone}) {
     setBusy(true);
     try {
       const res = await sendPrivacyRequest({type, category: cat >= 0 ? CATEGORIES[cat] : undefined, details: note.trim() || undefined});
-      setDone({ticket: res?.ticket});
-      onDone(type, res?.ticket);
+      const ticket = typeof res?.ticket === 'string' ? res.ticket : null;
+      setDone({ticket});
+      onDone(type, ticket);
     } catch (e) {
       setBusy(false);
+      onFail(e);
     }
   };
 
@@ -85,6 +90,11 @@ function RequestSheet({sheetRef, type, onDone}) {
           <Text variant="small" color="muted" center style={styles.sheetText}>
             {cfg.doneText(done.ticket)}
           </Text>
+          {responseLine(responseDays) ? (
+            <Text variant="small" color="muted" center style={styles.sheetText}>
+              {responseLine(responseDays)}
+            </Text>
+          ) : null}
           <Button variant="block" title="Done" onPress={() => sheetRef.current?.dismiss()} style={styles.cta} />
         </View>
       ) : (
@@ -127,21 +137,53 @@ export function PrivacyDataScreen() {
   const toast = useToast();
   const sheet = useRef(null);
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
+  const [prefsState, setPrefsState] = useState('loading'); // loading | ready | failed
+  const [saving, setSaving] = useState(false);
   const [type, setType] = useState('export');
-  const [sent, setSent] = useState({}); // type → badge label
+  const [history, setHistory] = useState({requests: [], responseDays: null});
+  const [sent, setSent] = useState({}); // type → badge label, until the list reloads
 
-  useEffect(() => {
-    getMarketingPrefs().then(setPrefs).catch(() => {});
+  const loadPrefs = useCallback(() => {
+    setPrefsState('loading');
+    getMarketingPrefs()
+      .then(p => {
+        setPrefs(p);
+        setPrefsState('ready');
+      })
+      .catch(() => setPrefsState('failed'));
   }, []);
 
-  const toggle = (p, on) => {
-    const next = {...prefs, [p.key]: on};
-    setPrefs(next);
-    setMarketingPrefs(next).catch(() => {
-      setPrefs(prefs);
+  const loadRequests = useCallback(() => {
+    getPrivacyRequests()
+      .then(h => {
+        setHistory(h);
+        setSent({});
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadPrefs();
+    loadRequests();
+  }, [loadPrefs, loadRequests]);
+
+  // Switches stay off-limits until the server's values are in, so nobody flips a default.
+  const toggle = async (p, on) => {
+    if (prefsState !== 'ready' || saving) {
+      return;
+    }
+    const before = prefs;
+    setPrefs({...prefs, [p.key]: on});
+    setSaving(true);
+    try {
+      setPrefs(await setMarketingPrefs({...before, [p.key]: on}));
+      toast(`${p.name} turned ${on ? 'on' : 'off'}`);
+    } catch (e) {
+      setPrefs(before);
       toast('Couldn’t save. Try again.');
-    });
-    toast(`${p.name} turned ${on ? 'on' : 'off'}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const openSheet = t => {
@@ -149,7 +191,13 @@ export function PrivacyDataScreen() {
     sheet.current?.present();
   };
 
-  const onDone = (t, ticket) => setSent(s => ({...s, [t]: t === 'complaint' ? (ticket ? `#${ticket}` : 'Sent') : t === 'export' ? 'Requested' : 'Sent'}));
+  const onDone = (t, ticket) => {
+    setSent(s => ({...s, [t]: ticket || 'Sent'}));
+    loadRequests();
+  };
+  const onFail = e => toast(e?.message || 'Couldn’t send your request. Try again.');
+  const badge = t => sent[t] || requestBadge(history.requests, t);
+  const ready = prefsState === 'ready';
 
   return (
     <Screen scroll withTabBar={false} header={<Header title="Privacy & data" back />}>
@@ -170,11 +218,19 @@ export function PrivacyDataScreen() {
               subtitle={p.sub}
               onPress={() => toggle(p, !prefs[p.key])}
               accessibilityRole="switch"
-              accessibilityState={{checked: !!prefs[p.key]}}
-              right={<Switch value={!!prefs[p.key]} onValueChange={on => toggle(p, on)} accessibilityLabel={p.name} />}
+              accessibilityState={{checked: !!prefs[p.key], disabled: !ready}}
+              right={<Switch value={!!prefs[p.key]} disabled={!ready} onValueChange={on => toggle(p, on)} accessibilityLabel={p.name} />}
             />
           ))}
         </RowGroup>
+        {prefsState === 'failed' ? (
+          <View style={styles.failRow}>
+            <Text variant="caption" style={styles.failT}>
+              Couldn’t load your preferences.
+            </Text>
+            <Button title="Try again" variant="ghost" size="sm" onPress={loadPrefs} />
+          </View>
+        ) : null}
         <Text variant="caption" style={styles.note}>
           Service messages about your account, payouts and bookings are always sent.
         </Text>
@@ -183,16 +239,32 @@ export function PrivacyDataScreen() {
       <View style={[styles.pad, styles.sectionLoose]}>
         <Text variant="label">Your data</Text>
         <RowGroup style={styles.group}>
-          <Row icon="download" title="Request my data" subtitle="Get a copy of the data we hold" badge={sent.export} chevron onPress={() => openSheet('export')} />
-          <Row icon="edit" title="Correct my details" subtitle="Fix wrong or outdated information" badge={sent.correction} chevron onPress={() => openSheet('correction')} />
-          <Row icon="flag" title="Privacy complaint" subtitle="Raise a concern with our grievance officer" badge={sent.complaint} chevron onPress={() => openSheet('complaint')} />
+          <Row icon="download" title="Request my data" subtitle="Get a copy of the data we hold" badge={badge('export')} chevron onPress={() => openSheet('export')} />
+          <Row icon="edit" title="Correct my details" subtitle="Fix wrong or outdated information" badge={badge('correction')} chevron onPress={() => openSheet('correction')} />
+          <Row icon="flag" title="Privacy complaint" subtitle="Raise a concern with our grievance officer" badge={badge('complaint')} chevron onPress={() => openSheet('complaint')} />
         </RowGroup>
         <Text variant="caption" style={styles.note}>
           Grievance officer · {CONTACT.email} · {CONTACT.phones[0]}
         </Text>
       </View>
 
-      <RequestSheet sheetRef={sheet} type={type} onDone={onDone} />
+      {history.requests.length ? (
+        <View style={[styles.pad, styles.sectionLoose]}>
+          <Text variant="label">Your requests</Text>
+          <RowGroup style={styles.group}>
+            {history.requests.map(r => (
+              <Row key={r.key} icon="document" title={r.ticket || r.typeLabel} subtitle={r.ticket ? r.typeLabel : null} badge={r.status || undefined} />
+            ))}
+          </RowGroup>
+          {responseLine(history.responseDays) ? (
+            <Text variant="caption" style={styles.note}>
+              {responseLine(history.responseDays)}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      <RequestSheet sheetRef={sheet} type={type} responseDays={history.responseDays} onDone={onDone} onFail={onFail} />
     </Screen>
   );
 }
@@ -204,6 +276,8 @@ const styles = StyleSheet.create({
   sectionLoose: {paddingTop: 26},
   group: {marginTop: 10},
   note: {fontSize: 11, lineHeight: 16, marginTop: 8},
+  failRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8},
+  failT: {flex: 1, fontSize: 11.5},
   sheetTitle: {fontSize: 18},
   sheetText: {marginTop: 6, lineHeight: 19},
   cats: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14},

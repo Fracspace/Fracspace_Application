@@ -1,4 +1,5 @@
 // `.pid`: avatar · "Welcome back" · name · phone · Verified · edit button.
+// The avatar changes the photo; the pencil opens or closes the edit form.
 import React from 'react';
 import {Image, StyleSheet, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -6,10 +7,10 @@ import Svg, {Path} from 'react-native-svg';
 import {Icon, PressScale, Text, colors, fonts, ls} from '@ui';
 import {initialsOf} from '../logic';
 
-export function Identity({name, phone, photo, verified, busy, onEdit}) {
+export function Identity({name, phone, photo, verified, busy, editing, onPhoto, onEdit}) {
   return (
     <View style={styles.pid}>
-      <PressScale to={0.94} onPress={onEdit} accessibilityRole="button" accessibilityLabel="Change profile photo" style={styles.av}>
+      <PressScale to={0.94} onPress={onPhoto} accessibilityRole="button" accessibilityLabel="Change profile photo" style={styles.av}>
         <LinearGradient colors={['#3A458F', '#1A2152', '#10163F']} locations={[0, 0.55, 1]} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={StyleSheet.absoluteFill} />
         {photo ? <Image source={{uri: photo}} style={StyleSheet.absoluteFill} /> : <Text style={styles.ini}>{initialsOf(name)}</Text>}
         {busy ? <View style={styles.busy} /> : null}
@@ -32,8 +33,8 @@ export function Identity({name, phone, photo, verified, busy, onEdit}) {
           ) : null}
         </View>
       </View>
-      <PressScale to={0.88} onPress={onEdit} accessibilityRole="button" accessibilityLabel="Edit profile photo" style={styles.e}>
-        <Icon name="edit" size={17} color={colors.ink} />
+      <PressScale to={0.88} onPress={onEdit} accessibilityRole="button" accessibilityLabel={editing ? 'Close editing' : 'Edit profile'} style={styles.e}>
+        <Icon name={editing ? 'close' : 'edit'} size={editing ? 14 : 17} color={colors.ink} />
       </PressScale>
     </View>
   );

@@ -1,5 +1,12 @@
 // Site visit history rules. No React here.
 //
+// GET /users/me/site-visits (tracker row 22) sends {id, propertyId,
+// propertyName, propertyImage, visitAt (ISO), slot, date, time, status, …} and
+// status is exactly Scheduled, Visited or Cancelled, so those rows are shown
+// as the backend says (no date guessing). visitAt is null on visits booked
+// before it existed: the old date/time strings are read then.
+//
+// The fallback (old getSiteVisitDetails list) is described below.
 // getSiteVisitDetails returns [{_id, propertyDetails: {_id, name, image: {Image1}, …},
 // status, time, date}]. `time` and `date` are the device locale string the app
 // sent when booking (Date#toLocaleString). On apitest (3 Dec 2026) they are
@@ -57,6 +64,11 @@ export function visitState(status) {
 }
 
 const LABEL = {sch: 'Scheduled', done: 'Completed', cx: 'Cancelled', past: 'Past'};
+const EXACT = {scheduled: 'sch', visited: 'done', cancelled: 'cx'};
+const SLOT_LABEL = {morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening'};
+
+/** "morning" → "Morning"; anything else as sent, '' for nothing. */
+export const slotLabel = slot => (slot ? SLOT_LABEL[String(slot).toLowerCase()] || String(slot) : '');
 
 /** Which tab a visit belongs to: a scheduled visit whose day has gone is "past", not upcoming. */
 export const TAB_OF = {sch: 'sch', done: 'past', past: 'past', cx: 'cx'};
@@ -86,37 +98,48 @@ export function inDaysLabel(when, now = new Date()) {
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `${n} days`;
 }
 
-/** One API row → card model. */
-export function toVisit(v, i, now = new Date()) {
+/**
+ * One API row → card model. `exact`: the row is from /users/me/site-visits, so
+ * its status is used as given; old rows (exact false) still treat a scheduled
+ * visit whose day has gone as past.
+ */
+export function toVisit(v, i, now = new Date(), exact = false) {
   const p = v?.propertyDetails || {};
-  const when = parseVisitTime(v?.time) || parseVisitTime(v?.date);
-  const status = visitState(v?.status);
+  const when = parseVisitTime(v?.visitAt) || parseVisitTime(v?.time) || parseVisitTime(v?.date);
+  const named = EXACT[String(v?.status || '').trim().toLowerCase()];
+  const status = exact && named ? named : visitState(v?.status);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const state = status === 'sch' && when && when < today ? 'past' : status;
+  const state = !exact && status === 'sch' && when && when < today ? 'past' : status;
+  const id = exact && typeof v?.id === 'string' && v.id ? v.id : null;
+  const slot = slotLabel(v?.slot);
   const raw = String(v?.status || '').trim();
   // A raw status we don't recognise keeps its own wording (e.g. "Pending").
   const known = /^(scheduled|visited|completed|cancell?ed)$/i.test(raw);
   return {
-    key: v?._id || `${p._id || p.name || 'visit'}-${i}`,
+    key: id || v?._id || `${p._id || p.name || v?.propertyName || 'visit'}-${i}`,
+    id,
     state,
     tab: TAB_OF[state],
     label: raw && !known && state === 'sch' ? titleCase(raw) : LABEL[state],
-    name: p.name || 'Property',
-    image: p.image?.Image1 || null,
-    propertyId: p._id || v?.propertyId || null,
+    name: v?.propertyName || p.name || 'Property',
+    image: v?.propertyImage || p.image?.Image1 || null,
+    propertyId: v?.propertyId || p._id || null,
     property: p,
     date: when ? fmtDate(when) : String(v?.time || v?.date || ''),
-    time: when ? fmtTime(when) : '',
+    // The chosen slot when the row has one, else the clock time read from the date.
+    time: slot || (when ? fmtTime(when) : ''),
     when,
     inDays: state === 'sch' ? inDaysLabel(when, now) : '',
+    // Only the Cancel action is offered (product decision), and only on a scheduled visit with an id.
+    canCancel: !!id && state === 'sch',
     lat: Number(p.Latitude ?? p.latitude),
     lng: Number(p.Longitude ?? p.longitude),
   };
 }
 
 /** Newest first; visits without a readable date keep their API order at the end. */
-export function visitsOf(list, now = new Date()) {
-  const rows = (Array.isArray(list) ? list : []).map((v, i) => toVisit(v, i, now));
+export function visitsOf(list, now = new Date(), exact = false) {
+  const rows = (Array.isArray(list) ? list : []).filter(v => v && typeof v === 'object').map((v, i) => toVisit(v, i, now, exact));
   return rows
     .map((r, i) => ({r, i}))
     .sort((a, b) => {

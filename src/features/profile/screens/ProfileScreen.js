@@ -1,10 +1,10 @@
 // Profile tab (board "B · 07 · Profile"). Takes over the legacy `Profile`
 // route. Behaviour is the old Screen/Profile.js: profile refresh on open,
 // photo upload, documents, the same links and contacts, and Logout / Delete
-// Account through the shared legacy hook. The board's edit form (name, phone,
-// email, address) is not built: there is no endpoint to save those fields
-// (backend spec, missing fields), so the edit button changes the photo, which
-// is the only profile edit the app has.
+// Account through the shared legacy hook. The board's edit form saves name and
+// address through PUT /users/me/profile (tracker row 24); phone and email are
+// read-only there because they need verification first. The avatar changes
+// the photo.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert, Linking, Platform, Share, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
@@ -16,7 +16,9 @@ import {refrerLink, useAccountActions} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {KYC_FLOW_ENABLED} from '@features/kyc';
 import {applyProfile, errorText, fetchProfile, uploadProfilePhoto} from '../account';
-import {compStayProperties, docRoute, documentsOf, referralShareText} from '../logic';
+import {compStayProperties, docRoute, documentsOf, profileDraftOf, referralShareText} from '../logic';
+import {updateProfile} from '../api';
+import {EditCard} from '../components/EditCard';
 import {Identity} from '../components/Identity';
 import {CompStayCard} from '../components/CompStayCard';
 import {InviteCard} from '../components/InviteCard';
@@ -76,6 +78,7 @@ export function ProfileScreen() {
   const [uploading, setUploading] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     fetchProfile()
@@ -128,6 +131,24 @@ export function ProfileScreen() {
     [photo, user?.email, globalState?.userEmail, setGlobalState, toast],
   );
 
+  // Saved only when the refreshed profile shows the new values, so a field the server ignored isn't reported as saved.
+  const saveProfile = async body => {
+    try {
+      await updateProfile(body);
+      const p = await fetchProfile();
+      setGlobalState(applyProfile(p));
+      const stuck = (body.userName != null && p.user?.userName !== body.userName) || (body.postalAddress != null && (p.user?.postalAddress || '') !== body.postalAddress);
+      if (stuck) {
+        throw new Error('Your changes weren’t saved. Please try again.');
+      }
+      setEditing(false);
+      toast('Profile updated');
+    } catch (e) {
+      toast(e?.message || 'Couldn’t save your changes. Try again.');
+      throw e;
+    }
+  };
+
   const shareInvite = () => {
     const message = referralShareText(referral);
     if (message) {
@@ -143,8 +164,20 @@ export function ProfileScreen() {
         photo={shownPhoto}
         verified={!!user?.verification}
         busy={uploading}
-        onEdit={() => photoSheet.current?.open()}
+        editing={editing}
+        onPhoto={() => photoSheet.current?.open()}
+        onEdit={() => setEditing(e => !e)}
       />
+
+      {editing ? (
+        <EditCard
+          initial={profileDraftOf(user)}
+          phone={user?.phoneNumber}
+          email={user?.email || globalState?.userEmail}
+          onCancel={() => setEditing(false)}
+          onSave={saveProfile}
+        />
+      ) : null}
 
       {stays.length ? (
         <View style={styles.first}>

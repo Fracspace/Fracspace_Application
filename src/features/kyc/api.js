@@ -142,7 +142,13 @@ const mock = (() => {
       } else {
         const review = accountNumber.endsWith('9999');
         set('bank', review ? 'needs_review' : 'passed', review ? 'Our team will check this one' : 'Bank account verified');
-        s.identity.bank = {accountMasked: 'XXXXXX' + accountNumber.slice(-4), bankName: 'YES BANK'};
+        s.identity.bank = {
+          accountMasked: 'XXXXXX' + accountNumber.slice(-4),
+          bankName: 'YES BANK',
+          holderName: review ? null : 'ANANYA RAO',
+          nameMatch: review ? null : true,
+          verifiedAt: review ? null : new Date().toISOString(),
+        };
       }
       const b = step('bank');
       return {check: {type: 'bank', status: b.status, message: b.message}, kyc: snapshot()};

@@ -60,7 +60,7 @@ export function compStayProperties(ownedProperties) {
     .filter(o => o?.status === 'active' && Number(o?.propertyDetails?.PropertyStatus) === 100 && o?.propertyDetails?.name)
     .map(o => {
       const d = o.propertyDetails;
-      return {id: d._id || o.propertyId || o._id || d.name, name: d.name, city: d.location || '', image: d.image?.Image1 || null, raw: o};
+      return {id: d._id || o.propertyId || o._id || d.name, propertyId: d._id || o.propertyId || null, name: d.name, city: d.location || '', image: d.image?.Image1 || null, raw: o};
     });
 }
 
@@ -76,4 +76,93 @@ export function referralShareText({referralCode, shareLinkBase} = {}) {
   return shareLinkBase
     ? `Invest smarter with Fracspace 🚀\nJoin using my link:\n${shareLinkBase}?code=${referralCode}`
     : `Invest smarter with Fracspace 🚀\nJoin using my code: ${referralCode}`;
+}
+
+// ---- Privacy & data (tracker row 13) ----
+
+/** Shown before GET /users/me/marketing-preferences answers (the switches are disabled until then). */
+export const DEFAULT_PREFS = {sms: true, whatsapp: true, email: false, offers: false};
+const PREF_KEYS = ['sms', 'whatsapp', 'email', 'offers'];
+
+/** {sms, whatsapp, email, offers, updatedAt} → the four switches. A key that isn't a boolean keeps `fallback`'s value. */
+export function marketingPrefsOf(data, fallback = DEFAULT_PREFS) {
+  const out = {};
+  for (const k of PREF_KEYS) {
+    out[k] = typeof data?.[k] === 'boolean' ? data[k] : !!fallback?.[k];
+  }
+  return out;
+}
+
+export const PRIVACY_TYPES = {export: 'Data request', correction: 'Correction', complaint: 'Complaint'};
+
+/** "in_progress" → "In progress"; '' for nothing. */
+export const statusLabel = s => {
+  const t = String(s ?? '')
+    .trim()
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+};
+
+/**
+ * GET /users/me/privacy-requests → {requests: [{key, ticket, type, typeLabel, status}], responseDays}.
+ * Only ticket, type and status are read (the item's date field isn't in the
+ * contract yet). responseDays is null until ops set it, and then the app
+ * promises nothing.
+ */
+export function privacyRequestsOf(data) {
+  const list = Array.isArray(data?.requests) ? data.requests : [];
+  const days = Number(data?.responseDays);
+  return {
+    requests: list
+      .filter(r => r && typeof r === 'object')
+      .map((r, i) => {
+        const ticket = typeof r.ticket === 'string' && r.ticket.trim() ? r.ticket.trim() : null;
+        return {
+          key: ticket || r.id || r._id || `req-${i}`,
+          ticket,
+          type: r.type || null,
+          typeLabel: PRIVACY_TYPES[r.type] || statusLabel(r.type) || 'Request',
+          status: statusLabel(r.status) || null,
+        };
+      }),
+    responseDays: data?.responseDays != null && Number.isFinite(days) && days > 0 ? Math.round(days) : null,
+  };
+}
+
+/** "We’ll respond within 30 days." or null while responseDays isn't set. */
+export const responseLine = days => (days ? `We’ll respond within ${days} ${days === 1 ? 'day' : 'days'}.` : null);
+
+/** What a "Your data" row's badge says for its type: the newest request's status, else its ticket, else nothing. */
+export function requestBadge(requests, type) {
+  const r = (requests || []).find(x => x.type === type);
+  return r ? r.status || r.ticket || 'Sent' : undefined;
+}
+
+// ---- Profile edit (tracker row 24) ----
+
+/** The editable fields, from users/profile: name and the postal address (a plain string). */
+export const profileDraftOf = user => ({
+  name: typeof user?.userName === 'string' ? user.userName : '',
+  address: typeof user?.postalAddress === 'string' ? user.postalAddress : '',
+});
+
+/**
+ * PUT /users/me/profile body with only what changed, trimmed:
+ * {userName?, postalAddress?}. null when nothing changed or the name is empty.
+ */
+export function profileUpdateBody(before, draft) {
+  const name = String(draft?.name ?? '').trim();
+  const address = String(draft?.address ?? '').trim();
+  if (!name) {
+    return null;
+  }
+  const body = {};
+  if (name !== String(before?.name ?? '').trim()) {
+    body.userName = name;
+  }
+  if (address !== String(before?.address ?? '').trim()) {
+    body.postalAddress = address;
+  }
+  return Object.keys(body).length ? body : null;
 }

@@ -83,7 +83,7 @@ export const EnquireSheet = forwardRef(function EnquireSheet({d}, ref) {
     }
     setBusy(true);
     try {
-      await requestSiteVisit({user, property: d.raw, when: visitDate(day, slot)});
+      await requestSiteVisit({user, property: d.raw, when: visitDate(day, slot), slot: slot.key});
       setStep('done');
     } catch (e) {
       toast('Couldn’t request the visit. Try again.');

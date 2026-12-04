@@ -42,7 +42,7 @@ describe('complimentary stay logic', () => {
     expect(shortDate(null)).toBe('Select');
   });
 
-  it('sends the old Enquire payload', () => {
+  it('sends the old Enquire payload plus ISO checkIn / checkOut (no propertyId when unknown)', () => {
     const p = stayPayload({propertyName: 'Dreamscape', email: 'a@b.c', cin: d(10), cout: d(12), guests: 3});
     expect(p).toEqual({
       propertyName: 'Dreamscape',
@@ -51,7 +51,13 @@ describe('complimentary stay logic', () => {
       checkOutDate: new Date(2026, 11, 12, 12).toLocaleString(),
       numberOfGuests: '3',
       bookingFor: 'me',
+      checkIn: new Date(2026, 11, 10, 12).toISOString(),
+      checkOut: new Date(2026, 11, 12, 12).toISOString(),
     });
+  });
+
+  it('adds propertyId when the property has one', () => {
+    expect(stayPayload({propertyId: 'p1', propertyName: 'X', email: 'a@b.c', cin: d(10), cout: d(11), guests: 1}).propertyId).toBe('p1');
   });
 
   it('submit needs a property and at least one night', () => {

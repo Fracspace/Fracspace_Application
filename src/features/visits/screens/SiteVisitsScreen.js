@@ -1,15 +1,17 @@
 // Site visits (board "B · 12 · Site visits"). Takes over the legacy
-// `SiteHistory` route. Reads the same getSiteVisitDetails list the old screen
-// got from Profile. Product decision (3 Dec 2026): Cancel, Reschedule and Rate
-// are not shown (no endpoints); Directions, View property and Book visit again
-// are. Book visit again opens the property's existing site-visit sheet.
+// `SiteHistory` route. Reads GET /users/me/site-visits (token), with the old
+// getSiteVisitDetails list as the fallback. Product decision (4 Dec 2026):
+// only Cancel is added (POST /users/me/site-visits/:id/cancel, after a
+// confirm); Reschedule and Rate are not shown although the backend has them.
+// Directions, View property and Book visit again stay. Book visit again opens
+// the property's existing site-visit sheet.
 import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Image, Linking, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
-import {Button, GlassCard, Header, Icon, Pill, PressScale, Screen, Text, colors, fonts, ls} from '@ui';
+import {Button, ConfirmDialog, GlassCard, Header, Icon, Pill, PressScale, Screen, Text, colors, fonts, ls, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
-import {fetchSiteVisits} from '../api';
+import {cancelSiteVisit, fetchSiteVisits} from '../api';
 import {countsOf, directionsUrl, visitsOf} from '../logic';
 
 const TABS = [
@@ -35,7 +37,7 @@ function VisitButton({title, primary, onPress}) {
   );
 }
 
-function VisitCard({v, index, onOpen, onRebook}) {
+function VisitCard({v, index, onOpen, onRebook, onCancel}) {
   const [bg, fg] = ST[v.state];
   const dir = v.state === 'sch' ? directionsUrl(v) : null;
   return (
@@ -74,8 +76,9 @@ function VisitCard({v, index, onOpen, onRebook}) {
             </Text>
           </View>
         ) : null}
-        {v.propertyId || dir ? (
+        {v.propertyId || dir || v.canCancel ? (
           <View style={styles.vfoot}>
+            {v.canCancel ? <VisitButton title="Cancel" onPress={onCancel} /> : null}
             {v.state === 'cx' ? (
               v.propertyId ? (
                 <VisitButton title="Book visit again" primary onPress={onRebook} />
@@ -98,7 +101,11 @@ export function SiteVisitsScreen() {
   const route = useRoute();
   const {email} = useSession();
   // The old Profile passed the list it had already loaded; show it while refreshing.
+  const toast = useToast();
   const [raw, setRaw] = useState(route.params?.site || null);
+  const [exact, setExact] = useState(false);
+  const [asking, setAsking] = useState(null); // the visit waiting for the cancel confirm
+  const [cancelling, setCancelling] = useState(false);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState('all');
@@ -108,7 +115,9 @@ export function SiteVisitsScreen() {
       return;
     }
     try {
-      setRaw(await fetchSiteVisits(email));
+      const res = await fetchSiteVisits(email);
+      setRaw(res.rows);
+      setExact(res.exact);
       setFailed(false);
     } catch (e) {
       setFailed(true);
@@ -121,7 +130,7 @@ export function SiteVisitsScreen() {
     }, [load]),
   );
 
-  const visits = useMemo(() => visitsOf(raw || []), [raw]);
+  const visits = useMemo(() => visitsOf(raw || [], new Date(), exact), [raw, exact]);
   const counts = useMemo(() => countsOf(visits), [visits]);
   const list = useMemo(() => (tab === 'all' ? visits : visits.filter(v => v.tab === tab)), [visits, tab]);
 
@@ -129,6 +138,23 @@ export function SiteVisitsScreen() {
     setRefreshing(true);
     await load();
     setRefreshing(false);
+  };
+
+  const confirmCancel = async () => {
+    if (!asking?.id || cancelling) {
+      return;
+    }
+    setCancelling(true);
+    try {
+      await cancelSiteVisit(asking.id);
+      setAsking(null);
+      toast('Visit cancelled');
+      await load();
+    } catch (e) {
+      toast(e?.message || 'Couldn’t cancel the visit. Try again.');
+    } finally {
+      setCancelling(false);
+    }
   };
 
   // Only the id: the visit's propertyDetails is a partial copy, so detail loads the full record.
@@ -200,13 +226,30 @@ export function SiteVisitsScreen() {
         ListEmptyComponent={<View style={styles.pad}>{empty}</View>}
         renderItem={({item, index}) => (
           <View style={styles.pad}>
-            <VisitCard v={item} index={index} onOpen={() => openProperty(item)} onRebook={() => openProperty(item, {openVisit: true})} />
+            <VisitCard
+              v={item}
+              index={index}
+              onOpen={() => openProperty(item)}
+              onRebook={() => openProperty(item, {openVisit: true})}
+              onCancel={() => setAsking(item)}
+            />
           </View>
         )}
         ItemSeparatorComponent={Gap}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.text} />}
         showsVerticalScrollIndicator={false}
+      />
+      <ConfirmDialog
+        visible={!!asking}
+        icon={<Icon name="calendar" size={22} color="#FF8A7E" />}
+        title="Cancel this visit?"
+        message={asking ? `${asking.name}${asking.date ? ` · ${asking.date}` : ''}${asking.time ? ` · ${asking.time}` : ''}` : ''}
+        cancelLabel="Keep visit"
+        confirmLabel="Cancel visit"
+        busy={cancelling}
+        onCancel={() => !cancelling && setAsking(null)}
+        onConfirm={confirmCancel}
       />
     </Screen>
   );

@@ -18,7 +18,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import {Header, Icon, Text, colors, fonts, ls, spacing, useToast} from '@ui';
 import {AppContext} from '@legacy/index';
 import {isDone, isStepLocked, useKyc} from '../store';
-import {blockedBy, isFailed, isFinished, isOpen, maskedValue, nextStep, ownPhoto, requiredSteps, trustLine} from '../logic';
+import {bankDetailLines, blockedBy, isFailed, isFinished, isOpen, maskedValue, nextStep, ownPhoto, requiredSteps, trustLine} from '../logic';
 import {K, KyButton, DoneBox, Note, StepCard} from '../components/parts';
 import {PanStep} from '../components/PanStep';
 import {AadhaarStep} from '../components/AadhaarStep';
@@ -29,13 +29,13 @@ import {ResultPanel, contactSupport} from '../components/ResultPanel';
 
 const TITLES = {pan: 'PAN verification', aadhaar: 'Aadhaar verification', bank: 'Bank details'};
 const TODO = {pan: 'Enter your PAN number', aadhaar: 'Verify using DigiLocker', bank: 'Add your bank account details'};
-const DONE_SUB = {pan: 'Verified', aadhaar: 'Verified via DigiLocker', bank: 'Verified with ₹1 transfer'};
+const DONE_SUB = {pan: 'Verified', aadhaar: 'Verified via DigiLocker', bank: 'Verified with your bank'};
 const FIRST = {pan: 'Verify your PAN first', aadhaar: 'Complete Aadhaar verification first', bank: 'Add your bank details first'};
 const RETRY = {pan: 'Try PAN again', aadhaar: 'Try again with DigiLocker', bank: 'Try bank account again'};
 const TOAST = {
   pan: ['PAN verified', 'PAN received'],
   aadhaar: ['Aadhaar verified', 'Aadhaar received'],
-  bank: ['₹1 credited — bank verified', 'Bank account received'],
+  bank: ['Bank account verified', 'Bank account received'],
 };
 
 // The floating tab bar (74pt, `bottom: max(16, inset − 18)`) plus a little air.
@@ -92,7 +92,7 @@ function StepDoneBox({step, identity}) {
       review={review}
       title={review ? 'Bank account received' : 'Bank account verified'}
       value={value}
-      detail={review ? 'Our team will check this one.' : 'Your payouts will go to this account.'}
+      detail={review ? 'Our team will check this one.' : [...bankDetailLines(identity), 'Your payouts will go to this account.'].join('\n')}
     />
   );
 }

@@ -15,8 +15,12 @@ export async function fetchProperty(id) {
   return res.property;
 }
 
-/** Same payload as the old screen; `when` is sent as date and time. */
-export async function requestSiteVisit({user, property, when}) {
+/**
+ * POST users/site-visit, the old payload (`when` as the locale date and time
+ * strings old builds and ops read) plus visitAt (ISO) and slot
+ * (morning | afternoon | evening), tracker row 22.
+ */
+export async function requestSiteVisit({user, property, when, slot}) {
   const at = when.toLocaleString();
   const {data: res} = await withTimeout(
     SiteVisit(
@@ -30,6 +34,8 @@ export async function requestSiteVisit({user, property, when}) {
         phoneNumber: user.phone,
         date: at,
         time: at,
+        visitAt: when.toISOString(),
+        slot,
       }),
     ),
   );
