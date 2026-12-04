@@ -4,18 +4,16 @@ import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {
   cancelAnimation,
-  useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, {ClipPath, Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText} from 'react-native-svg';
+import Svg, {Circle, Defs, G, LinearGradient as SvgLinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText} from 'react-native-svg';
+import LinearGradient from 'react-native-linear-gradient';
 import {E, fonts, kf, useLoop} from '@ui';
 import {sliceFit, toPx} from './sceneFrame';
-
-const ARect = Animated.createAnimatedComponent(Rect);
 
 // The art sits in `translate(195 150) scale(.78) translate(-195 -212)`.
 const K = 0.78;
@@ -92,27 +90,47 @@ function Spark({fit, x, y, delay}) {
   );
 }
 
+/**
+ * The sheen across the cover. It is its own layer, clipped to the cover and
+ * moved with a transform: animating an SVG prop instead makes Android redraw
+ * the whole full-screen SVG bitmap every frame (hundreds of MB of churn).
+ */
+function Sheen({fit}) {
+  const sheen = useLoop(4500);
+  const u = K * fit.s; // px per cover unit
+  const c = toPx(fit, 195, 150);
+  const w = 132 * u;
+  const h = 176 * u;
+  const a = useAnimatedStyle(() => ({
+    transform: [{translateX: (kf(sheen.value, [[0, -130], [0.55, -130], [1, 110]], E.easeInOut) + 66) * u}],
+  }));
+  return (
+    <View
+      style={[styles.abs, styles.clip, {left: c.x - w / 2, top: c.y - h / 2, width: w, height: h, borderRadius: 10 * u, transform: [{rotate: '-7deg'}]}]}
+      pointerEvents="none">
+      <Animated.View style={[styles.abs, styles.sheen, {top: -12 * u, width: 60 * u, height: 200 * u}, a]}>
+        <LinearGradient
+          colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']}
+          start={{x: 0, y: 0}}
+          end={{x: 1, y: 0}}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+    </View>
+  );
+}
+
 function Book({fit}) {
   const float = useLoop(5000, {alternate: true});
-  const sheen = useLoop(4500);
   const fa = useAnimatedStyle(() => ({transform: [{translateY: -8 * K * fit.s * E.easeInOut(float.value)}]}));
-  const sp = useAnimatedProps(() => ({x: kf(sheen.value, [[0, -130], [0.55, -130], [1, 110]], E.easeInOut)}));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, fa]}>
       <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
         <Defs>
-          <LinearGradient id="g3cov" x1="0" y1="0" x2="1" y2="1">
+          <SvgLinearGradient id="g3cov" x1="0" y1="0" x2="1" y2="1">
             <Stop offset="0" stopColor="#25307A" />
             <Stop offset="1" stopColor="#10163F" />
-          </LinearGradient>
-          <LinearGradient id="g3sh" x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor="#fff" stopOpacity={0} />
-            <Stop offset="0.5" stopColor="#fff" stopOpacity={0.28} />
-            <Stop offset="1" stopColor="#fff" stopOpacity={0} />
-          </LinearGradient>
-          <ClipPath id="g3clip">
-            <Rect x={-66} y={-88} width={132} height={176} rx={10} />
-          </ClipPath>
+          </SvgLinearGradient>
         </Defs>
         <G transform="translate(195 150) scale(0.78) rotate(-7)">
           <Rect x={-66} y={-88} width={132} height={176} rx={10} fill="url(#g3cov)" stroke="rgba(255,255,255,0.4)" strokeWidth={1.2} />
@@ -128,11 +146,9 @@ function Book({fit}) {
           <SvgText x={6} y={-62} textAnchor="middle" fontSize={7.5} fontFamily={fonts.extrabold} letterSpacing={3.2} fill="#DDE3FF">
             FRACSPACE
           </SvgText>
-          <G clipPath="url(#g3clip)">
-            <ARect y={-100} width={60} height={200} fill="url(#g3sh)" animatedProps={sp} />
-          </G>
         </G>
       </Svg>
+      <Sheen fit={fit} />
     </Animated.View>
   );
 }
@@ -187,4 +203,4 @@ export function PassportScene({active}) {
   );
 }
 
-const styles = StyleSheet.create({abs: {position: 'absolute'}});
+const styles = StyleSheet.create({abs: {position: 'absolute'}, clip: {overflow: 'hidden'}, sheen: {left: 0}});

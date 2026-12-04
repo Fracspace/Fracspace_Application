@@ -1,20 +1,18 @@
 // Announcement scene "mansion" (HomeV3B `.anxv` slide 1): a night sky, the
 // mansion drawn in light lines, windows warming up, a glowing pool.
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {
   cancelAnimation,
-  useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, {Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
+import Svg, {Circle, Defs, Ellipse, G, LinearGradient as SvgLinearGradient, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
+import LinearGradient from 'react-native-linear-gradient';
 import {E, kf, useLoop} from '@ui';
-
-const APath = Animated.createAnimatedComponent(Path);
-const ARect = Animated.createAnimatedComponent(Rect);
+import {sliceFit, toPx} from './sceneFrame';
 
 // [cx, cy, r, delay s] — the board's 34 `.g2tw` stars, split into 4 twinkle phases.
 const STARS = [
@@ -49,9 +47,20 @@ const INTRO_MS = 3600; // last window (2.5s + 1.1s)
 
 /** Length of an M/H/V path (the board used pathLength="1"; RN SVG needs real lengths). */
 export function hvLength(d) {
+  return hvSubpaths(d).reduce((n, sp) => n + sp.len, 0);
+}
+
+/**
+ * An M/H/V path split into subpaths of straight segments, in viewBox units:
+ * [{len, segs: [{x1, y1, x2, y2, len, at}]}] where `at` is the length drawn
+ * before that segment within its subpath. Each subpath draws on its own, as a
+ * dashed stroke restarts at every M.
+ */
+export function hvSubpaths(d) {
+  const out = [];
+  let cur = null;
   let x = 0;
   let y = 0;
-  let len = 0;
   const re = /([MHV])\s*(-?[\d.]+)(?:\s+(-?[\d.]+))?/g;
   let m;
   while ((m = re.exec(d))) {
@@ -59,37 +68,57 @@ export function hvLength(d) {
     if (m[1] === 'M') {
       x = a;
       y = Number(m[3]);
-    } else if (m[1] === 'H') {
-      len += Math.abs(a - x);
-      x = a;
-    } else {
-      len += Math.abs(a - y);
-      y = a;
+      cur = {len: 0, segs: []};
+      out.push(cur);
+      continue;
     }
+    const [x2, y2] = m[1] === 'H' ? [a, y] : [x, a];
+    const len = Math.abs(x2 - x) + Math.abs(y2 - y);
+    cur.segs.push({x1: x, y1: y, x2, y2, len, at: cur.len});
+    cur.len += len;
+    x = x2;
+    y = y2;
   }
-  return len;
+  return out;
 }
 
-function Line({d, delay, t}) {
-  const len = hvLength(d);
-  const props = useAnimatedProps(() => {
-    const p = Math.min(1, Math.max(0, (t.value - delay * 1000) / 2200));
-    return {strokeDashoffset: len * (1 - E.snap(p))};
+const DY = -52; // the art's `translate(0 -52)`
+const STROKE = 1.5;
+
+/**
+ * One straight segment of the line drawing, as a plain view that grows from
+ * its start point. Animating the SVG's dash offset instead made Android redraw
+ * the full-screen SVG bitmap every frame, which ran the app out of memory.
+ */
+function Seg({fit, seg, total, delay, t}) {
+  const horiz = seg.y1 === seg.y2;
+  const a = toPx(fit, Math.min(seg.x1, seg.x2), Math.min(seg.y1, seg.y2) + DY);
+  const th = STROKE * fit.s;
+  const span = seg.len * fit.s;
+  const forward = horiz ? seg.x2 >= seg.x1 : seg.y2 >= seg.y1;
+  const box = horiz
+    ? {left: a.x - th / 2, top: a.y - th / 2, width: span + th, height: th}
+    : {left: a.x - th / 2, top: a.y - th / 2, width: th, height: span + th};
+  const origin = horiz ? (forward ? 'left' : 'right') : forward ? 'top' : 'bottom';
+  const st = useAnimatedStyle(() => {
+    const p = E.snap(Math.min(1, Math.max(0, (t.value - delay * 1000) / 2200)));
+    const f = Math.min(1, Math.max(0, (p * total - seg.at) / seg.len));
+    return {opacity: f > 0 ? 1 : 0, transform: [horiz ? {scaleX: f} : {scaleY: f}]};
   });
-  return (
-    <APath d={d} stroke="#DDE3FF" strokeWidth={1.5} fill="none" strokeLinecap="round" strokeDasharray={[len, len]} animatedProps={props} />
-  );
+  return <Animated.View style={[styles.abs, styles.line, box, {borderRadius: th / 2, transformOrigin: origin}, st]} />;
 }
 
-function Win({x, y, w, h, delay, t, mirror}) {
-  const props = useAnimatedProps(() => {
+function Win({fit, x, y, w, h, delay, t, mirror}) {
+  const p0 = toPx(fit, x, (mirror ? 292 : y) + DY);
+  const box = {left: p0.x, top: p0.y, width: w * fit.s, height: h * fit.s};
+  const st = useAnimatedStyle(() => {
     const p = Math.min(1, Math.max(0, (t.value - delay * 1000) / 1100));
     return {opacity: (mirror ? 0.08 : 0.82) * p};
   });
-  return mirror ? (
-    <ARect x={x} y={292} width={w} height={h} fill="#FFD28A" animatedProps={props} />
-  ) : (
-    <ARect x={x} y={y} width={w} height={h} fill="url(#g2wf)" animatedProps={props} />
+  return (
+    <Animated.View style={[styles.abs, box, mirror && styles.mirror, st]}>
+      {mirror ? null : <LinearGradient colors={['#FFE6B0', '#E6A35A']} style={StyleSheet.absoluteFill} />}
+    </Animated.View>
   );
 }
 
@@ -120,6 +149,8 @@ function Pulse({duration, from, children}) {
 /** `active`: the slide is showing (replays the line drawing each time). */
 export function MansionScene({active}) {
   const reduced = useReducedMotion();
+  const [box, setBox] = useState(null);
+  const fit = box ? sliceFit(box.w, box.h) : null;
   const t = useSharedValue(reduced ? INTRO_MS : 0);
   useEffect(() => {
     if (reduced) {
@@ -134,18 +165,17 @@ export function MansionScene({active}) {
   }, [active, reduced, t]);
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents="none"
+      onLayout={e => setBox({w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height})}>
       <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
         <Defs>
-          <LinearGradient id="g2sky" x1="0" y1="0" x2="0" y2="1">
+          <SvgLinearGradient id="g2sky" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor="#070A1C" />
             <Stop offset="0.55" stopColor="#151C44" />
             <Stop offset="1" stopColor="#111113" />
-          </LinearGradient>
-          <LinearGradient id="g2wf" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#FFE6B0" />
-            <Stop offset="1" stopColor="#E6A35A" />
-          </LinearGradient>
+          </SvgLinearGradient>
         </Defs>
         <Rect width="390" height="610" fill="url(#g2sky)" />
         <Circle cx="318" cy="72" r="17" fill="#E8ECFF" />
@@ -165,28 +195,22 @@ export function MansionScene({active}) {
           <Ellipse cx="200" cy="188" rx="190" ry="90" fill="url(#g2glow)" />
         </Svg>
       </Pulse>
+      {/* the trees stay static SVG; windows and lines are animated views */}
       <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="g2wf" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#FFE6B0" />
-            <Stop offset="1" stopColor="#E6A35A" />
-          </LinearGradient>
-        </Defs>
         <G transform="translate(0 -52)">
           <Path d="M22 292 C26 240 30 214 34 200 C38 214 42 240 46 292 Z" fill="#0A0D1F" />
           <Path d="M352 292 C355 248 359 226 363 214 C367 226 371 248 374 292 Z" fill="#0A0D1F" />
-          {WINDOWS.map(([x, y, w, h, d]) => (
-            <Win key={`${x}-${y}`} x={x} y={y} w={w} h={h} delay={d} t={t} />
-          ))}
-          {/* reflections (board: mirrored + blurred; RN: a faint flat glow) */}
-          {WINDOWS.slice(0, 4).map(([x, y, w, h, d]) => (
-            <Win key={`m${x}`} x={x} y={y} w={w} h={h} delay={d + 0.3} t={t} mirror />
-          ))}
-          {LINES.map(([d, delay]) => (
-            <Line key={d} d={d} delay={delay} t={t} />
-          ))}
         </G>
       </Svg>
+      {fit && WINDOWS.map(([x, y, w, h, d]) => <Win key={`${x}-${y}`} fit={fit} x={x} y={y} w={w} h={h} delay={d} t={t} />)}
+      {/* reflections (board: mirrored + blurred; RN: a faint flat glow) */}
+      {fit && WINDOWS.slice(0, 4).map(([x, y, w, h, d]) => <Win key={`m${x}`} fit={fit} x={x} y={y} w={w} h={h} delay={d + 0.3} t={t} mirror />)}
+      {fit &&
+        LINES.map(([d, delay]) =>
+          hvSubpaths(d).map((sp, i) =>
+            sp.segs.map((seg, j) => <Seg key={`${d}-${i}-${j}`} fit={fit} seg={seg} total={sp.len} delay={delay} t={t} />),
+          ),
+        )}
       <Pulse duration={3000} from={0.55 / 0.85}>
         <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
           <Rect x="262" y="244" width="108" height="9" rx="2" fill="#9FB4FF" opacity={0.85} />
@@ -195,3 +219,9 @@ export function MansionScene({active}) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  abs: {position: 'absolute'},
+  line: {backgroundColor: '#DDE3FF'},
+  mirror: {backgroundColor: '#FFD28A'},
+});
