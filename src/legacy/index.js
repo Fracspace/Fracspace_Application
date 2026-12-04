@@ -80,5 +80,5 @@ export {trackPurchase, trackPaymentFailed} from '../../Screen/utils/analytics';
 // Profile tab, site visits, complimentary stays (Profile.js / SiteHistory.js /
 // Enquire.js). Logout and Delete Account stay the shared legacy hook, so the
 // Home side menu and the new Profile behave the same.
-export {ProfileDetails, ProfilePic, SiteVisitHistory, StayBooking} from '../../Screen/Services/UserApi';
+export {ProfileDetails, ProfilePic, StayBooking} from '../../Screen/Services/UserApi';
 export {default as useAccountActions} from '../../Screen/utils/useAccountActions';

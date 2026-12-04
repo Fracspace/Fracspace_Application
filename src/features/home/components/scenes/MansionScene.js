@@ -9,10 +9,10 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, {Circle, Defs, Ellipse, G, LinearGradient as SvgLinearGradient, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
+import {Circle, Defs, Ellipse, G, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
 import LinearGradient from 'react-native-linear-gradient';
 import {E, kf, useLoop} from '@ui';
-import {sliceFit, toPx} from './sceneFrame';
+import {VbSvg, sliceFit, toPx} from './sceneFrame';
 
 // [cx, cy, r, delay s] — the board's 34 `.g2tw` stars, split into 4 twinkle phases.
 const STARS = [
@@ -122,17 +122,35 @@ function Win({fit, x, y, w, h, delay, t, mirror}) {
   );
 }
 
-function Stars({phase}) {
+function Stars({fit, phase}) {
   const p = useLoop(3000, {delay: -phase * 1000});
   const a = useAnimatedStyle(() => ({opacity: kf(p.value, [[0, 0.25], [0.5, 1], [1, 0.25]], E.easeInOut)}));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, a]} pointerEvents="none">
-      <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
+      <VbSvg fit={fit} x={25} y={51} w={344} h={99}>
         {starsFor(phase).map(([cx, cy, r]) => (
           <Circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} fill="#DDE3FF" />
         ))}
-      </Svg>
+      </VbSvg>
     </Animated.View>
+  );
+}
+
+/** The sky (the board's `g2sky` rect) and the moon. */
+function Sky({fit}) {
+  const top = toPx(fit, 0, 0);
+  return (
+    <>
+      <LinearGradient
+        colors={['#070A1C', '#151C44', '#111113']}
+        locations={[0, 0.55, 1]}
+        style={[styles.abs, {left: top.x, top: top.y, width: 390 * fit.s, height: 610 * fit.s}]}
+      />
+      <VbSvg fit={fit} x={299} y={48} w={45} h={43}>
+        <Circle cx="318" cy="72" r="17" fill="#E8ECFF" />
+        <Circle cx="326" cy="66" r="16" fill="#0B1029" />
+      </VbSvg>
+    </>
   );
 }
 
@@ -166,42 +184,39 @@ export function MansionScene({active}) {
 
   return (
     <View
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, styles.clip]}
       pointerEvents="none"
       onLayout={e => setBox({w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height})}>
-      <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
-        <Defs>
-          <SvgLinearGradient id="g2sky" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#070A1C" />
-            <Stop offset="0.55" stopColor="#151C44" />
-            <Stop offset="1" stopColor="#111113" />
-          </SvgLinearGradient>
-        </Defs>
-        <Rect width="390" height="610" fill="url(#g2sky)" />
-        <Circle cx="318" cy="72" r="17" fill="#E8ECFF" />
-        <Circle cx="326" cy="66" r="16" fill="#0B1029" />
-      </Svg>
-      {PHASES.map(ph => (
-        <Stars key={ph} phase={ph} />
-      ))}
-      <Pulse duration={4000} from={0.6}>
-        <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
-          <Defs>
-            <RadialGradient id="g2glow" cx="0.5" cy="0.5" r="0.5">
-              <Stop offset="0" stopColor="#FFD28A" stopOpacity={0.35} />
-              <Stop offset="1" stopColor="#FFD28A" stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Ellipse cx="200" cy="188" rx="190" ry="90" fill="url(#g2glow)" />
-        </Svg>
-      </Pulse>
+      {fit && <Sky fit={fit} />}
+      {fit && PHASES.map(ph => <Stars key={ph} fit={fit} phase={ph} />)}
+      {fit && (
+        <Pulse duration={4000} from={0.6}>
+          <VbSvg fit={fit} x={10} y={98} w={380} h={180}>
+            <Defs>
+              <RadialGradient id="g2glow" cx="0.5" cy="0.5" r="0.5">
+                <Stop offset="0" stopColor="#FFD28A" stopOpacity={0.35} />
+                <Stop offset="1" stopColor="#FFD28A" stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Ellipse cx="200" cy="188" rx="190" ry="90" fill="url(#g2glow)" />
+          </VbSvg>
+        </Pulse>
+      )}
       {/* the trees stay static SVG; windows and lines are animated views */}
-      <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
-        <G transform="translate(0 -52)">
-          <Path d="M22 292 C26 240 30 214 34 200 C38 214 42 240 46 292 Z" fill="#0A0D1F" />
-          <Path d="M352 292 C355 248 359 226 363 214 C367 226 371 248 374 292 Z" fill="#0A0D1F" />
-        </G>
-      </Svg>
+      {fit && (
+        <VbSvg fit={fit} x={21} y={147} w={26} h={94}>
+          <G transform="translate(0 -52)">
+            <Path d="M22 292 C26 240 30 214 34 200 C38 214 42 240 46 292 Z" fill="#0A0D1F" />
+          </G>
+        </VbSvg>
+      )}
+      {fit && (
+        <VbSvg fit={fit} x={351} y={161} w={24} h={80}>
+          <G transform="translate(0 -52)">
+            <Path d="M352 292 C355 248 359 226 363 214 C367 226 371 248 374 292 Z" fill="#0A0D1F" />
+          </G>
+        </VbSvg>
+      )}
       {fit && WINDOWS.map(([x, y, w, h, d]) => <Win key={`${x}-${y}`} fit={fit} x={x} y={y} w={w} h={h} delay={d} t={t} />)}
       {/* reflections (board: mirrored + blurred; RN: a faint flat glow) */}
       {fit && WINDOWS.slice(0, 4).map(([x, y, w, h, d]) => <Win key={`m${x}`} fit={fit} x={x} y={y} w={w} h={h} delay={d + 0.3} t={t} mirror />)}
@@ -211,17 +226,20 @@ export function MansionScene({active}) {
             sp.segs.map((seg, j) => <Seg key={`${d}-${i}-${j}`} fit={fit} seg={seg} total={sp.len} delay={delay} t={t} />),
           ),
         )}
-      <Pulse duration={3000} from={0.55 / 0.85}>
-        <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
-          <Rect x="262" y="244" width="108" height="9" rx="2" fill="#9FB4FF" opacity={0.85} />
-        </Svg>
-      </Pulse>
+      {fit && (
+        <Pulse duration={3000} from={0.55 / 0.85}>
+          <VbSvg fit={fit} x={261} y={243} w={110} h={11}>
+            <Rect x="262" y="244" width="108" height="9" rx="2" fill="#9FB4FF" opacity={0.85} />
+          </VbSvg>
+        </Pulse>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   abs: {position: 'absolute'},
+  clip: {overflow: 'hidden'},
   line: {backgroundColor: '#DDE3FF'},
   mirror: {backgroundColor: '#FFD28A'},
 });

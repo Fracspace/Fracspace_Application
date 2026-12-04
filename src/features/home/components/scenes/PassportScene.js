@@ -13,7 +13,7 @@ import Animated, {
 import Svg, {Circle, Defs, G, LinearGradient as SvgLinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText} from 'react-native-svg';
 import LinearGradient from 'react-native-linear-gradient';
 import {E, fonts, kf, useLoop} from '@ui';
-import {sliceFit, toPx} from './sceneFrame';
+import {VbSvg, sliceFit, toPx} from './sceneFrame';
 
 // The art sits in `translate(195 150) scale(.78) translate(-195 -212)`.
 const K = 0.78;
@@ -125,7 +125,7 @@ function Book({fit}) {
   const fa = useAnimatedStyle(() => ({transform: [{translateY: -8 * K * fit.s * E.easeInOut(float.value)}]}));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, fa]}>
-      <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
+      <VbSvg fit={fit} x={129} y={69} w={132} h={162}>
         <Defs>
           <SvgLinearGradient id="g3cov" x1="0" y1="0" x2="1" y2="1">
             <Stop offset="0" stopColor="#25307A" />
@@ -147,7 +147,7 @@ function Book({fit}) {
             FRACSPACE
           </SvgText>
         </G>
-      </Svg>
+      </VbSvg>
       <Sheen fit={fit} />
     </Animated.View>
   );
@@ -168,32 +168,38 @@ export function PassportScene({active}) {
 
   return (
     <View
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, styles.clip]}
       pointerEvents="none"
       onLayout={e => setBox({w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height})}>
-      <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
-        <Defs>
-          <RadialGradient id="g3bg" cx="0.3" cy="0.2" r="0.9">
-            <Stop offset="0" stopColor="#2A3480" />
-            <Stop offset="0.45" stopColor="#141A4A" />
-            <Stop offset="1" stopColor="#111113" />
-          </RadialGradient>
-        </Defs>
-        <Rect width="390" height="610" fill="url(#g3bg)" />
-      </Svg>
-      <Animated.View style={[StyleSheet.absoluteFill, pathStyle]}>
-        <Svg width="100%" height="100%" viewBox="0 0 390 610" preserveAspectRatio="xMidYMid slice">
-          <G transform="translate(195 150) scale(0.78) translate(-195 -212)">
-            <Path
-              d="M78 120 C150 60 250 60 318 112 C380 170 360 260 322 300 C250 360 140 360 70 312"
-              stroke="rgba(221,227,255,0.45)"
-              strokeWidth={1.3}
-              strokeDasharray="4 6"
-              fill="none"
-            />
-          </G>
-        </Svg>
-      </Animated.View>
+      {fit && (
+        // A smooth gradient over the whole slide: drawn at a quarter of the
+        // pixels and scaled up, which looks the same at ~1/16 of the memory.
+        <VbSvg fit={fit} x={0} y={0} w={390} h={610} lowRes={4}>
+          <Defs>
+            <RadialGradient id="g3bg" cx="0.3" cy="0.2" r="0.9">
+              <Stop offset="0" stopColor="#2A3480" />
+              <Stop offset="0.45" stopColor="#141A4A" />
+              <Stop offset="1" stopColor="#111113" />
+            </RadialGradient>
+          </Defs>
+          <Rect width="390" height="610" fill="url(#g3bg)" />
+        </VbSvg>
+      )}
+      {fit && (
+        <Animated.View style={[StyleSheet.absoluteFill, pathStyle]}>
+          <VbSvg fit={fit} x={94} y={28} w={247} h={242}>
+            <G transform="translate(195 150) scale(0.78) translate(-195 -212)">
+              <Path
+                d="M78 120 C150 60 250 60 318 112 C380 170 360 260 322 300 C250 360 140 360 70 312"
+                stroke="rgba(221,227,255,0.45)"
+                strokeWidth={1.3}
+                strokeDasharray="4 6"
+                fill="none"
+              />
+            </G>
+          </VbSvg>
+        </Animated.View>
+      )}
       {fit && <Book fit={fit} />}
       {fit && STAMPS.map(([x, y, color, city, rot, delay]) => (
         <Stamp key={city} fit={fit} x={x} y={y} color={color} city={city} rot={rot} delay={delay} active={active} reduced={reduced} />

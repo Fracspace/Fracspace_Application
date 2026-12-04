@@ -10,7 +10,6 @@ import {ActivityIndicator, FlatList, Image, Linking, RefreshControl, ScrollView,
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import {Button, ConfirmDialog, GlassCard, Header, Icon, Pill, PressScale, Screen, Text, colors, fonts, ls, useToast} from '@ui';
-import {useSession} from '@hooks/useSession';
 import {cancelSiteVisit, fetchSiteVisits} from '../api';
 import {countsOf, directionsUrl, visitsOf} from '../logic';
 
@@ -99,7 +98,6 @@ function VisitCard({v, index, onOpen, onRebook, onCancel}) {
 export function SiteVisitsScreen() {
   const nav = useNavigation();
   const route = useRoute();
-  const {email} = useSession();
   // The old Profile passed the list it had already loaded; show it while refreshing.
   const toast = useToast();
   const [raw, setRaw] = useState(route.params?.site || null);
@@ -111,18 +109,15 @@ export function SiteVisitsScreen() {
   const [tab, setTab] = useState('all');
 
   const load = useCallback(async () => {
-    if (!email) {
-      return;
-    }
     try {
-      const res = await fetchSiteVisits(email);
+      const res = await fetchSiteVisits();
       setRaw(res.rows);
       setExact(res.exact);
       setFailed(false);
     } catch (e) {
       setFailed(true);
     }
-  }, [email]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
