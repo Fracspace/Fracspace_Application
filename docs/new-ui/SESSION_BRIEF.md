@@ -80,6 +80,10 @@ After that comes the release-readiness pass: moving the old email-in-body calls 
   - Use `Sheet` from `@ui` (the global host in `src/app/UIProviders.js`), never a sheet mounted inside a screen. Otherwise it goes under the tab bar.
   - Focus inputs in `onOpen` or after a delay, never with `autoFocus`.
   - The keyboard mode stays `adjustPan`.
+- **Animating SVGs:** never animate SVG properties on a large or full-screen SVG, i.e. no `useAnimatedProps` on paths or rects inside one. On Android, react-native-svg redraws the whole SVG into a new bitmap on every frame. That pushed the app to about 1 GB and got it killed (fixed in 4c5e63a).
+  - Keep the art static.
+  - Move separate views over it with transform or opacity (see `features/home/components/scenes`).
+  - Small one-off SVG animations are fine.
 - **Long lists:** use `FlatList`, never `ScrollView` + `map`. A real account had 436 bookings.
 
 ## Product decisions (from the product owner)
@@ -109,6 +113,10 @@ The user's Android phone is connected over wireless adb, and Metro runs on port 
 | Go back | `adb shell input keyevent 4` |
 
 - Only one session can use the phone and Metro at a time.
+- **Which build is on the phone:**
+  - For live reload, the phone needs the debug build, installed with `npx react-native run-android --active-arch-only`.
+  - If a release build is installed, run `adb uninstall com.fracspace` first. That logs the user out, so ask them first.
+  - Check memory with `adb shell dumpsys meminfo com.fracspace`. A debug build idles at about 450 MB of overhead; the release build sat at 420–540 MB on Home.
 - **Screenshots cost a lot of tokens.** Take one only when it really matters. If checking a flow would need several, ask the user to check it on their phone and tell you what they see.
 - Home currently shows a "DEV · NEW SCREENS" list of shortcuts. Keep it until Phase 3 replaces Home, then move the shortcuts behind `__DEV__`.
 
