@@ -31,7 +31,20 @@ All the screens are built. The backend deployed the new endpoints and fields on 
 2. **Session 2:** Home, Property, Book, Altaira
 3. **Session 3:** Privacy & data, Profile, KYC, Site visits, Comp stays
 
-After that comes the release-readiness pass: moving the old email-in-body calls onto the login token, a full phone check, and the store build.
+All three are merged (b8fd2b0).
+
+### Now: the release-readiness pass
+
+It runs as sessions, one after another:
+
+1. **Release 1, login token + slide memory:**
+   - **Login token:** move the old calls that identify the user by `email` in the request body onto the login token. Use the new `/api/v1` equivalents through `request` when the backend has them; check tracker row 14 and the API repo contract for each one.
+     - Known callers: `features/wallet/api.js`, `features/home/api.js` (saved / liked), `features/visits/api.js` (legacy list fallback), `features/property/api.js`. Grep `src/` for the rest.
+     - Leave the payment payload (`features/book/api.js`) and the Altaira enquiry form alone: there the email is data the user typed or the gateway needs, not identification.
+     - If an old call has no token-based replacement yet, keep it and list it in your report. Don't invent an endpoint.
+     - Report the list of calls that still send email, so the backend can decide which app version stops sending it.
+   - **Slide memory:** Home slide graphics still swing between 130 and 230 MB on Android (release build). Find what allocates (full-screen static SVGs re-rasterising, image sizes, off-screen slides still mounted) and bring it down without changing the look. Measure before and after with `adb shell dumpsys meminfo com.fracspace`.
+2. **Release 2, full check and store builds:** release builds on Android and iOS, a full pass through every screen (the user checks the flows), version bump, Play bundle and App Store archive. Uploading is the user's job.
 
 ## Code rules
 
@@ -84,6 +97,7 @@ After that comes the release-readiness pass: moving the old email-in-body calls 
   - Keep the art static.
   - Move separate views over it with transform or opacity (see `features/home/components/scenes`).
   - Small one-off SVG animations are fine.
+- **3D transforms on iOS:** `perspective` + `rotateX/rotateY` mis-project on iOS (large dark slabs, half-clipped views). Use a flat stand-in there, e.g. `scaleX = |cos(angle)|` (see the Wallet coin in `BalanceHero.js`). Check every animation on the iOS simulator too, not just Android.
 - **Long lists:** use `FlatList`, never `ScrollView` + `map`. A real account had 436 bookings.
 
 ## Product decisions (from the product owner)
