@@ -28,8 +28,8 @@ async function ok(promise, fallback) {
 
 export async function fetchWallet(email) {
   const [info, tx] = await Promise.all([
-    // oldest_first: the board lists quarters oldest → newest and "Last
-    // quarter" is the last one (the server's default stays newest-first).
+    // oldest_first gives a guaranteed order ("Last quarter" = the last one);
+    // the screen lists them newest on top.
     GetWalletInfo(body({email, sort: 'oldest_first'})).then(r => r.data?.data ?? null),
     GetWalletTransaction(body({email})).then(r => r.data?.transactions ?? []),
   ]);

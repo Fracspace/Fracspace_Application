@@ -65,7 +65,9 @@ export function WalletScreen() {
   const info = data?.info;
   const tx = useMemo(() => data?.transactions ?? [], [data]);
   const win = useMemo(() => withdrawalWindow(tx, Math.max(now, Date.now())), [tx, now]);
+  // Fetched oldest first (a guaranteed order); listed newest on top (user, 4 Dec 2026).
   const quarters = useMemo(() => quartersOf(info), [info]);
+  const newestFirst = useMemo(() => [...quarters].reverse(), [quarters]);
   const accounts = useMemo(() => accountsOf(info), [info]);
   const balance = Number(info?.balance) || 0;
   const groupsFor = useCallback(kind => groupHistory(tx, kind), [tx]);
@@ -114,7 +116,7 @@ export function WalletScreen() {
             {tab === 'payouts' ? (
               quarters.length ? (
                 <View style={styles.quarters}>
-                  {quarters.map(q => (
+                  {newestFirst.map(q => (
                     <QuarterCard key={q.key} q={q} />
                   ))}
                 </View>
