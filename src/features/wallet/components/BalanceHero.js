@@ -2,7 +2,7 @@
 // gold RENTAL PAYOUTS card peeking out of an indigo leather pocket, a ₹ coin
 // that drops into the pocket's notch, and the balance + Withdraw button.
 import React, {useState} from 'react';
-import {Image, StyleSheet, View} from 'react-native';
+import {Image, Platform, StyleSheet, View} from 'react-native';
 import Animated, {Easing, FadeInDown, useAnimatedStyle} from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, {Defs, LinearGradient as SvgLinear, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
@@ -89,6 +89,7 @@ function GoldCard({reduced}) {
 // Coin falls into the notch over 4.5s and slips into the pocket: it is drawn
 // under the front pocket (like the board's DOM order), so the last part of
 // the drop disappears behind it. Burst dots fire above the slot as it lands.
+const IOS = Platform.OS === 'ios';
 const COIN_EASE = Easing.bezierFn(0.55, 0, 0.45, 1); // w5coin timing function
 const BURST = [
   [-22, -14],
@@ -101,13 +102,15 @@ function Coin() {
   const p = useLoop(4500, {delay: 1800});
   const a = useAnimatedStyle(() => {
     const v = p.value;
+    const deg = kf(v, [[0, 0], [0.52, 360], [0.68, 540]], COIN_EASE);
+    const y = kf(v, [[0, -36], [0.52, 67], [0.68, 112]], COIN_EASE);
     return {
       opacity: v > 0.69 ? 0 : kf(v, [[0, 0], [0.14, 1], [0.68, 1]], COIN_EASE),
-      transform: [
-        {perspective: 400},
-        {translateY: kf(v, [[0, -36], [0.52, 67], [0.68, 112]], COIN_EASE)},
-        {rotateY: `${kf(v, [[0, 0], [0.52, 360], [0.68, 540]], COIN_EASE)}deg`},
-      ],
+      // iOS mis-projects the 3D spin (giant dark slabs, a half-cut coin), so
+      // there the spin is faked flat: the coin's width follows cos(angle).
+      transform: IOS
+        ? [{translateY: y}, {scaleX: Math.max(0.02, Math.abs(Math.cos((deg * Math.PI) / 180)))}]
+        : [{perspective: 400}, {translateY: y}, {rotateY: `${deg}deg`}],
     };
   });
   return (
