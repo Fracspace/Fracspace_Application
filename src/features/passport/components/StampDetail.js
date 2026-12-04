@@ -1,7 +1,8 @@
 // `.sx` from PassportV2B: tapping a stamp presses it onto the page (shake,
-// rings, ink splatter), then the details rise in. Left out: "Stamped on"
-// (no stamp date in the backend), the ownership % (not in ownedProperties)
-// and the Share button (product decision, 3 Dec 2026).
+// rings, ink splatter), then the details rise in. "Your share" adds the
+// ownership % from GET /users/me/portfolio when it has one. Left out:
+// "Stamped on" (no stamp date in the backend) and the Share button (product
+// decision, 3 Dec 2026).
 import React, {useEffect} from 'react';
 import {BackHandler, Pressable, StyleSheet, View} from 'react-native';
 import Animated, {
@@ -19,7 +20,7 @@ import Animated, {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Svg, {Circle, Defs, RadialGradient, Stop} from 'react-native-svg';
 import {Icon, PressScale, Text, colors, fonts, kf, ls} from '@ui';
-import {fracsLabel} from '../logic';
+import {shareLabel} from '../logic';
 import {StampArt} from './StampArt';
 
 const PRESS = Easing.bezier(0.5, 0, 0.75, 0);
@@ -121,7 +122,7 @@ export function StampDetail({stamp, onClose, onViewInvestment}) {
     return () => sub.remove();
   }, [onClose]);
   const ink = stamp.style.glow;
-  const share = fracsLabel(stamp.fracs);
+  const share = shareLabel(stamp.fracs, stamp.ownershipPct);
   return (
     <View style={styles.root} accessibilityViewIsModal>
       <Animated.View entering={FadeIn.duration(350)} exiting={FadeOut.duration(200)} style={StyleSheet.absoluteFill}>

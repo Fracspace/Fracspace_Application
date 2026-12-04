@@ -1,5 +1,8 @@
 // `.ecard`: earnings donut with Quarterly / Yearly views, paging and period chips.
-// Data: userDetails.QPaymentInfo (profile-wide). Yearly only when labels parse to FY quarters.
+// Data (`rows`, [{label, value}]): GET /users/me/portfolio history or a
+// holding's payouts, labelled by fyLabel ("Q2 FY27"); the profile's
+// QPaymentInfo when the portfolio isn't available. Yearly only when every
+// label parses to an FY quarter.
 import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeInLeft, FadeInRight, useAnimatedProps, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
@@ -47,8 +50,8 @@ function Pager({dir, disabled, onPress}) {
   );
 }
 
-export function EarningsCard({qPaymentInfo, invested, earned}) {
-  const quarters = useMemo(() => quarterlySeries(qPaymentInfo), [qPaymentInfo]);
+export function EarningsCard({rows, invested, earned, incompleteNote, title = 'Earnings', foot = true}) {
+  const quarters = useMemo(() => quarterlySeries(rows), [rows]);
   const years = useMemo(() => yearlySeries(quarters), [quarters]);
   const [view, setView] = useState('q');
   const [page, setPage] = useState(0);
@@ -78,7 +81,7 @@ export function EarningsCard({qPaymentInfo, invested, earned}) {
   return (
     <GlassCard inset style={styles.card}>
       <View style={styles.head}>
-        <Text variant="label">Earnings</Text>
+        <Text variant="label">{title}</Text>
         {years && (
           <View style={styles.seg}>
             <SegmentedTabs
@@ -166,24 +169,41 @@ export function EarningsCard({qPaymentInfo, invested, earned}) {
         </>
       )}
 
-      <Animated.View entering={FadeIn} style={styles.foot}>
-        <View style={styles.flex}>
-          <Text variant="label">Invested</Text>
-          <Text style={styles.footVal}>{invested || '—'}</Text>
-        </View>
-        <View style={[styles.flex, styles.footRight]}>
-          <Text variant="label">Earnings received</Text>
-          <Text style={styles.footVal}>{earned || 'Released soon'}</Text>
-          <Text variant="caption" style={styles.footSub}>
-            Total payouts since start
-          </Text>
-        </View>
-      </Animated.View>
+      {foot && (
+        <Animated.View entering={FadeIn} style={styles.foot}>
+          <View style={styles.flex}>
+            <Text variant="label">Invested</Text>
+            <Text style={styles.footVal}>{invested || '—'}</Text>
+          </View>
+          <View style={[styles.flex, styles.footRight]}>
+            <Text variant="label">Earnings received</Text>
+            <Text style={styles.footVal}>{earned || 'Released soon'}</Text>
+            <Text variant="caption" style={styles.footSub}>
+              Total payouts since start
+            </Text>
+          </View>
+        </Animated.View>
+      )}
+      {incompleteNote ? <IncompleteNote text={incompleteNote} /> : null}
     </GlassCard>
   );
 }
 
+/** Says a figure above is not final (earningsComplete: false / unattributedPaid). */
+export function IncompleteNote({text, style}) {
+  return (
+    <View style={[styles.inc, style]} accessibilityRole="text">
+      <Icon name="info" size={13} color={colors.goldDeep} strokeWidth={2.2} />
+      <Text variant="caption" style={styles.incText}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  inc: {flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.hairline},
+  incText: {flex: 1, fontSize: 11, lineHeight: 15},
   flex: {flex: 1, minWidth: 0},
   faded: {opacity: 0.25},
   card: {padding: 18},

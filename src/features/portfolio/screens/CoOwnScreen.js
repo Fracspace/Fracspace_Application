@@ -7,8 +7,9 @@ import {useDispatch, useSelector} from 'react-redux';
 import {Screen, SectionHeader, Text, colors, fonts, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
-import {inrOrText, inrShort} from '@utils/money';
-import {holdingsOf} from '../logic';
+import {inr, inrOrText, inrShort} from '@utils/money';
+import {earningsSource, holdingsOf, incompleteText} from '../logic';
+import {usePortfolio} from '../hooks';
 import {DiscoverCard, EmptyPortfolio, HoldingCard, PassportCard} from '../components/Cards';
 import {EarningsCard} from '../components/EarningsCard';
 
@@ -36,10 +37,12 @@ export function CoOwnScreen() {
   const {user, verified, ownedProperties} = useSession();
   const allRaw = useSelector(s => s.home?.AllProperties);
   const all = useMemo(() => allRaw || [], [allRaw]);
-  const holdings = useMemo(() => holdingsOf(ownedProperties), [ownedProperties]);
+  const portfolio = usePortfolio();
+  const holdings = useMemo(() => holdingsOf(ownedProperties, portfolio), [ownedProperties, portfolio]);
   const ownedIds = useMemo(() => new Set(holdings.map(h => h.id)), [holdings]);
   const discover = useMemo(() => all.filter(p => !ownedIds.has(p._id)).slice(0, 8), [all, ownedIds]);
   const investedTotal = holdings.reduce((s, h) => s + h.invested, 0);
+  const totals = portfolio?.totals;
 
   useEffect(() => {
     if (!all.length) {
@@ -72,9 +75,12 @@ export function CoOwnScreen() {
 
       <Animated.View entering={rise(2)} style={styles.pad14}>
         <EarningsCard
-          qPaymentInfo={user?.QPaymentInfo}
-          invested={investedTotal ? inrShort(investedTotal) : user?.investedAmount ? String(user.investedAmount) : null}
-          earned={inrOrText(user?.currentAmount) || null}
+          rows={earningsSource(portfolio, user?.QPaymentInfo)}
+          // Active holdings, the same sum as "Your properties" below. totals.investedAmount
+          // can include holdings that aren't listed (asked in the backend spec).
+          invested={investedTotal ? inrShort(investedTotal) : totals?.investedAmount != null ? inrShort(totals.investedAmount) : user?.investedAmount ? String(user.investedAmount) : null}
+          earned={totals?.currentAmount != null ? inr(totals.currentAmount) : inrOrText(user?.currentAmount) || null}
+          incompleteNote={incompleteText(totals)}
         />
       </Animated.View>
 

@@ -120,11 +120,19 @@ export function groupHistory(transactions = [], kind = 'withdrawal', now = new D
       date: at.toLocaleDateString('en-GB', {timeZone: IST, day: '2-digit', month: 'short', year: 'numeric'}),
       time: at.toLocaleTimeString('en-GB', {timeZone: IST, hour: '2-digit', minute: '2-digit', hour12: false}),
       note: t.description || null,
+      // Withdrawals: "To HDFC Bank ••1234" when the server names the account.
+      account: t.transactionType === 'withdrawal' ? accountLine(t) : null,
       concert,
       raw: t,
     });
   });
   return groups;
+}
+
+/** "HDFC Bank ••1234" from a transaction's bankName / accountMask; either alone, or null. */
+export function accountLine(t) {
+  const parts = [String(t?.bankName || '').trim(), String(t?.accountMask || '').trim()].filter(Boolean);
+  return parts.length ? parts.join(' ') : null;
 }
 
 /** Bank accounts, primary first. Falls back to the single `bankDetails`. */
@@ -143,19 +151,60 @@ export function accountsOf(info) {
     .sort((a, b) => Number(b.primary) - Number(a.primary));
 }
 
-/** Quarter cards; per-property amounts don't exist in the API, so rows show name + image only. */
+/** A finite number, or null (missing, null and text stay null). */
+const numOrNull = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Withdrawn state from a `debited` flag: true / false, or null when partly withdrawn or unknown. */
+const debitedState = d => (d === true ? 'withdrawn' : d === false ? 'pending' : null);
+
+/**
+ * Quarter cards, in the server's order (asked for oldest first).
+ * Quarter `debited` is true/false only when the whole quarter is
+ * withdrawn/untouched, else null (partly): withdrawnAmount / leftOverAmount
+ * then say how much. Rows show each property's own `amount` and `debited`
+ * when sent; without a per-property state a row follows the quarter's.
+ * Quarters with no properties list the wallet's properties by name only.
+ */
 export function quartersOf(info) {
-  return (info?.quarterlyPayouts || []).map((q, i) => ({
-    key: `${q.quarterName || 'q'}-${i}`,
-    name: q.quarterName || '—',
-    total: num(q.amount),
-    withdrawn: !!q.debited,
-    properties: (q.properties?.length ? q.properties : info?.propertyDetails || []).map((p, j) => ({
-      key: `${p.propertyName || 'p'}-${j}`,
-      name: p.propertyName || 'Property',
-      image: p.propertyImage || null,
-    })),
-  }));
+  return (info?.quarterlyPayouts || []).map((q, i) => {
+    const state = debitedState(q.debited);
+    const withdrawnAmount = numOrNull(q.withdrawnAmount);
+    const leftOverAmount = numOrNull(q.leftOverAmount);
+    const own = Array.isArray(q.properties) && q.properties.length > 0;
+    return {
+      key: `${q.quarterName || 'q'}-${i}`,
+      name: q.quarterName || '—',
+      total: num(q.amount),
+      state,
+      // Partly withdrawn: both amounts, or neither.
+      partial: state === null && withdrawnAmount !== null && leftOverAmount !== null ? {withdrawn: withdrawnAmount, left: leftOverAmount} : null,
+      properties: (own ? q.properties : info?.propertyDetails || []).map((p, j) => ({
+        key: `${p.propertyId || p.propertyName || 'p'}-${j}`,
+        name: p.propertyName || 'Property',
+        image: p.propertyImage || null,
+        amount: own ? numOrNull(p.amount) : null,
+        state: (own && debitedState(p.debited)) || state,
+      })),
+    };
+  });
+}
+
+/** "Last quarter" on the balance card: the last quarter (oldest-first list), signed. */
+export function lastQuarterLabel(quarters) {
+  const last = quarters.length ? quarters[quarters.length - 1] : null;
+  if (!last) {
+    return null;
+  }
+  return last.total < 0 ? inr(last.total) : `+${inr(last.total)}`;
+}
+
+/** Body for requestForBalanceWithdrawal; accountNumber only when an account was chosen. */
+export function withdrawalBody(email, amount, account) {
+  const b = {email, amount: String(Math.round(amount))};
+  if (account?.number) {
+    b.accountNumber = account.number;
+  }
+  return b;
 }
 
 export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;

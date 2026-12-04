@@ -1,4 +1,5 @@
 // Pure portfolio helpers (no React, no network).
+import {inr} from '@utils/money';
 
 const num = v => {
   const s = String(v ?? '').replace(/[^\d.-]/g, '');
@@ -112,23 +113,149 @@ export function ek(v) {
 }
 
 /** Active owned properties (legacy Owned.js filter) normalised for cards. */
-export function holdingsOf(ownedProperties = []) {
+export function holdingsOf(ownedProperties = [], portfolio = null) {
   return (ownedProperties || [])
     .filter(o => o?.status === 'active')
     .map(o => {
       const d = o.propertyDetails || {};
+      const f = figuresFor(portfolio, o);
       return {
         id: d._id || o.propertyId || o._id,
         name: d.name || 'Property',
         city: d.location || '',
         image: d.image?.Image1 || null,
-        fracs: Array.isArray(o.totalSharesOwned) ? o.totalSharesOwned.length : 0,
-        invested: num(o.totalInvestment),
+        fracs: f?.fracsOwned ?? (Array.isArray(o.totalSharesOwned) ? o.totalSharesOwned.length : 0),
+        invested: f?.investedAmount ?? num(o.totalInvestment),
+        // From GET /users/me/portfolio; null = hide.
+        ownershipPct: f?.ownershipPct ?? null,
+        yieldPct: f?.yieldPct ?? null,
+        currentValue: f?.currentValue ?? null,
+        earned: f?.earnedToDate ?? null,
+        payouts: f?.payouts ?? [],
         status: num(d.PropertyStatus),
-        exit: o.exitStatus === 'requested' ? 'Exit request in process' : o.exitStatus === 'inProgress' ? 'Request in process' : null,
+        exit: pendingLabel(o),
         raw: o,
       };
     });
+}
+
+const PENDING = new Set(['requested', 'inProgress']);
+
+/**
+ * The pending-request label for an owned property, or null.
+ * `requestType` (exit | transfer, set by the backend) names the request;
+ * without it the legacy wording is kept (requested = exit, inProgress = either).
+ */
+export function pendingLabel(o) {
+  if (!PENDING.has(o?.exitStatus)) {
+    return null;
+  }
+  if (o.requestType === 'transfer') {
+    return 'Transfer request in process';
+  }
+  if (o.requestType === 'exit') {
+    return 'Exit request in process';
+  }
+  return o.exitStatus === 'requested' ? 'Exit request in process' : 'Request in process';
+}
+
+// ---- GET /users/me/portfolio ------------------------------------------------
+
+/** A finite number, or null (null, missing, '' and text stay null: never 0). */
+export const numOrNull = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** One payout row → the {label, value} shape quarterlySeries reads. fyLabel ("Q2 FY27") wins over the stored label. */
+const payoutRow = p => ({label: p?.fyLabel || p?.label || '', value: numOrNull(p?.amount) ?? 0, fyLabel: p?.fyLabel || null});
+
+/**
+ * Payout rows → quarterlySeries input, rows with the same label added up
+ * (one quarter can hold several payouts). Rows without an amount are dropped.
+ */
+export function payoutRows(list) {
+  const by = new Map();
+  (Array.isArray(list) ? list : [])
+    .filter(p => p && numOrNull(p.amount) !== null)
+    .map(payoutRow)
+    .forEach(r => {
+      const prev = by.get(r.label);
+      by.set(r.label, prev ? {...prev, value: prev.value + r.value} : r);
+    });
+  return [...by.values()];
+}
+
+/**
+ * The portfolio response → {holdings: Map(key → figures), totals, history}.
+ * Holdings are keyed by `holdingId` and by `propertyId` (see figuresFor).
+ * Every money figure is a number or null; null means "hide it".
+ */
+export function portfolioOf(data) {
+  const props = Array.isArray(data?.properties) ? data.properties : [];
+  const byHolding = new Map();
+  const byProperty = new Map();
+  props.forEach(p => {
+    if (!p) {
+      return;
+    }
+    const f = {
+      holdingId: p.holdingId ? String(p.holdingId) : null,
+      propertyId: p.propertyId ? String(p.propertyId) : null,
+      fracsOwned: numOrNull(p.fracsOwned),
+      totalFractions: numOrNull(p.totalFractions),
+      ownershipPct: numOrNull(p.ownershipPct),
+      investedAmount: numOrNull(p.investedAmount),
+      currentAmount: numOrNull(p.currentAmount),
+      yieldPct: numOrNull(p.yieldPct),
+      currentValue: numOrNull(p.currentValue),
+      earnedToDate: numOrNull(p.earnedToDate),
+      payouts: payoutRows(p.payouts),
+    };
+    if (f.holdingId) {
+      byHolding.set(f.holdingId, f);
+    }
+    if (f.propertyId) {
+      // Two holdings of one property: a property lookup can't tell them apart.
+      byProperty.set(f.propertyId, byProperty.has(f.propertyId) ? null : f);
+    }
+  });
+  const t = data?.totals || {};
+  const unattributed = numOrNull(t.unattributedPaid);
+  return {
+    byHolding,
+    byProperty,
+    totals: {
+      investedAmount: numOrNull(t.investedAmount),
+      currentAmount: numOrNull(t.currentAmount),
+      totalPaid: numOrNull(t.totalPaid),
+      unattributedPaid: unattributed,
+      // Incomplete when the backend says so, or when some money isn't on a property.
+      complete: t.earningsComplete !== false && !(unattributed > 0),
+    },
+    history: payoutRows(data?.history),
+  };
+}
+
+/** The portfolio figures for one ownedProperties[] entry, or null. */
+export function figuresFor(portfolio, owned) {
+  if (!portfolio || !owned) {
+    return null;
+  }
+  const hid = owned._id ? String(owned._id) : null;
+  if (hid && portfolio.byHolding.has(hid)) {
+    return portfolio.byHolding.get(hid);
+  }
+  const pid = owned.propertyDetails?._id || owned.propertyId;
+  return (pid && portfolio.byProperty.get(String(pid))) || null;
+}
+
+/** 3.33 → "3.33%", 7.1 → "7.1%", 10 → "10%". */
+export const pctLabel = n => (numOrNull(n) === null ? null : `${+n.toFixed(2)}%`);
+
+/**
+ * Earnings card input: the portfolio's history (labels from fyLabel) when it
+ * has rows, else the profile's QPaymentInfo (the previous source).
+ */
+export function earningsSource(portfolio, qPaymentInfo) {
+  return portfolio?.history?.length ? portfolio.history : qPaymentInfo || [];
 }
 
 /** Parse "dd-mm-yyyy", "dd/mm/yyyy" or ISO. */
@@ -204,4 +331,70 @@ export function shortCity(location) {
     return parts[parts.length - 2];
   }
   return parts[0] || String(location || '').split(',')[0].trim();
+}
+
+/**
+ * Why per-property earnings aren't final (earningsComplete: false or money
+ * not matched to a property), or null when they are.
+ */
+export function incompleteText(totals) {
+  if (!totals || totals.complete) {
+    return null;
+  }
+  return totals.unattributedPaid > 0
+    ? `${inr(totals.unattributedPaid)} of your payouts isn’t matched to a property yet, so per-property earnings are incomplete.`
+    : 'Some payouts aren’t matched to a property yet, so per-property earnings are incomplete.';
+}
+
+// ---- exit form ----------------------------------------------------------------
+
+const STYLES = new Set(['grid', 'emoji', 'chips', 'text']);
+
+/**
+ * getFeedbackFormForExitRequest questions →
+ * [{id, question, type: 'choice'|'text', options, required, style, emojis}].
+ * `style` (grid | emoji | chips | text) and `emojis` (one per option, by
+ * position) come from the server; style is null when missing or unknown, and
+ * the screen then guesses as before.
+ */
+export function exitQuestionsOf(questions) {
+  return (Array.isArray(questions) ? questions : [])
+    .filter(q => q && q.question)
+    .map(q => {
+      const options = Array.isArray(q.options) ? q.options : [];
+      return {
+        id: q._id,
+        question: q.question,
+        type: String(q.type || '').toLowerCase().includes('text') ? 'text' : 'choice',
+        options,
+        required: !!q.required,
+        style: STYLES.has(q.style) ? q.style : null,
+        emojis: Array.isArray(q.emojis) ? options.map((_, i) => (typeof q.emojis[i] === 'string' && q.emojis[i].trim()) || null) : null,
+      };
+    });
+}
+
+/** How to draw a question: the server's style, else the old guess. → 'text' | 'emoji' | 'seg' | 'grid' */
+export function questionKind(q) {
+  if (q.style === 'text' || (!q.style && q.type === 'text')) {
+    return 'text';
+  }
+  if (q.style === 'emoji') {
+    return 'emoji';
+  }
+  if (q.style === 'chips') {
+    return 'seg';
+  }
+  if (q.style === 'grid') {
+    return 'grid';
+  }
+  // No style from the server: emoji row only for the 5-point satisfaction
+  // scale; other 5-option questions (e.g. the reason) are a 2-column list.
+  if (q.options.length === 5 && /satisf/i.test(q.question)) {
+    return 'emoji';
+  }
+  if (q.options.length <= 3 && q.options.every(o => String(o).length <= 16)) {
+    return 'seg';
+  }
+  return 'grid';
 }

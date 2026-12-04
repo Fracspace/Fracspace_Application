@@ -6,7 +6,7 @@ import {Button, GlassCard, Header, Screen, SegmentedTabs, Text, colors, fonts, s
 import {useSession} from '@hooks/useSession';
 import {inr} from '@utils/money';
 import {fetchWallet} from '../api';
-import {accountsOf, groupHistory, quartersOf, withdrawCap, withdrawalWindow} from '../logic';
+import {accountsOf, groupHistory, lastQuarterLabel, quartersOf, withdrawCap, withdrawalWindow} from '../logic';
 import {BalanceHero} from '../components/BalanceHero';
 import {HistoryList} from '../components/HistoryList';
 import {LimitBanner} from '../components/LimitBanner';
@@ -68,7 +68,6 @@ export function WalletScreen() {
   const quarters = useMemo(() => quartersOf(info), [info]);
   const accounts = useMemo(() => accountsOf(info), [info]);
   const balance = Number(info?.balance) || 0;
-  const last = quarters.length ? quarters[quarters.length - 1] : null;
   const groupsFor = useCallback(kind => groupHistory(tx, kind), [tx]);
 
   const openWithdraw = () => {
@@ -99,7 +98,7 @@ export function WalletScreen() {
         <ActivityIndicator color={colors.text} style={styles.loading} />
       ) : (
         <>
-          <BalanceHero balance={inr(balance)} lastQuarter={last ? `+${inr(last.total)}` : null} onWithdraw={openWithdraw} withdrawDisabled={!info} />
+          <BalanceHero balance={inr(balance)} lastQuarter={lastQuarterLabel(quarters)} onWithdraw={openWithdraw} withdrawDisabled={!info} />
 
           {error && !data ? <Empty title="Couldn’t load your wallet" text="Pull down to try again." /> : null}
 

@@ -11,7 +11,7 @@ import {
   VerifyOtp,
   VerifyOtpAndStoreMessageEmail,
 } from '@legacy/index';
-import {otpChannel} from './logic';
+import {otpChannel, withdrawalBody} from './logic';
 
 const body = o => JSON.stringify(o);
 
@@ -28,21 +28,25 @@ async function ok(promise, fallback) {
 
 export async function fetchWallet(email) {
   const [info, tx] = await Promise.all([
-    GetWalletInfo(body({email})).then(r => r.data?.data ?? null),
+    // oldest_first: the board lists quarters oldest → newest and "Last
+    // quarter" is the last one (the server's default stays newest-first).
+    GetWalletInfo(body({email, sort: 'oldest_first'})).then(r => r.data?.data ?? null),
     GetWalletTransaction(body({email})).then(r => r.data?.transactions ?? []),
   ]);
   return {info, transactions: tx};
 }
 
 /**
- * Request a withdrawal to `account`. The API pays the primary account, so a
- * different selection is made primary first (legacy handleOldBankAccount).
+ * Request a withdrawal to `account`. A different selection is still made
+ * primary first (legacy handleOldBankAccount), so the flow behaves as before;
+ * `accountNumber` also names the account on the request, so the server pays
+ * the chosen one even if that switch is slow to land.
  */
 export async function requestWithdrawal(email, amount, account) {
   if (account && !account.primary) {
     await ok(SetPrimaryAccount(body({email, accountNumber: account.number})), 'Couldn’t switch account');
   }
-  return ok(RequestForWithdrawal(body({email, amount: String(Math.round(amount))})), 'Couldn’t request withdrawal');
+  return ok(RequestForWithdrawal(body(withdrawalBody(email, amount, account))), 'Couldn’t request withdrawal');
 }
 
 /** Sends the OTP that protects adding a bank account. → 'sms' | 'email' */

@@ -107,7 +107,7 @@ describe('accounts and quarters', () => {
   });
   it('quarters use quarter-level withdrawn state and fallback property list', () => {
     const q = quartersOf({quarterlyPayouts: [{quarterName: 'Aug – Nov 2025', amount: '318904', debited: false}], propertyDetails: [{propertyName: 'Abode'}]});
-    expect(q[0]).toMatchObject({name: 'Aug – Nov 2025', total: 318904, withdrawn: false});
+    expect(q[0]).toMatchObject({name: 'Aug – Nov 2025', total: 318904, state: 'pending'});
     expect(q[0].properties[0].name).toBe('Abode');
   });
 });

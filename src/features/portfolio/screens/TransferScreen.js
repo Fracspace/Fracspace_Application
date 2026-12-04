@@ -15,6 +15,7 @@ import {useSession} from '@hooks/useSession';
 import {useRefreshProfile} from '@hooks/useRefreshProfile';
 import {priceLabel} from '@utils/money';
 import {errorText, sendTransferOtp, verifyAndTransfer} from '../ownershipApi';
+import {pendingLabel} from '../logic';
 
 const PHONE = '+91 98806 26111';
 
@@ -40,12 +41,47 @@ function OptionIcon({kind, alt}) {
   );
 }
 
-function Hub({name, onTransfer, onExit}) {
+/** A request is already open for this frac: say which, and offer no new one. */
+function Pending({name, label, kind}) {
+  return (
+    <GlassCard inset style={[styles.opt, styles.optMain]}>
+      <View style={styles.optHead}>
+        <OptionIcon kind={kind} />
+        <View style={styles.flex}>
+          <Text style={styles.optTitle}>{label}</Text>
+          <View style={styles.pt}>
+            <ClockIcon />
+            <Text variant="caption">{name}</Text>
+          </View>
+        </View>
+      </View>
+      <Text style={styles.optBody}>Our team will call you to take it forward. You can’t start another request for this frac until this one is closed.</Text>
+    </GlassCard>
+  );
+}
+
+function Hub({name, pending, pendingKind, onTransfer, onExit}) {
   return (
     <Animated.View entering={FadeInRight.duration(450)} style={styles.stp}>
       <Text variant="small" color="muted" style={styles.intro}>
         Manage your frac in <Text style={styles.strong}>{name}</Text> by moving it to another property or requesting an exit.
       </Text>
+      {pending ? <Pending name={name} label={pending} kind={pendingKind} /> : <Options onTransfer={onTransfer} onExit={onExit} />}
+      <View style={styles.help}>
+        <Text variant="small" color="muted">
+          Need help right away?
+        </Text>
+        <Text style={styles.phone} onPress={() => Linking.openURL('tel:+919880626111')} accessibilityRole="link">
+          {PHONE}
+        </Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+function Options({onTransfer, onExit}) {
+  return (
+    <>
       <GlassCard inset style={[styles.opt, styles.optMain]}>
         <View style={styles.optHead}>
           <OptionIcon kind="transfer" />
@@ -74,15 +110,7 @@ function Hub({name, onTransfer, onExit}) {
         <Text style={styles.optBody}>Withdraw your investment with help from our team.</Text>
         <Button variant="ghost" title="Request exit →" onPress={onExit} style={styles.stretch} />
       </View>
-      <View style={styles.help}>
-        <Text variant="small" color="muted">
-          Need help right away?
-        </Text>
-        <Text style={styles.phone} onPress={() => Linking.openURL('tel:+919880626111')} accessibilityRole="link">
-          {PHONE}
-        </Text>
-      </View>
-    </Animated.View>
+    </>
   );
 }
 
@@ -172,7 +200,8 @@ export function TransferScreen({route}) {
   const owned = route?.params?.OwnedPropertyDetails || route?.params?.ownedProDetails;
   const from = {id: owned?.propertyDetails?._id, name: owned?.propertyDetails?.name || 'this property', image: owned?.propertyDetails?.image?.Image1 || owned?.propertyDetails?.image?.Image};
   const phone = user?.phoneNumber || '';
-  const [step, setStep] = useState(route?.params?.step === 'choose' ? 'choose' : 'hub');
+  // An open request keeps the hub (and its pending card) up, even when opened at "choose".
+  const [step, setStep] = useState(route?.params?.step === 'choose' && !pendingLabel(owned) ? 'choose' : 'hub');
   const [sel, setSel] = useState(null);
   const [busy, setBusy] = useState(false);
   const [channel, setChannel] = useState('sms');
@@ -242,7 +271,13 @@ export function TransferScreen({route}) {
     <Screen withTabBar={false} header={header}>
       {step === 'hub' ? (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingBottom: insets.bottom + 40}}>
-          <Hub name={from.name} onTransfer={() => setStep('choose')} onExit={() => nav.navigate('ExitV2', {ownedProDetails: owned})} />
+          <Hub
+            name={from.name}
+            pending={pendingLabel(owned)}
+            pendingKind={owned.requestType === 'transfer' ? 'transfer' : 'exit'}
+            onTransfer={() => setStep('choose')}
+            onExit={() => nav.navigate('ExitV2', {ownedProDetails: owned})}
+          />
         </ScrollView>
       ) : (
         <>

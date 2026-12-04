@@ -12,6 +12,7 @@ import {
   VerifyOtpAndStoreMessage,
   VerifyOtpAndStoreMessageEmail,
 } from '@legacy/index';
+import {exitQuestionsOf} from './logic';
 
 const body = o => JSON.stringify(o);
 export const channelFor = phone => (String(phone || '').startsWith('+91') && String(phone).length === 13 ? 'sms' : 'email');
@@ -27,16 +28,10 @@ async function ok(promise, fallback) {
 
 // ---- exit -------------------------------------------------------------------
 
-/** Server-defined exit questions: [{id, question, type: 'choice'|'text', options, required}] */
+/** Server-defined exit questions, mapped by exitQuestionsOf (logic.js). */
 export async function fetchExitQuestions() {
   const {data} = await GetFeedbackFormForExit();
-  return (data?.data?.questions || []).map(q => ({
-    id: q._id,
-    question: q.question,
-    type: String(q.type || '').toLowerCase().includes('text') ? 'text' : 'choice',
-    options: q.options || [],
-    required: !!q.required,
-  }));
+  return exitQuestionsOf(data?.data?.questions);
 }
 
 /** Saves the answers. Legacy ignored failures; here a failure stops before the OTP. */

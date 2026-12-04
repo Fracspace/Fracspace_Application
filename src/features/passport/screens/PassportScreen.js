@@ -6,7 +6,8 @@
 // Stamps are the user's active holdings (product decision, 3 Dec 2026).
 // Hidden until the backend sends them (spec "Fields the Passport needs
 // (Phase 4C)"): tier pill, stamp target, passport number, stamp dates, the
-// Rewards list, ownership %, and the two Share buttons.
+// Rewards list and the two Share buttons. The stamp detail's ownership %
+// comes from GET /users/me/portfolio.
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeInDown} from 'react-native-reanimated';
@@ -16,6 +17,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {Header, Screen, Text, colors, fonts, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
+import {usePortfolio} from '@features/portfolio';
 import {holderName, passportOf} from '../logic';
 import {PassportCover} from '../components/PassportCover';
 import {StampGrid} from '../components/StampGrid';
@@ -44,6 +46,7 @@ export function PassportScreen() {
   const nav = useNavigation();
   const dispatch = useDispatch();
   const {user, verified, ownedProperties, globalState} = useSession();
+  const portfolio = usePortfolio();
   const allRaw = useSelector(s => s.home?.AllProperties);
   const [open, setOpen] = useState(null);
 
@@ -53,7 +56,7 @@ export function PassportScreen() {
     }
   }, [allRaw?.length, dispatch]);
 
-  const {stamps, locked} = useMemo(() => passportOf({ownedProperties, verified, properties: allRaw}), [ownedProperties, verified, allRaw]);
+  const {stamps, locked} = useMemo(() => passportOf({ownedProperties, verified, properties: allRaw, portfolio}), [ownedProperties, verified, allRaw, portfolio]);
   const holder = holderName(user?.userName || globalState?.userName);
 
   const close = useCallback(() => setOpen(null), []);

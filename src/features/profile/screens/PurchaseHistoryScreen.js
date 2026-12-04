@@ -7,7 +7,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {useSelector} from 'react-redux';
 import {Button, ConfirmDialog, GlassCard, Header, Icon, Pill, Screen, Text, colors, fonts, radii, spacing, useLoop, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
-import {inr, priceLabel} from '@utils/money';
+import {inr} from '@utils/money';
 import {cancelBooking, fetchBookings} from '../purchases';
 
 const FILTERS = [
@@ -25,6 +25,8 @@ const TONE = {
 const PILL = {
   ok: ['rgba(110,231,160,0.1)', colors.positiveBright],
   fail: ['rgba(255,120,110,0.12)', colors.negative],
+  proc: ['rgba(242,184,92,0.12)', colors.goldDeep],
+  due: ['rgba(242,184,92,0.12)', colors.goldDeep],
   wait: [colors.whiteA(0.06), colors.label],
 };
 
@@ -64,6 +66,13 @@ function StepIcon({state}) {
       </View>
     );
   }
+  if (state === 'due') {
+    return (
+      <View style={[styles.si, styles.siProc]}>
+        <Text style={styles.siDue}>₹</Text>
+      </View>
+    );
+  }
   return <View style={[styles.si, styles.siWait]} />;
 }
 
@@ -77,13 +86,15 @@ const initialsOf = n =>
 
 function BookingCard({c, listing, i, onCancel}) {
   const [bg, fg] = TONE[c.badge.tone];
+  // propertyImage from the booking; the listing's photo for older records.
+  const image = c.image || listing?.image?.Image1 || null;
   return (
     <Animated.View entering={FadeInDown.delay(i * 60).duration(500)}>
       <GlassCard inset>
         <View style={styles.bkh}>
           <View style={styles.thumb}>
-            {listing?.image?.Image1 ? (
-              <Image source={{uri: listing.image.Image1}} style={StyleSheet.absoluteFill} />
+            {image ? (
+              <Image source={{uri: image}} style={StyleSheet.absoluteFill} />
             ) : (
               <LinearGradient colors={['#1E3A4A', '#10202A']} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={[StyleSheet.absoluteFill, styles.center]}>
                 <Text style={styles.initials}>{initialsOf(c.name)}</Text>
@@ -94,8 +105,8 @@ function BookingCard({c, listing, i, onCancel}) {
             <Text style={styles.name} numberOfLines={2}>
               {c.name}
             </Text>
-            <Text variant="caption" numberOfLines={1}>
-              {[c.location, listing?.FC_Price && `Frac value ${priceLabel(listing.FC_Price)}`].filter(Boolean).join(' · ')}
+            <Text variant="caption" numberOfLines={2}>
+              {[c.location, c.fracs, c.fracValue && `Frac value ${c.fracValue}`].filter(Boolean).join(' · ')}
             </Text>
           </View>
           <View style={[styles.badge, {backgroundColor: bg}]}>
@@ -297,6 +308,7 @@ const styles = StyleSheet.create({
   siOk: {backgroundColor: colors.ink},
   siFail: {backgroundColor: 'rgba(255,120,110,0.14)', borderWidth: 1, borderColor: 'rgba(255,120,110,0.6)'},
   siProc: {backgroundColor: 'rgba(242,184,92,0.12)', borderWidth: 1, borderColor: 'rgba(242,184,92,0.6)'},
+  siDue: {fontFamily: fonts.extrabold, fontSize: 13, color: colors.goldDeep},
   siWait: {borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.whiteA(0.22)},
   stepTop: {flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8},
   stepTitle: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},

@@ -1,7 +1,7 @@
 // Exit request (ExitV2B). Questions come from the server
-// (getFeedbackFormForExitRequest) and are drawn in the board's styles:
-//   5 options → emoji satisfaction row, ≤3 short options → 3-up chips,
-//   other choices → 2-col option grid, text → comment box.
+// (getFeedbackFormForExitRequest) and are drawn in the board's styles. The
+// server's `style` (grid | emoji | chips | text) and `emojis` pick the look;
+// without them the app guesses (questionKind in logic.js).
 // Flow: answers → submitFeedback → OTP → verify (isExit) → success.
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, TextInput, View} from 'react-native';
@@ -13,6 +13,7 @@ import {Button, E, GlassCard, Header, OtpSheet, Pill, Screen, Text, colors, font
 import {useSession} from '@hooks/useSession';
 import {useRefreshProfile} from '@hooks/useRefreshProfile';
 import {errorText, fetchExitQuestions, sendExitOtp, submitExitFeedback, verifyExit} from '../ownershipApi';
+import {questionKind} from '../logic';
 
 const EMOJI = ['😍', '🙂', '😐', '🙁', '😞'];
 const REASON_EMOJI = [
@@ -25,23 +26,9 @@ const REASON_EMOJI = [
 const reasonEmoji = o => (REASON_EMOJI.find(([re]) => re.test(o)) || [])[1];
 const PHONE = '+91 98806 26111';
 
-function styleFor(q) {
-  if (q.type === 'text') {
-    return 'text';
-  }
-  // Emoji row only for the 5-point satisfaction scale; other 5-option
-  // questions (e.g. the reason) are a 2-column list, as on the board.
-  if (q.options.length === 5 && /satisf/i.test(q.question)) {
-    return 'emoji';
-  }
-  if (q.options.length <= 3 && q.options.every(o => String(o).length <= 16)) {
-    return 'seg';
-  }
-  return 'grid';
-}
-
 function Question({q, i, value, onChange}) {
-  const kind = styleFor(q);
+  const kind = questionKind(q);
+  const emojiFor = (o, k) => q.emojis?.[k] || (kind === 'emoji' ? EMOJI[k] : reasonEmoji(o));
   return (
     <Animated.View entering={FadeInDown.delay(i * 60).duration(500)}>
       <GlassCard inset style={styles.q}>
@@ -59,7 +46,7 @@ function Question({q, i, value, onChange}) {
               const on = value === o;
               return (
                 <Pressable key={o} onPress={() => onChange(o)} style={[styles.emojiTile, on && styles.tileOn]} accessibilityRole="radio" accessibilityState={{checked: on}} accessibilityLabel={o}>
-                  <Text style={[styles.emoji, !on && styles.emojiOff]}>{EMOJI[k]}</Text>
+                  <Text style={[styles.emoji, !on && styles.emojiOff]}>{emojiFor(o, k)}</Text>
                   <Text style={[styles.emojiLabel, on && styles.labelOn]} numberOfLines={2}>
                     {String(o).replace(/^(very)\s+/i, '$1\n')}
                   </Text>
@@ -87,7 +74,7 @@ function Question({q, i, value, onChange}) {
               const last = k === q.options.length - 1 && q.options.length % 2 === 1;
               return (
                 <Pressable key={o} onPress={() => onChange(o)} style={[styles.ro, last && styles.roFull, on && styles.tileOn]} accessibilityRole="radio" accessibilityState={{checked: on}}>
-                  {reasonEmoji(o) ? <Text style={styles.roEmoji}>{reasonEmoji(o)}</Text> : null}
+                  {emojiFor(o, k) ? <Text style={styles.roEmoji}>{emojiFor(o, k)}</Text> : null}
                   <Text style={[styles.roText, on && styles.labelOn]}>{o}</Text>
                 </Pressable>
               );

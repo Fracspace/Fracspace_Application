@@ -50,7 +50,12 @@ function Row({item, onPress}) {
         <Text style={styles.when}>{item.date}</Text>
         <Text style={styles.when}>{item.time}</Text>
       </View>
-      {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
+      {item.account || item.note ? (
+        <View style={styles.noteBox}>
+          {item.account ? <Text style={styles.account}>To {item.account}</Text> : null}
+          {item.note ? <Text style={styles.noteText}>{item.note}</Text> : null}
+        </View>
+      ) : null}
     </View>
   );
   // Withdrawal rows open the legacy detail screen (timeline), like the old wallet.
@@ -151,7 +156,9 @@ const styles = StyleSheet.create({
   chip: {height: 20, paddingHorizontal: 8, borderRadius: radii.pill, justifyContent: 'center'},
   chipText: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: 0.4},
   when: {fontFamily: fonts.regular, fontSize: 12, color: colors.textMuted},
-  note: {fontFamily: fonts.regular, fontSize: 11.5, lineHeight: 17, color: colors.muted, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: colors.borderSoft},
+  noteBox: {marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: colors.borderSoft, gap: 2},
+  account: {fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17, color: colors.textSoft},
+  noteText: {fontFamily: fonts.regular, fontSize: 11.5, lineHeight: 17, color: colors.muted},
   empty: {marginTop: 18, paddingVertical: 28, paddingHorizontal: 20, alignItems: 'center', gap: 6},
   emptyTitle: {fontFamily: fonts.bold, fontSize: 15, color: colors.white},
 });

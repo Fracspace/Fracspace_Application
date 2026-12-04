@@ -4,7 +4,7 @@
 // needs (Phase 4C)"). Product decision, 3 Dec 2026: one stamp per active
 // holding (the Portfolio card's rule), no "stamped on" date, no tier, no
 // rewards, no share.
-import {holdingsOf, shortCity} from '@features/portfolio';
+import {holdingsOf, pctLabel, shortCity} from '@features/portfolio';
 
 /** Board stamp looks, cycled by stamp order: Abode's ring, Hilltop's ticket, Altaira's octagon. */
 export const STAMP_STYLES = [
@@ -90,6 +90,9 @@ export function mrzLines(name, count) {
 /** "1 frac" / "3 fracs"; null when unknown. */
 export const fracsLabel = n => (n > 0 ? `${n} frac${n === 1 ? '' : 's'}` : null);
 
+/** The stamp's "Your share": "1 frac · 3.33%", either part alone, or null. */
+export const shareLabel = (fracs, pct) => [fracsLabel(fracs), pctLabel(pct)].filter(Boolean).join(' · ') || null;
+
 /**
  * How many "Invest to unlock" slots follow the stamps: finish the stamps' row
  * of three, then one more row.
@@ -102,14 +105,16 @@ export const lockedSlots = stampCount => ((3 - (stampCount % 3)) % 3) + 3;
  * no holdings). One stamp per property: two holdings of the same property
  * add their fracs to one stamp.
  */
-export function passportOf({ownedProperties, verified, properties} = {}) {
-  const holdings = verified ? holdingsOf(ownedProperties) : [];
+export function passportOf({ownedProperties, verified, properties, portfolio} = {}) {
+  const holdings = verified ? holdingsOf(ownedProperties, portfolio) : [];
   const byId = new Map();
   holdings.forEach(h => {
     const key = String(h.id);
     const prev = byId.get(key);
     if (prev) {
       prev.fracs += h.fracs;
+      // Both percentages are needed for a sum; one missing hides it.
+      prev.ownershipPct = prev.ownershipPct != null && h.ownershipPct != null ? prev.ownershipPct + h.ownershipPct : null;
     } else {
       byId.set(key, {...h});
     }
@@ -123,6 +128,7 @@ export function passportOf({ownedProperties, verified, properties} = {}) {
     word: stampWord(h.name),
     city: shortCity(h.city),
     fracs: h.fracs,
+    ownershipPct: h.ownershipPct,
     page: pad2(i + 1),
     no: `${pad2(i + 1)} / ${pad2(total)}`,
     style: STAMP_STYLES[i % STAMP_STYLES.length],

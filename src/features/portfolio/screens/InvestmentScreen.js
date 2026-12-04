@@ -21,7 +21,9 @@ import {BackIcon, Button, ConfirmDialog, E, GlassCard, Icon, IconButton, Pill, P
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, priceLabel} from '@utils/money';
-import {STAGES, holdingsOf, ordinal, ownershipSince, shortCity, yearsWord} from '../logic';
+import {STAGES, holdingsOf, ordinal, ownershipSince, pctLabel, shortCity, yearsWord} from '../logic';
+import {usePortfolio} from '../hooks';
+import {EarningsCard} from '../components/EarningsCard';
 import {GuestBookings} from '../components/GuestBookings';
 
 const TABS = [
@@ -30,18 +32,25 @@ const TABS = [
 ];
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-function Tile({label, value, tone}) {
+function Tile({label, value, tone, note}) {
   return (
     <View style={styles.tile}>
       <Text variant="label">{label}</Text>
-      <Text style={[styles.tileVal, tone && {color: tone}]} numberOfLines={1}>
-        {value}
-      </Text>
+      <View>
+        <Text style={[styles.tileVal, tone && {color: tone}]} numberOfLines={1}>
+          {value}
+        </Text>
+        {note ? (
+          <Text variant="caption" style={styles.tileNote}>
+            {note}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }
 
-function Anniversary({name, since, years}) {
+function Anniversary({name, since, years, earned}) {
   const ring = useLoop(14000);
   const ringStyle = useAnimatedStyle(() => ({transform: [{rotate: `${ring.value * 360}deg`}]}));
   return (
@@ -76,6 +85,11 @@ function Anniversary({name, since, years}) {
         <View style={styles.anvPill}>
           <Text style={styles.anvPillText}>Since {since.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})}</Text>
         </View>
+        {earned ? (
+          <View style={styles.anvPill}>
+            <Text style={styles.anvPillText}>{earned} earned</Text>
+          </View>
+        ) : null}
       </View>
     </Animated.View>
   );
@@ -123,14 +137,15 @@ function docLabel(url) {
 /**
  * Per-property investment (InvestmentV2B). Takes the legacy
  * `ownedProDetails` param, or `propertyId` to look it up in the session.
- * Per-property earnings, current value, yield and % owned are hidden until
- * the backend provides them (product decision 2026-12-02).
+ * Ownership %, yield, earnings, payouts and current value come from
+ * GET /users/me/portfolio; each is hidden while it is null or not loaded.
  */
 export function InvestmentScreen({route}) {
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const {ownedProperties} = useSession();
+  const portfolio = usePortfolio();
   const allRaw = useSelector(s => s.home?.AllProperties);
   const all = useMemo(() => allRaw || [], [allRaw]);
   const [tab, setTab] = useState('inv');
@@ -144,7 +159,8 @@ export function InvestmentScreen({route}) {
     }
     return (ownedProperties || []).find(o => (o.propertyDetails?._id || o.propertyId) === p?.propertyId) || null;
   }, [route?.params, ownedProperties]);
-  const h = useMemo(() => (owned ? {...holdingsOf([{...owned, status: 'active'}])[0], raw: owned} : null), [owned]);
+  const h = useMemo(() => (owned ? {...holdingsOf([{...owned, status: 'active'}], portfolio)[0], raw: owned} : null), [owned, portfolio]);
+  const earningsFinal = !portfolio || portfolio.totals.complete;
   const listing = useMemo(() => all.find(p => p._id === h?.id), [all, h]);
   const since = useMemo(() => ownershipSince(owned), [owned]);
 
@@ -175,6 +191,8 @@ export function InvestmentScreen({route}) {
   const docs = [...new Set((owned.ownershipDocuments || []).filter(Boolean))];
   const eligible = !!owned.eligibleToResell;
   const pending = !!h.exit;
+  const showWorth = h.currentValue != null && !pending;
+  const sellLabel = pending ? h.exit : !eligible ? 'Selling isn’t available yet' : showWorth ? null : 'Thinking of selling?';
 
   return (
     <View style={styles.root}>
@@ -186,6 +204,7 @@ export function InvestmentScreen({route}) {
         <Text style={styles.miniName} numberOfLines={1}>
           {h.name}
         </Text>
+        {h.yieldPct != null ? <Pill label={`${pctLabel(h.yieldPct)} yield`} /> : null}
       </Animated.View>
 
       <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{paddingBottom: insets.bottom + 40}} showsVerticalScrollIndicator={false}>
@@ -201,9 +220,9 @@ export function InvestmentScreen({route}) {
         <Animated.View entering={FadeInDown.delay(50).duration(800)} style={styles.titleBlock}>
           <Text style={styles.kicker}>YOUR INVESTMENT</Text>
           <Text style={styles.h1}>{h.name}</Text>
-          {h.fracs ? (
+          {h.fracs || h.ownershipPct != null ? (
             <Text variant="small" color="muted">
-              {h.fracs} frac{h.fracs === 1 ? '' : 's'}
+              {[h.fracs ? `${h.fracs} frac${h.fracs === 1 ? '' : 's'}` : null, h.ownershipPct != null ? `${pctLabel(h.ownershipPct)} owned` : null].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
         </Animated.View>
@@ -218,8 +237,18 @@ export function InvestmentScreen({route}) {
           <Animated.View entering={FadeIn.duration(300)}>
             <View style={styles.bento}>
               <Tile label="Frac value" value={listing?.FC_Price ? priceLabel(listing.FC_Price) : '—'} />
-              <Tile label="Total invested" value={h.invested ? inr(h.invested) : '—'} />
+              {h.earned != null ? (
+                <Tile label="Earned so far" value={inr(h.earned)} note={earningsFinal ? null : 'Not final yet: some payouts aren’t matched to a property'} />
+              ) : (
+                <Tile label="Total invested" value={h.invested ? inr(h.invested) : '—'} />
+              )}
             </View>
+
+            {h.payouts.length > 0 && (
+              <View style={styles.pad16}>
+                <EarningsCard rows={h.payouts} title="Payouts from this property" foot={false} />
+              </View>
+            )}
 
             {owned.badRentalHistory && (
               <PressScale to={0.97} onPress={() => nav.navigate('MonthlyInsight', {OwnedPropertyDetails: owned})} accessibilityRole="button" style={styles.pad16}>
@@ -244,7 +273,7 @@ export function InvestmentScreen({route}) {
 
             {since && since.years >= 1 && (
               <View style={styles.pad16}>
-                <Anniversary name={h.name} since={since.since} years={since.years} />
+                <Anniversary name={h.name} since={since.since} years={since.years} earned={h.earned > 0 ? inr(h.earned) : null} />
               </View>
             )}
 
@@ -294,7 +323,15 @@ export function InvestmentScreen({route}) {
             <View style={styles.sellWrap}>
               <View style={styles.sell}>
                 <View style={styles.flex}>
-                  <Text style={styles.sellLabel}>{pending ? h.exit : eligible ? 'Thinking of selling?' : 'Selling isn’t available yet'}</Text>
+                  {showWorth ? (
+                    <>
+                      <Text variant="label">Your frac is worth</Text>
+                      <Text style={styles.worth} numberOfLines={1}>
+                        {inr(h.currentValue)}
+                      </Text>
+                    </>
+                  ) : null}
+                  {sellLabel ? <Text style={styles.sellLabel}>{sellLabel}</Text> : null}
                   {!pending && !eligible ? (
                     <Text variant="caption" style={styles.mt2}>
                       Your frac becomes eligible for resale after the lock-in period.
@@ -361,6 +398,8 @@ const styles = StyleSheet.create({
   bento: {flexDirection: 'row', gap: 10, paddingTop: 16, paddingHorizontal: spacing.gutter},
   tile: {flex: 1, minHeight: 96, padding: 14, borderRadius: 22, justifyContent: 'space-between', backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
   tileVal: {fontFamily: fonts.extrabold, fontSize: 20, lineHeight: 26, color: colors.white, includeFontPadding: false},
+  tileNote: {fontSize: 10.5, lineHeight: 14, marginTop: 4},
+  worth: {fontFamily: fonts.extrabold, fontSize: 20, lineHeight: 26, color: colors.white, includeFontPadding: false, marginTop: 2},
   pad16: {paddingTop: 16, paddingHorizontal: spacing.gutter},
   insight: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,120,110,0.25)'},
   insightIcon: {width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,120,110,0.14)'},
