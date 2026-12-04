@@ -20,11 +20,18 @@ Read this before starting any piece of the redesign. Each session gets this file
 | Fix passes | Wallet, Portfolio, Phase 1 screens |
 | Phase 3A | Home (HomeV3B), backend-driven announcements |
 | Phase 3B | Property listing, property detail, photo viewer |
+| Phase 3C | Book frac, booking result, Altaira |
+| Phase 4A–4C | Profile, Site visits, Comp stays, KYC, Passport |
 
-### Still to do
+### Still to do: wiring the screens to the live backend
 
-- **Phase 3C:** BookFrac + Altaira.
-- **Phase 4:** Profile, Site visits, Comp stays, KYC, Passport.
+All the screens are built. The backend deployed the new endpoints and fields on 3 Dec 2026 (API main 43b6d42 and 514e035). The wiring runs as three sessions, one after another:
+
+1. **Session 1:** Portfolio, Investment, Passport %, Wallet, Purchase history, Exit
+2. **Session 2:** Home, Property, Book, Altaira
+3. **Session 3:** Privacy & data, Profile, KYC, Site visits, Comp stays
+
+After that comes the release-readiness pass: moving the old email-in-body calls onto the login token, a full phone check, and the store build.
 
 ## Code rules
 
@@ -39,6 +46,28 @@ Read this before starting any piece of the redesign. Each session gets this file
    - Wrap slow calls with a timeout. The legacy helpers have none.
 5. **The `NEW_UI` switch:** it lives in `src/app/config.js`. It is `true` locally while testing and **must be `false` in every commit**. Flip it, commit, then flip it back.
 6. **Checks before every commit:** `npm run lint` and `npm test` must both pass.
+
+## API wiring rules
+
+- **Where the contract is:** the backend build tracker has the status of each item and the decisions behind it. The backend's own field-by-field contract lives in their API repo (`docs/app-layout-announcements-api.md` and `docs/app-screens-fields-api.md`), and the tracker summarises it.
+  - Use the field names exactly as written there. Never guess a name.
+  - If a field is unclear, add a question to the backend spec. Don't invent the field.
+- **Which client to use:**
+  - **New endpoints** (`/api/v1/...`) go through `request` from `@services/http/client`. It already sends the login token, `x-api-key`, `x-platform` and `x-app-version`.
+  - **Old endpoints** that only gained new fields keep their existing legacy helper.
+- **What responses look like:**
+  - Responses come wrapped as `{success, message, code, data}`.
+  - A `404` with `code: not_published` means "use the bundled default". It is not an error.
+  - On a timeout or failure, the screen keeps its current fallback.
+- **Missing and incomplete data:**
+  - Hide any field that is `null` or missing, and never fill it in from another value.
+  - When the backend marks data as incomplete (for example `earningsComplete: false` or `totals.unattributedPaid`), the screen must say the total is incomplete. It must not show a sum that looks final.
+- **Money:** fee, price and `booking` fields are for display only. Payment amounts and the payment flow stay exactly as they are.
+- **Old app versions:** the backend changes are additive, so old app versions keep working. Don't depend on removing a field.
+- **Tests:** map each response through a small function in the feature's `logic.js`, and test it with sample payloads, including null and missing fields.
+- **Checking against apitest:**
+  - Check against live apitest data.
+  - Never call actions that move money or change real records (withdraw, book, cancel, submit) without the user's OK.
 
 ## Android pitfalls we already hit (don't repeat them)
 
@@ -56,7 +85,11 @@ Read this before starting any piece of the redesign. Each session gets this file
 ## Product decisions (from the product owner)
 
 - **Missing money figures:** if a per-property money figure has no backend field, hide it. Don't fill it in from another total.
+- **Missing money figures, now:** the backend sends per-property figures (ownership %, yield, value, earnings, payouts), so show them when present. Hide them only when they are `null`.
 - **Transfer:** means property → property, not person → person.
+  - The app only **submits the request**. A Fracspace team member then calls the user and settles everything offline, including any value difference.
+  - Show no rule or calculation for the difference.
+- **Site visits:** add only the **Cancel** action (`POST /users/me/site-visits/:id/cancel`). Don't add reschedule or rating.
 - **Exit:** keep the legacy warning text. Don't show the "Refunds within 90 days" line.
 - **Purchase history:** keeps Cancel booking and its countdown.
 - **Home variant:** `HomeV3B` (decided 2026-12-03).
