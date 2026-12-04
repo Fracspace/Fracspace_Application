@@ -5,7 +5,8 @@
 // 60 s, every refreshAfterSec while open, and when nextChangeAt is due.
 import {AppState} from 'react-native';
 import {request} from '@services/http/client';
-import {readJSON, writeJSON} from '@services/storage';
+import {readJSON, remove, writeJSON} from '@services/storage';
+import {isNotPublished} from './notPublished';
 import {DEFAULT_LAYOUTS} from './defaults';
 import {clean} from './cleanLayout';
 
@@ -68,7 +69,13 @@ export function refresh(screen) {
           e.nextDelay = due + 1000;
         }
       })
-      .catch(() => {
+      .catch(err => {
+        // Nothing published (or ops unpublished it): back to the bundled default.
+        if (isNotPublished(err)) {
+          e.fetchedAt = Date.now();
+          apply(e, clean(DEFAULT_LAYOUTS[screen], screen));
+          remove(KEY(screen));
+        }
         e.nextDelay = DEFAULT_REFRESH_MS;
       })
       .finally(() => {

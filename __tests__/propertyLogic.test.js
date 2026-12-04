@@ -207,8 +207,8 @@ describe('toDetail', () => {
   it('drops empty benefits, amenities and highlights', () => {
     const d = toDetail(P({Benefits: [{name: ''}, {name: 'Managed', description: 'x'}], DistinctiveAmenities: [{name: 'Pool'}, {}], locationHighlights: [{name: 'Kochi Airport, 73Kms', image: 'i'}]}));
     expect(d.benefits).toEqual([{title: 'Managed', desc: 'x', icon: null}]);
-    expect(d.amenities).toEqual([{name: 'Pool', icon: null}]);
-    expect(d.highlights).toEqual([{name: 'Kochi Airport', dist: '73 km', image: 'i'}]);
+    expect(d.amenities).toEqual([{name: 'Pool', icon: null, svg: false}]);
+    expect(d.highlights).toEqual([{name: 'Kochi Airport', dist: '73 km', kind: '', time: '', image: 'i'}]);
   });
 });
 

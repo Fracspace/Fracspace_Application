@@ -34,9 +34,9 @@ const BY_FRACSPACE = /\s+by\s+fracspace$/i;
 
 /**
  * Property for a slug from the layout (e.g. flagship propertySlug "altaira").
- * The property list has no slug field yet (see the spec's missing fields), so
- * this matches, in order: p.slug, the slugified name, the name without
- * "by Fracspace", then the first name that starts with the slug.
+ * The backend's `slug` wins; while it is null (not yet backfilled on apitest,
+ * 4 Dec 2026) this falls back to, in order: the slugified name, the name
+ * without "by Fracspace", then the first name that starts with the slug.
  */
 export function findProperty(list, slug) {
   const want = slugify(slug);
@@ -139,8 +139,8 @@ export function propertyTarget(p, properties) {
   if (!p) {
     return route('Home', {details: properties || []});
   }
-  // Altaira has its own legacy flagship screen.
-  if (slugify(String(p.name ?? '').replace(BY_FRACSPACE, '')) === 'altaira') {
+  // Altaira has its own flagship screen (backend slug "altaira"; the name until slugs are backfilled).
+  if (slugify(p.slug) === 'altaira' || slugify(String(p.name ?? '').replace(BY_FRACSPACE, '')) === 'altaira') {
     return route('LableProperty');
   }
   return route('Property', {details: p, Id: p._id, nav: 'HomePage'});
@@ -186,4 +186,77 @@ export function resolveAction(action, {properties = [], postcardIds = []} = {}) 
     default:
       return {kind: 'home'};
   }
+}
+
+// ---- GET /app/stories and GET /app/press (spec: "Content the sections need a source for")
+
+const httpsUrl = v => (typeof v === 'string' && /^https:\/\//.test(v.trim()) ? v.trim() : null);
+const text = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+
+/**
+ * The list in a content response: the spec's bare array, or the same array
+ * under the endpoint's own name ({stories: […]} / {press: […]}). Anything
+ * else is unusable (null), so the store keeps what it has.
+ */
+export function listIn(data, name) {
+  if (Array.isArray(data)) {
+    return data;
+  }
+  return Array.isArray(data?.[name]) ? data[name] : null;
+}
+
+/** 135 → "2:15"; missing or not positive → ''. */
+export function durationLabel(sec) {
+  const n = Math.round(Number(sec));
+  if (sec == null || sec === '' || !Number.isFinite(n) || n <= 0) {
+    return '';
+  }
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+}
+
+/**
+ * GET /app/stories → the stories the section draws:
+ * [{id, name, short, video, image, quote, place, duration}]. A story needs a
+ * name, an https video and an https poster; quote / place / length are ''
+ * when not sent (the section hides them). null = unusable response.
+ */
+export function cleanStories(data) {
+  const list = listIn(data, 'stories');
+  if (!list) {
+    return null;
+  }
+  const seen = new Set();
+  return list
+    .map((s, i) => {
+      const name = text(s?.name);
+      return {
+        id: text(s?.id) || `story-${i}`,
+        name,
+        short: text(s?.short) || name,
+        video: httpsUrl(s?.videoUrl),
+        image: httpsUrl(s?.poster),
+        quote: text(s?.quote),
+        place: text(s?.place),
+        duration: durationLabel(s?.durationSec),
+      };
+    })
+    .filter(s => s.name && s.video && s.image && (seen.has(s.id) ? false : seen.add(s.id)));
+}
+
+/** GET /app/press → [{name, logo}] (logo null when not sent). null = unusable response. */
+export function cleanPress(data) {
+  const list = listIn(data, 'press');
+  if (!list) {
+    return null;
+  }
+  const seen = new Set();
+  return list
+    .map(p => ({name: text(typeof p === 'string' ? p : p?.name), logo: httpsUrl(p?.logoUrl)}))
+    .filter(p => p.name && (seen.has(p.name) ? false : seen.add(p.name)));
+}
+
+/** The unread-count response → a count (0 when missing or not a number). */
+export function unreadOf(data) {
+  const n = Number(data?.count);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }

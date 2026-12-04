@@ -6,14 +6,46 @@ import {groupIN, inr} from '@utils/money';
 /** Legacy rule: at most 5 fracs per booking, and never more than are left. */
 export const MAX_PER_BOOKING = 5;
 
+/** The rates the payment maths below charges (legacy Screen/Book.js). */
+export const FEE_RATE = 0.022;
+export const GST_RATE = 0.18;
+
 const toInt = v => {
   const n = parseInt(String(v ?? '').replace(/[^\d-]/g, ''), 10);
   return Number.isFinite(n) ? n : 0;
 };
 
+/**
+ * Fracs allowed in one booking: the backend's `booking.maxFracsPerBooking`
+ * when it is a whole number ≥ 1, else the legacy 5.
+ */
+export function perBookingLimit(property) {
+  const n = property?.booking?.maxFracsPerBooking;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 ? n : MAX_PER_BOOKING;
+}
+
 /** How many fracs the stepper allows (0 when sold out). */
-export function maxFracs(available) {
-  return Math.max(0, Math.min(toInt(available), MAX_PER_BOOKING));
+export function maxFracs(available, limit = MAX_PER_BOOKING) {
+  return Math.max(0, Math.min(toInt(available), limit));
+}
+
+const pctText = n => `${Math.round(n * 1000) / 1000}%`;
+const sameRate = (pct, rate) => typeof pct === 'number' && Number.isFinite(pct) && Math.abs(pct / 100 - rate) < 1e-9;
+
+/**
+ * The notes beside the fee rows. Display only: the amounts always come from
+ * bookingQuote. The backend's `booking.platformFeePct` / `gstPct` are shown
+ * when they match the rate the payment charges; a different rate is not shown
+ * (it would not match the amount), and a missing block keeps the old text.
+ */
+export function feeNotes(property) {
+  const b = property?.booking;
+  const fee = b?.platformFeePct;
+  const gst = b?.gstPct;
+  return {
+    fee: fee == null ? '2.2%' : sameRate(fee, FEE_RATE) ? pctText(fee) : '',
+    gst: gst == null ? '18% on platform fee' : sameRate(gst, GST_RATE) ? `${pctText(gst)} on platform fee` : '',
+  };
 }
 
 /**
@@ -26,9 +58,9 @@ export function maxFracs(available) {
 export function bookingQuote(property, count) {
   const unit = property?.BookingAmount;
   const base = count * (unit || 0);
-  const platformFee = count * (unit * 0.022);
+  const platformFee = count * (unit * FEE_RATE);
   const subTotal = base + platformFee;
-  const gst = platformFee * 0.18;
+  const gst = platformFee * GST_RATE;
   const taxAmount = platformFee + gst;
   const total = subTotal + gst;
 

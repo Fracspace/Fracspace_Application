@@ -18,7 +18,7 @@ import {BackIcon, GlassCard, Icon, IconButton, PressScale, Text, colors, enterUp
 import {profileDetailsById} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {initiatePayment} from '../api';
-import {MAX_PER_BOOKING, amountLabel, bookingQuote, fracValueLabel, isPayable, maxFracs, pad2, paymentErrorText, roundedLabel} from '../logic';
+import {amountLabel, bookingQuote, feeNotes, fracValueLabel, isPayable, maxFracs, pad2, paymentErrorText, perBookingLimit, roundedLabel} from '../logic';
 import {Checkbox, PayButton, PriceRow, QtyStepper, SaveNote, StayCard, Tag, cap} from '../components/Parts';
 
 function initials(name) {
@@ -52,7 +52,8 @@ export function BookScreen() {
     dispatch(profileDetailsById({id: proId}));
   }, [dispatch, proId]);
 
-  const max = ready ? maxFracs(Property?.AvailableFractions) : 0;
+  const limit = perBookingLimit(ready ? Property : null);
+  const max = ready ? maxFracs(Property?.AvailableFractions, limit) : 0;
   useEffect(() => {
     if (ready && max > 0 && count > max) {
       setCount(max);
@@ -60,6 +61,7 @@ export function BookScreen() {
   }, [ready, max, count]);
 
   const q = bookingQuote(ready ? Property : null, count);
+  const notes = feeNotes(ready ? Property : null);
   const canPay = ready && max > 0 && isPayable(q);
   const fullFees = q.offer && q.offerFee + q.offerGst === 0;
 
@@ -81,8 +83,8 @@ export function BookScreen() {
   const inc = () => {
     if (count < max) {
       setCount(count + 1);
-    } else if (max >= MAX_PER_BOOKING) {
-      toast(`You can book up to ${MAX_PER_BOOKING} fracs at a time`);
+    } else if (max >= limit) {
+      toast(`You can book up to ${limit} ${limit === 1 ? 'frac' : 'fracs'} at a time`);
     } else if (max > 0) {
       toast(`Only ${max} ${max === 1 ? 'frac' : 'fracs'} available`);
     }
@@ -237,14 +239,14 @@ export function BookScreen() {
                   <PriceRow label="Booking amount" note={`${count} × ${amountLabel(q.unit)}`} value={amountLabel(q.base)} />
                   <PriceRow
                     label="Platform fee"
-                    note="2.2%"
+                    note={notes.fee}
                     value={amountLabel(q.offer ? q.offerFee : q.platformFee)}
                     was={q.offer ? amountLabel(q.platformFee) : ''}
                     free={q.offer && !(q.offerFee > 0)}
                   />
                   <PriceRow
                     label="GST"
-                    note="18% on platform fee"
+                    note={notes.gst}
                     value={amountLabel(q.offer ? q.offerGst : q.gst)}
                     was={q.offer ? amountLabel(q.gst) : ''}
                     free={q.offer && !(q.offerGst > 0)}

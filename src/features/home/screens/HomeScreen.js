@@ -10,6 +10,9 @@ import {useSession} from '@hooks/useSession';
 import {HomeHeader} from '../components/HomeHeader';
 import {HEADER_H, HomeChrome} from '../components/HomeChrome';
 import {useProperties} from '../hooks';
+import {fetchUnreadCount} from '../api';
+import {unreadOf} from '../logic';
+import {pressStore, storiesStore} from '../stores';
 import '../sections'; // registers the Home sections
 
 // Dev builds only, until Profile (Phase 4) links to these: quick way to open
@@ -38,7 +41,15 @@ function DevPreview() {
   );
 }
 
-/** Unread dot on the bell: any notification in the last 45 days not yet opened. */
+/**
+ * Unread dot on the bell: any notification in the last 45 days not yet opened
+ * (the list rule the Notifications screen shows). GET
+ * /notifications/unread-count goes first: 0 means no dot without loading the
+ * list. A count above 0 is checked against the list, because on apitest the
+ * count covers all dates and only clears on `viewedBy`, while opening a
+ * notification records a click (question in the spec, 4 Dec 2026). If the
+ * count call fails, the list decides.
+ */
 function useHasUnread(focused) {
   const {email, ownedProperties} = useSession();
   const [unread, setUnread] = useState(false);
@@ -47,9 +58,13 @@ function useHasUnread(focused) {
       return;
     }
     let alive = true;
-    fetchNotifications(email, ownedProperties)
-      .then(list => alive && setUnread(list.some(n => n.unread)))
-      .catch(() => {});
+    const fromList = () =>
+      fetchNotifications(email, ownedProperties)
+        .then(list => alive && setUnread(list.some(n => n.unread)))
+        .catch(() => {});
+    fetchUnreadCount()
+      .then(d => (unreadOf(d) > 0 ? fromList() : alive && setUnread(false)))
+      .catch(fromList);
     return () => {
       alive = false;
     };
@@ -80,7 +95,7 @@ export function HomeScreen() {
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     refreshProperties();
-    Promise.allSettled([refreshLayout('home'), refreshAnnouncements()]).finally(() => setRefreshing(false));
+    Promise.allSettled([refreshLayout('home'), refreshAnnouncements(), storiesStore.refresh(), pressStore.refresh()]).finally(() => setRefreshing(false));
   }, [refreshProperties]);
 
   const padTop = useMemo(() => ({paddingTop: hero ? 0 : insets.top + HEADER_H}), [hero, insets.top]);

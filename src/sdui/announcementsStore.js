@@ -7,7 +7,8 @@
 import {AppState} from 'react-native';
 import {useSyncExternalStore} from 'react';
 import {request} from '@services/http/client';
-import {readJSON, writeJSON} from '@services/storage';
+import {readJSON, remove, writeJSON} from '@services/storage';
+import {isNotPublished} from './notPublished';
 import {DEFAULT_ANNOUNCEMENTS} from './defaults';
 import {cleanAnnouncements} from './cleanAnnouncements';
 
@@ -57,7 +58,13 @@ export function refresh() {
           s.nextDelay = due + 1000;
         }
       })
-      .catch(() => {
+      .catch(e => {
+        // Nothing published (or ops unpublished it): back to the bundled slides.
+        if (isNotPublished(e)) {
+          s.fetchedAt = Date.now();
+          apply(cleanAnnouncements(DEFAULT_ANNOUNCEMENTS), 'bundled');
+          remove(KEY);
+        }
         s.nextDelay = DEFAULT_REFRESH_MS;
       })
       .finally(() => {

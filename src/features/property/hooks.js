@@ -26,23 +26,23 @@ export function useProperty(id, initial) {
   return {raw, failed, reload: load};
 }
 
-/** INR → other currency rates, fetched once the user asks for USD. */
+/** INR → other currency rates (GET /app/fx), fetched once the user asks for USD. `stale`: the backend's table is old. */
 export function useRates(wanted) {
-  const [rates, setRates] = useState(null);
+  const [fx, setFx] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!wanted || rates) {
+    if (!wanted || fx) {
       return;
     }
     let alive = true;
     fetchRates()
-      .then(r => alive && setRates(r))
+      .then(r => alive && setFx(r))
       .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
-  }, [wanted, rates]);
-  return {rates, failed};
+  }, [wanted, fx]);
+  return {rates: fx?.rates || null, stale: !!fx?.stale, failed};
 }
 
 /**

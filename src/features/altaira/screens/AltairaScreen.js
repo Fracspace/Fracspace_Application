@@ -8,18 +8,19 @@
 //     Altaira has never been bookable in the app).
 //   - "Schedule a call" offers call / email, as before.
 //   - The intro film plays when asked ("Watch the film"), not on every visit.
-// Hidden until the backend sends them: travel times, gallery captions,
-// "why invest" sub-lines, share link.
+// Shown only when the backend sends them: gallery captions, "why invest"
+// sub-lines, highlight kind / distance / travel time, the Share button
+// (shareUrl).
 import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, View, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, View, useWindowDimensions} from 'react-native';
 import Animated, {useAnimatedScrollHandler, useSharedValue} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
-import Svg, {Path} from 'react-native-svg';
+import Svg, {Path, SvgUri} from 'react-native-svg';
 import Video from 'react-native-video';
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {BackIcon, Button, GlassCard, Icon, IconButton, PressScale, Reveal, RevealScope, Text, colors, enterUp, fonts, ls} from '@ui';
-import {videoSource} from '@legacy/index';
+import {trackEvent, videoSource} from '@legacy/index';
 import {ContactSheet} from '../components/ContactSheet';
 import {useAltairaList} from '../hooks';
 import {pickAltaira, shortText, toAltaira} from '../logic';
@@ -124,6 +125,10 @@ export function AltairaScreen() {
 
   const short = shortText(a.description, 150);
   const canMore = short !== a.description;
+  const share = () => {
+    trackEvent('share_property', {property_id: a.id});
+    Share.share({message: a.shareUrl}).catch(() => {});
+  };
   const openPhoto = i => nav.navigate('PhotoViewer', {images: a.images, index: i, title: a.name});
   const kicker = ['FLAGSHIP', a.country].filter(Boolean).join(' · ');
 
@@ -214,8 +219,20 @@ export function AltairaScreen() {
                   snapToInterval={230}
                   decelerationRate="fast"
                   renderItem={({item, index}) => (
-                    <Pressable onPress={() => openPhoto(index)} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${index + 1} of ${a.images.length}`} style={styles.gi}>
+                    <Pressable
+                      onPress={() => openPhoto(index)}
+                      accessibilityRole="imagebutton"
+                      accessibilityLabel={a.captions[index] || `Photo ${index + 1} of ${a.images.length}`}
+                      style={styles.gi}>
                       <Image source={{uri: item}} style={styles.giImg} resizeMode="cover" resizeMethod="resize" />
+                      {a.captions[index] ? (
+                        <>
+                          <LinearGradient colors={['rgba(11,16,41,0)', 'rgba(11,16,41,0.8)']} style={styles.gcapFade} pointerEvents="none" />
+                          <Text style={styles.gcap} numberOfLines={1}>
+                            {a.captions[index]}
+                          </Text>
+                        </>
+                      ) : null}
                     </Pressable>
                   )}
                 />
@@ -243,7 +260,15 @@ export function AltairaScreen() {
                 <View style={styles.hl}>
                   {a.amenities.map(x => (
                     <GlassCard key={x.name} radius={18} inset style={styles.hlc}>
-                      <View style={styles.hli}>{x.image ? <Image source={{uri: x.image}} style={styles.hliImg} resizeMode="contain" /> : <Icon name="sparkle" size={18} color="#A9B6E6" />}</View>
+                      <View style={styles.hli}>
+                        {x.svg ? (
+                          <SvgUri uri={x.image} width={22} height={22} color="#A9B6E6" />
+                        ) : x.image ? (
+                          <Image source={{uri: x.image}} style={styles.hliImg} resizeMode="contain" />
+                        ) : (
+                          <Icon name="sparkle" size={18} color="#A9B6E6" />
+                        )}
+                      </View>
                       <Text style={styles.hlText}>{x.name}</Text>
                     </GlassCard>
                   ))}
@@ -272,7 +297,10 @@ export function AltairaScreen() {
                   <View key={b.name} style={[styles.wr, i === a.benefits.length - 1 && styles.wrLast]}>
                     <Text style={styles.wn}>{String(i + 1).padStart(2, '0')}</Text>
                     <View style={styles.wi}>{b.image ? <Image source={{uri: b.image}} style={styles.wiImg} resizeMode="contain" /> : null}</View>
-                    <Text style={styles.wb}>{b.name}</Text>
+                    <View style={styles.wbWrap}>
+                      <Text style={styles.wb}>{b.name}</Text>
+                      {b.description ? <Text style={styles.wd}>{b.description}</Text> : null}
+                    </View>
                   </View>
                 ))}
               </Reveal>
@@ -298,7 +326,9 @@ export function AltairaScreen() {
                     {a.highlights.map(h => (
                       <GlassCard key={h.name} radius={18} style={styles.ad}>
                         {h.image ? <Image source={{uri: h.image}} style={styles.adImg} resizeMode="cover" /> : null}
+                        {h.kind ? <Text style={styles.adKind}>{h.kind}</Text> : null}
                         <Text style={styles.adText}>{h.name}</Text>
+                        {h.dist || h.time ? <Text style={styles.adMeta}>{[h.dist, h.time].filter(Boolean).join(' · ')}</Text> : null}
                       </GlassCard>
                     ))}
                   </ScrollView>
@@ -322,11 +352,18 @@ export function AltairaScreen() {
         <IconButton overPhoto accessibilityLabel="Back" onPress={back}>
           <BackIcon />
         </IconButton>
-        {a.video ? (
-          <IconButton overPhoto accessibilityLabel={muted ? 'Unmute film' : 'Mute film'} onPress={() => setMuted(m => !m)}>
-            <SoundIcon muted={muted} />
-          </IconButton>
-        ) : null}
+        <View style={styles.htopRight}>
+          {a.shareUrl ? (
+            <IconButton overPhoto accessibilityLabel={`Share ${a.title}`} onPress={share}>
+              <Icon name="share" size={18} color={colors.white} />
+            </IconButton>
+          ) : null}
+          {a.video ? (
+            <IconButton overPhoto accessibilityLabel={muted ? 'Unmute film' : 'Mute film'} onPress={() => setMuted(m => !m)}>
+              <SoundIcon muted={muted} />
+            </IconButton>
+          ) : null}
+        </View>
       </View>
 
       <View style={[styles.bar, {bottom: 14 + insets.bottom}]}>
@@ -352,6 +389,13 @@ const styles = StyleSheet.create({
   failBtns: {flexDirection: 'row', gap: 10, marginTop: 18},
   hero: {height: HERO_H, overflow: 'hidden', backgroundColor: '#0B1029'},
   htop: {position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', zIndex: 6, elevation: 6},
+  htopRight: {flexDirection: 'row', gap: 8},
+  gcapFade: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 56},
+  gcap: {position: 'absolute', left: 12, right: 12, bottom: 10, fontFamily: fonts.bold, fontSize: 12.5, color: colors.white, includeFontPadding: false},
+  wbWrap: {flex: 1, gap: 3},
+  wd: {fontFamily: fonts.regular, fontSize: 12, lineHeight: 16.5, color: colors.textSoft},
+  adKind: {fontFamily: fonts.semibold, fontSize: 9.5, letterSpacing: ls(0.08, 9.5), color: colors.label, textTransform: 'uppercase'},
+  adMeta: {fontFamily: fonts.regular, fontSize: 11, color: colors.label},
   hcap: {position: 'absolute', left: 22, right: 22, bottom: 92},
   hk: {
     alignSelf: 'flex-start',
@@ -419,7 +463,7 @@ const styles = StyleSheet.create({
   wn: {width: 30, fontFamily: fonts.serifItalic, fontSize: 28, lineHeight: 30, color: '#55578F', includeFontPadding: false},
   wi: {width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ECEEF8'},
   wiImg: {width: 24, height: 24},
-  wb: {flex: 1, fontFamily: fonts.bold, fontSize: 14, color: colors.white},
+  wb: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
   map: {height: 210, borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: '#10163F'},
   mlab: {position: 'absolute', left: 14, bottom: 14, right: 14, gap: 2},
   mlabB: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},

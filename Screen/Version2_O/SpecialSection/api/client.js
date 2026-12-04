@@ -20,8 +20,9 @@ export const USE_MOCK = {
 };
 
 export class ApiError extends Error {
-  constructor(status, message, errors, data) {
+  constructor(status, message, errors, data, code) {
     super(message || 'Something went wrong');
+    this.code = code || null; // e.g. 'not_published' (404 from /app/*)
     this.status = status; // 0 = no connection / timeout
     this.errors = errors || null; // field → message
     this.data = data || null;
@@ -94,7 +95,7 @@ export async function request(method, path, {params, body, timeout = 15000} = {}
     const json = res.data || {};
     trace(method, path, res.status, json.data, json.success === false ? json.message : null);
     if (json.success === false) {
-      throw new ApiError(res.status, json.message, json.errors, json.data);
+      throw new ApiError(res.status, json.message, json.errors, json.data, json.code);
     }
     return json.data !== undefined ? json.data : json;
   } catch (e) {
@@ -107,6 +108,6 @@ export async function request(method, path, {params, body, timeout = 15000} = {}
     }
     const json = r.data || {};
     trace(method, path, r.status, json.data, json.message);
-    throw new ApiError(r.status, json.message, json.errors, json.data);
+    throw new ApiError(r.status, json.message, json.errors, json.data, json.code);
   }
 }

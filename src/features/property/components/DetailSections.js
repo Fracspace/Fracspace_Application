@@ -13,7 +13,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, {Circle, Defs, Line, LinearGradient as SvgGradient, Path, Rect, Stop} from 'react-native-svg';
+import Svg, {Circle, Defs, Line, LinearGradient as SvgGradient, Path, Rect, Stop, SvgUri} from 'react-native-svg';
 import {E, Icon, Nudge, PressScale, Reveal, Text, colors, fonts, ls, radii, useLoop, kf} from '@ui';
 import {AreaIcon, TypeIcon} from './ListingCard';
 import {breakdown, shortText, stepsProgress} from '../logic';
@@ -198,7 +198,7 @@ function CurrencyToggle({value, onChange}) {
 }
 
 /** `.ib2`: total value, 1 frac, booking amount (and SPV when sent), INR ⇄ USD. */
-export function Breakdown({d, currency, onCurrency, rates}) {
+export function Breakdown({d, currency, onCurrency, rates, ratesStale}) {
   const to = currency === 'USD' && rates ? 'USD' : 'INR';
   const m = useMemo(() => breakdown(d, to, rates || {}), [d, to, rates]);
   if (!m.total && !m.frac && !m.booking && !m.spv) {
@@ -247,6 +247,7 @@ export function Breakdown({d, currency, onCurrency, rates}) {
             </Animated.Text>
           </View>
         ) : null}
+        {to === 'USD' && ratesStale ? <Text style={[styles.ibs, styles.staleNote]}>Exchange rate may be out of date.</Text> : null}
       </View>
     </View>
   );
@@ -365,7 +366,13 @@ export function WhyCoOwn({d}) {
 function Amenity({a, i}) {
   return (
     <Animated.View entering={FadeIn.delay(i * 40).duration(400)} style={styles.amy}>
-      {a.icon ? <Image source={{uri: a.icon}} style={styles.amImg} resizeMode="contain" /> : <Icon name="sparkle" size={22} color={colors.textSoft} />}
+      {a.svg ? (
+        <SvgUri uri={a.icon} width={26} height={26} color={colors.textSoft} />
+      ) : a.icon ? (
+        <Image source={{uri: a.icon}} style={styles.amImg} resizeMode="contain" />
+      ) : (
+        <Icon name="sparkle" size={22} color={colors.textSoft} />
+      )}
       <Text style={styles.amText} numberOfLines={2}>
         {a.name}
       </Text>
@@ -472,10 +479,13 @@ export function Highlights({d}) {
           <Reveal key={h.name} dy={16}>
             <View style={styles.rstop}>
               <View style={styles.rdot}>{h.image ? <Image source={{uri: h.image}} style={styles.rimg} /> : <Icon name="pin" size={14} color={colors.ink} />}</View>
-              <Text style={[styles.rname, styles.flex]}>{h.name}</Text>
-              {h.dist ? (
+              <View style={styles.flex}>
+                {h.kind ? <Text style={styles.rkind}>{h.kind}</Text> : null}
+                <Text style={styles.rname}>{h.name}</Text>
+              </View>
+              {h.dist || h.time ? (
                 <View style={styles.rdist}>
-                  <Text style={styles.rdistText}>{h.dist}</Text>
+                  <Text style={styles.rdistText}>{[h.dist, h.time].filter(Boolean).join(' · ')}</Text>
                 </View>
               ) : null}
             </View>
@@ -602,6 +612,8 @@ const styles = StyleSheet.create({
   rdot: {width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.glassMid, borderWidth: 1, borderColor: colors.whiteA(0.12)},
   rdotHome: {backgroundColor: colors.ink, borderColor: colors.ink},
   rimg: {width: 36, height: 36},
+  rkind: {fontFamily: fonts.semibold, fontSize: 10, letterSpacing: ls(0.08, 10), color: colors.label, textTransform: 'uppercase', marginBottom: 2},
+  staleNote: {marginTop: 10},
   rname: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
   rsub: {fontFamily: fonts.regular, fontSize: 11.5, color: colors.label, marginTop: 2},
   rdist: {height: 28, paddingHorizontal: 10, justifyContent: 'center', borderRadius: radii.pill, backgroundColor: 'rgba(245,245,247,0.08)', borderWidth: 1, borderColor: 'rgba(245,245,247,0.22)'},

@@ -1,6 +1,7 @@
 // `stories`: co-owner video stories (HomeV3B "Investor stories" `.sav` + `.stv`).
 // Pick a face, tap play to watch inline. The videos are the old Home's
-// testimonials; quote / place / length show once the backend sends them.
+// testimonials until GET /app/stories is published; quote / place / length
+// show when the backend sends them.
 // Props: limit (1–6), title.
 import React, {useEffect, useState} from 'react';
 import {Image, Pressable, StyleSheet, View} from 'react-native';
@@ -11,7 +12,7 @@ import Svg, {Path} from 'react-native-svg';
 import {Reveal, Text, ViewportGate, colors, fonts, spacing, useGateOn} from '@ui';
 import {SectionHead} from '../components/SectionHead';
 import {ComingSoon} from '../components/ComingSoon';
-import {STORIES} from '../content';
+import {useStories} from '../stores';
 import {clampInt} from '../logic';
 
 function Avatar({story, on, onPress}) {
@@ -63,6 +64,7 @@ function Player({story}) {
             <Text style={styles.who}>
               <Text style={styles.whoName}>{story.name}</Text>
               {story.place ? ` · ${story.place}` : ''}
+              {story.duration ? ` · ${story.duration}` : ''}
             </Text>
           </View>
         </Pressable>
@@ -73,11 +75,12 @@ function Player({story}) {
 
 export function StoriesSection({props, state}) {
   const [pick, setPick] = useState(0);
+  const all = useStories();
   const title = props.title || 'Investor';
   if (state === 'coming_soon') {
     return <ComingSoon title={`${title} stories`} />;
   }
-  const stories = STORIES.slice(0, clampInt(props.limit, 1, 6, 3));
+  const stories = all.slice(0, clampInt(props.limit, 1, 6, 3));
   if (!stories.length) {
     return null;
   }

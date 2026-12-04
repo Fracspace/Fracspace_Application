@@ -23,7 +23,7 @@ import {BackIcon, Button, E, IconButton, Pill, RevealScope, Text, colors, fonts,
 import {trackEvent} from '@legacy/index';
 import {useSaved} from '@features/home';
 import {HERO_H, Hero} from '../components/Hero';
-import {HeartButton} from '../components/ListingCard';
+import {Badge, HeartButton} from '../components/ListingCard';
 import {EnquireSheet} from '../components/EnquireSheet';
 import {Amenities, Availability, Breakdown, Description, Highlights, LocationRow, PlanDetails, PropertyStatus, Reviews, SpecRow, WhyCoOwn} from '../components/DetailSections';
 import {useProperty, useRates, useShareProperty} from '../hooks';
@@ -64,7 +64,7 @@ export function PropertyScreen() {
   const saved = useSaved();
   const share = useShareProperty();
   const [currency, setCurrency] = useState('INR');
-  const {rates, failed: ratesFailed} = useRates(currency === 'USD');
+  const {rates, stale: ratesStale, failed: ratesFailed} = useRates(currency === 'USD');
   const enquire = useRef(null);
   const contentRef = useRef(null);
   const scrollY = useSharedValue(0);
@@ -134,7 +134,12 @@ export function PropertyScreen() {
   }
 
   const left = d.left;
-  const kicker = [d.city.toUpperCase(), d.soldOut ? 'SOLD OUT' : d.showAvailability ? `${left} ${d.unit.toUpperCase()} LEFT` : ''].filter(Boolean).join(' · ');
+  // The board's kicker says COMING SOON instead of the fracs left (backend badge coming_soon).
+  const soon = d.badges.some(b => b.key === 'coming_soon');
+  const hot = d.badges.find(b => b.key === 'hot');
+  const kicker = [d.city.toUpperCase(), d.soldOut ? 'SOLD OUT' : soon ? 'COMING SOON' : d.showAvailability ? `${left} ${d.unit.toUpperCase()} LEFT` : '']
+    .filter(Boolean)
+    .join(' · ');
   const liked = saved.liked.has(d.id);
   const openPhoto = i => nav.navigate('PhotoViewer', {images: d.images, index: i, title: d.name});
   const book = () => {
@@ -157,6 +162,7 @@ export function PropertyScreen() {
               <View style={styles.titleRow}>
                 <View style={styles.flex}>
                   {kicker ? <Text style={styles.kicker}>{kicker}</Text> : null}
+                  {hot && !d.soldOut ? <Badge badge={hot} style={styles.hotBadge} /> : null}
                   <Text style={styles.name} accessibilityRole="header">
                     {d.name}
                   </Text>
@@ -169,7 +175,7 @@ export function PropertyScreen() {
               <Description text={d.description} />
               <PropertyStatus d={d} />
               <SpecRow d={d} />
-              <Breakdown d={d} currency={currency} onCurrency={setCurrency} rates={rates} />
+              <Breakdown d={d} currency={currency} onCurrency={setCurrency} rates={rates} ratesStale={ratesStale} />
               <Availability d={d} />
               <WhyCoOwn d={d} />
               <Amenities d={d} />
@@ -214,6 +220,7 @@ export function PropertyScreen() {
 }
 
 const styles = StyleSheet.create({
+  hotBadge: {alignSelf: 'flex-start', marginTop: 8},
   root: {flex: 1, backgroundColor: colors.bg},
   center: {alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32},
   flex: {flex: 1, minWidth: 0},

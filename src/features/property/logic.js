@@ -18,6 +18,26 @@ export function money(v) {
   return s && isNumeric(s.replace(/[₹\s]/g, '')) ? inrOrText(s) : '';
 }
 
+/** A `numbers` block value: a finite number, else null (the backend sends null when it can't read one). */
+export const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/**
+ * One money figure: the backend's `numbers` value when it is a number, else
+ * today's display string (Price, FC_Price …) exactly as before.
+ */
+export const pickMoney = (n, text) => (num(n) != null ? num(n) : text);
+
+const BADGES = [
+  {key: 'hot', label: 'HOT PROPERTY'},
+  {key: 'coming_soon', label: 'COMING SOON'},
+];
+
+/** `badges` → the board's chips, in a fixed order; unknown values are ignored. */
+export function badgesOf(p) {
+  const have = new Set(Array.isArray(p?.badges) ? p.badges : []);
+  return BADGES.filter(b => have.has(b.key));
+}
+
 /** Global = the old listing's "International" tab; everything else is Domestic. */
 export const regionOf = p => (p?.country === 'International' || p?.PropertyType === 'International-Villa' ? 'global' : 'dom');
 
@@ -28,13 +48,15 @@ export const isSoldOut = p => fracsLeftOf(p) === 0;
 /** The `.pcard` model for one listing row. */
 export function toListingCard(p) {
   const left = fracsLeftOf(p);
+  const n = p?.numbers || {};
   return {
     id: p?._id,
     name: titleCase(p?.name) || 'Property',
     city: titleCase(str(p?.city).split(',')[0]),
     image: p?.image?.Image1 || null,
-    total: money(p?.Price),
-    frac: money(p?.FC_Price),
+    total: money(pickMoney(n.price, p?.Price)),
+    frac: money(pickMoney(n.fcPrice, p?.FC_Price)),
+    badges: badgesOf(p),
     avail: left == null ? '' : String(left),
     area: str(p?.area),
     type: titleCase(str(p?.P_Type)),
@@ -87,8 +109,8 @@ export function listingOf(list, {region = 'dom', query = '', types = [], cities 
   const rows = (Array.isArray(list) ? list : []).filter(
     p => p && regionOf(p) === region && matchesQuery(p, query) && (!t.size || t.has(keyOf(p, 'P_Type'))) && (!c.size || c.has(keyOf(p, 'city'))),
   );
-  const num = p => (Number.isFinite(Number(p.num)) ? Number(p.num) : Infinity);
-  const byNum = (a, b) => num(a) - num(b);
+  const order = p => (Number.isFinite(Number(p.num)) ? Number(p.num) : Infinity);
+  const byNum = (a, b) => order(a) - order(b);
   return [...rows.filter(p => !isSoldOut(p)).sort(byNum), ...rows.filter(isSoldOut).sort(byNum)].map(toListingCard);
 }
 
@@ -106,6 +128,41 @@ export function splitHighlight(text) {
   const unit = m[3].toLowerCase().replace(/\./g, '');
   const u = /^k/.test(unit) ? 'km' : /^min/.test(unit) ? 'min' : /^h/.test(unit) ? 'hr' : 'm';
   return {name: m[1], dist: `${m[2]} ${u}`};
+}
+
+const KM = v => `${Math.round(v * 10) / 10} km`;
+
+/**
+ * locationHighlights[] → the route stops. `kind`, `distanceKm` and
+ * `travelTime` are shown only when sent; without distanceKm the distance is
+ * read from the name as before ("Kochi Airport, 73Kms").
+ */
+export function highlightsOf(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(h => str(h?.name))
+    .map(h => {
+      const parsed = splitHighlight(h.name);
+      const km = num(h.distanceKm);
+      return {
+        name: parsed.name,
+        dist: km != null && km >= 0 ? KM(km) : parsed.dist,
+        kind: titleCase(str(h.kind).replace(/[_-]+/g, ' ').toUpperCase()),
+        time: str(h.travelTime),
+        image: h.image || null,
+      };
+    });
+}
+
+const httpsUrl = v => (typeof v === 'string' && /^https?:\/\//.test(v.trim()) ? v.trim() : null);
+
+/** DistinctiveAmenities[] → tiles; the monochrome `icon` wins over the old tinted `image`. */
+export function amenitiesOf(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(a => str(a?.name))
+    .map(a => {
+      const icon = httpsUrl(a.icon) || httpsUrl(a.image);
+      return {name: str(a.name), icon, svg: !!icon && /\.svg(\?|#|$)/i.test(icon)};
+    });
 }
 
 /** propertyUpdates → status steps; `current` is the first step not yet done. */
@@ -145,6 +202,7 @@ export function toDetail(p) {
   const pct = toInt(inv?.broi?.percentage);
   const status = toInt(p?.PropertyStatus);
   const steps = statusSteps(p?.propertyUpdates);
+  const n = p?.numbers || {};
   return {
     id: p?._id,
     name: titleCase(name) || 'Property',
@@ -167,17 +225,19 @@ export function toDetail(p) {
     status: status == null ? null : Math.min(100, Math.max(0, status)),
     steps,
     currency: str(p?.currencyType).toUpperCase() || 'INR',
+    badges: badgesOf(p),
+    // `numbers` when the backend could read the figure, else the old strings.
     money: {
-      total: circles ? '' : str(p?.Price),
-      frac: str(p?.FC_Price),
-      spv: str(p?.SPV),
-      booking: str(p?.BookingAmt ?? p?.BookingAmount),
+      total: circles ? '' : pickMoney(n.price, str(p?.Price)),
+      frac: pickMoney(n.fcPrice, str(p?.FC_Price)),
+      spv: pickMoney(n.spv, str(p?.SPV)),
+      booking: pickMoney(n.bookingAmount, str(p?.BookingAmt ?? p?.BookingAmount)),
     },
     yield: yieldOf(inv, pct, p?.yieldPct),
     plan: inv ? planOf(inv) : [],
     benefits: (p?.Benefits || []).filter(b => str(b?.name)).map(b => ({title: str(b.name), desc: str(b.description), icon: b.image || null})),
-    amenities: (p?.DistinctiveAmenities || []).filter(a => str(a?.name)).map(a => ({name: str(a.name), icon: a.image || null})),
-    highlights: (p?.locationHighlights || []).filter(h => str(h?.name)).map(h => ({...splitHighlight(h.name), image: h.image || null})),
+    amenities: amenitiesOf(p?.DistinctiveAmenities),
+    highlights: highlightsOf(p?.locationHighlights),
     reviews: (p?.userReviews || []).filter(r => str(r?.review)).map(r => ({name: str(r.userName), text: str(r.review), rating: toInt(r.rating), image: r.userImage || null})),
     soldOut: left === 0,
     raw: p,
@@ -217,9 +277,18 @@ function groupWest(n) {
   return `${i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${f ? `.${f.padEnd(2, '0')}` : ''}`;
 }
 
+/** GET /app/fx?base=INR → {rates, stale}; null when there is no USD rate to use. */
+export function fxOf(data) {
+  const rates = data?.rates;
+  if (data?.base !== 'INR' || !rates || !(Number(rates.USD) > 0)) {
+    return null;
+  }
+  return {rates, stale: data.stale === true};
+}
+
 /**
- * A backend amount in `from` currency, shown in `to` (rates: per 1 INR, the
- * open.er-api table the old screen used). '' when the amount isn't a number
+ * A backend amount in `from` currency, shown in `to` (rates: per 1 INR, from
+ * GET /app/fx, the same table the old screen used). '' when the amount isn't a number
  * or the rate is missing.
  */
 export function convertMoney(v, from = 'INR', to = 'INR', rates = {}) {

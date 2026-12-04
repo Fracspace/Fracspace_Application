@@ -70,7 +70,7 @@ describe('toAltaira', () => {
     expect(a.details.map(d => d.value)).toEqual(['Resort', '5 Acre', '₹50,00,000', 'Up to 20% ROI', '36 Months', '20 Global Investors']);
   });
   test('unnamed list items are dropped', () => {
-    expect(a.amenities).toEqual([{name: '24 Ridge Suites', image: 'https://x/r.png'}]);
+    expect(a.amenities).toEqual([{name: '24 Ridge Suites', image: 'https://x/r.png', svg: false}]);
   });
   test('missing figures are hidden, not invented', () => {
     const b = toAltaira({name: 'Altaira'});

@@ -1,8 +1,10 @@
 // Property endpoints: the same legacy axios helpers Property.js uses, with a
-// timeout (they have none). Exchange rates come from the public table the old
-// CardConverter used.
+// timeout (they have none). Exchange rates come from GET /app/fx (the same
+// table the old CardConverter read from open.er-api.com, served by our backend).
 import {PropertyDetailsById, SiteVisit, UploadEnquiry} from '@legacy/index';
+import {request} from '@services/http/client';
 import {withTimeout} from '@features/home';
+import {fxOf} from './logic';
 
 /** GET getPropertyById/:id → the property, or throws. */
 export async function fetchProperty(id) {
@@ -58,18 +60,24 @@ export async function sendEnquiry({user, message}) {
   return true;
 }
 
-let ratesCache = null;
+let fxCache = null;
 
-/** Rates per 1 INR ({USD: 0.012, …}); cached for the session. */
+/**
+ * Rates per 1 INR from our backend (GET /app/fx?base=INR, cached there for
+ * 6 hours): {rates: {USD: 0.012, …}, stale}. A fresh table is kept for the
+ * session; a stale one (`stale: true`, the source was down) is asked for again
+ * next time.
+ */
 export async function fetchRates() {
-  if (ratesCache) {
-    return ratesCache;
+  if (fxCache) {
+    return fxCache;
   }
-  const res = await withTimeout(fetch('https://open.er-api.com/v6/latest/INR'));
-  const data = await res.json();
-  if (!data?.rates?.USD) {
+  const fx = fxOf(await request('GET', '/app/fx', {params: {base: 'INR'}, timeout: 10000}));
+  if (!fx) {
     throw new Error('No rates');
   }
-  ratesCache = data.rates;
-  return ratesCache;
+  if (!fx.stale) {
+    fxCache = fx;
+  }
+  return fx;
 }

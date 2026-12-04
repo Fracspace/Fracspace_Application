@@ -44,6 +44,17 @@ export function HeartButton({on, onPress, name, size = 40, style}) {
   );
 }
 
+/** `.hot` on the board: red "HOT PROPERTY" with a dot, dark outlined "COMING SOON". */
+export function Badge({badge, style}) {
+  const hot = badge.key === 'hot';
+  return (
+    <View style={[styles.hot, !hot && styles.soon, style]}>
+      {hot ? <View style={styles.hotDot} /> : null}
+      <Text style={styles.hotText}>{badge.label}</Text>
+    </View>
+  );
+}
+
 function ListingCardBase({card, index, liked, canSave, onOpen, onLike}) {
   const entering = index < 6 ? FadeInDown.duration(500).delay(index * 60).easing(E.out) : undefined;
   return (
@@ -67,6 +78,13 @@ function ListingCardBase({card, index, liked, canSave, onOpen, onLike}) {
             </View>
           ) : null}
           {canSave ? <HeartButton on={liked} name={card.name} onPress={() => onLike(card.id)} style={styles.heart} /> : null}
+          {card.badges?.length && !card.soldOut ? (
+            <View style={styles.badges} pointerEvents="none">
+              {card.badges.map(b => (
+                <Badge key={b.key} badge={b} />
+              ))}
+            </View>
+          ) : null}
           {card.soldOut ? (
             <View style={styles.sold}>
               <Text style={styles.soldText}>SOLD OUT</Text>
@@ -128,6 +146,11 @@ function ListingCardBase({card, index, liked, canSave, onOpen, onLike}) {
 export const ListingCard = memo(ListingCardBase);
 
 const styles = StyleSheet.create({
+  badges: {position: 'absolute', right: 12, bottom: 12, flexDirection: 'row', gap: 6},
+  hot: {height: 26, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 8, backgroundColor: '#E5484D'},
+  soon: {backgroundColor: '#111113', borderWidth: 1, borderColor: 'rgba(245,245,247,0.4)'},
+  hotDot: {width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff'},
+  hotText: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: ls(0.08, 10), color: '#fff', includeFontPadding: false},
   card: {borderRadius: radii.lg, backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', overflow: 'hidden'},
   pci: {height: 190, overflow: 'hidden', backgroundColor: colors.bgRaised},
   dim: {opacity: 0.55},
