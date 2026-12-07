@@ -198,9 +198,9 @@ export function lastQuarterLabel(quarters) {
   return last.total < 0 ? inr(last.total) : `+${inr(last.total)}`;
 }
 
-/** Body for requestForBalanceWithdrawal; accountNumber only when an account was chosen. */
-export function withdrawalBody(email, amount, account) {
-  const b = {email, amount: String(Math.round(amount))};
+/** Body for POST /users/me/wallet/withdrawals (old requestForBalanceWithdrawal, no email); accountNumber only when an account was chosen. */
+export function withdrawalBody(amount, account) {
+  const b = {amount: String(Math.round(amount))};
   if (account?.number) {
     b.accountNumber = account.number;
   }
@@ -229,3 +229,17 @@ export function accountErrors({bank, name, number, ifsc}) {
 
 /** OTP goes by SMS to Indian numbers, else by email (legacy rule). */
 export const otpChannel = phone => (String(phone || '').startsWith('+91') ? 'sms' : 'email');
+
+// ---- Token responses (GET /users/me/wallet, /wallet/transactions) ----
+// They answer like the old getWalletInfoByEmail ({data: {...}}) and
+// getWalletTransactions ({transactions: [...]}); `request` has already
+// unwrapped `data` when there was one.
+
+/** Wallet info object, or null. */
+export const walletInfoOf = d => (d && typeof d === 'object' && !Array.isArray(d) ? d : null);
+
+/** Transactions list ([] when missing). */
+export function walletTransactionsOf(d) {
+  const list = Array.isArray(d) ? d : d?.transactions;
+  return Array.isArray(list) ? list.filter(t => t && typeof t === 'object') : [];
+}

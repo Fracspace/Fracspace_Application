@@ -220,7 +220,7 @@ export function CompStayScreen() {
   const route = useRoute();
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const {user, email} = useSession();
+  const {user} = useSession();
   const list = useMemo(() => compStayProperties(user?.ownedProperties), [user?.ownedProperties]);
   // The old Dashboard passed the owned item; it may not be in `list` (e.g. a fresh session), so keep it as an option.
   const passed = route.params?.property;
@@ -261,7 +261,7 @@ export function CompStayScreen() {
     }
     setBusy(true);
     try {
-      await requestCompStay({propertyId: property.propertyId, propertyName: property.name, email: user?.email || email, ...range, guests});
+      await requestCompStay({propertyId: property.propertyId, propertyName: property.name, ...range, guests});
       loadRequests();
       setDone(`${property.name} · ${shortDate(range.cin)} → ${shortDate(range.cout)} · ${guestsLabel(guests)}`);
       setRange({cin: null, cout: null});

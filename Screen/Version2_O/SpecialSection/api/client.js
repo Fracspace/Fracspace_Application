@@ -80,8 +80,11 @@ function trace(method, path, status, d, message) {
   console.log('[api]', method, path, status, bits.filter(Boolean).join(' '));
 }
 
-/** `request('GET', '/stays/home', {params})` → the response's `data`. */
-export async function request(method, path, {params, body, timeout = 15000} = {}) {
+/**
+ * `request('GET', '/stays/home', {params})` → the response's `data`.
+ * `headers` adds to (or overrides) the defaults, e.g. multipart for an upload.
+ */
+export async function request(method, path, {params, body, timeout = 15000, headers: extra} = {}) {
   try {
     const res = await axios({
       method,
@@ -89,7 +92,7 @@ export async function request(method, path, {params, body, timeout = 15000} = {}
       params,
       data: body,
       timeout,
-      headers: await headers(),
+      headers: {...(await headers()), ...extra},
     });
     readClock(res);
     const json = res.data || {};

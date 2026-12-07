@@ -118,7 +118,7 @@ export function ProfileScreen() {
       setPhoto(asset.uri);
       setUploading(true);
       try {
-        const message = await uploadProfilePhoto(user?.email || globalState?.userEmail, asset);
+        const message = await uploadProfilePhoto(asset);
         setGlobalState(prev => ({...prev, userProfile: asset.uri}));
         toast(message);
       } catch (e) {
@@ -128,7 +128,7 @@ export function ProfileScreen() {
         setUploading(false);
       }
     },
-    [photo, user?.email, globalState?.userEmail, setGlobalState, toast],
+    [photo, setGlobalState, toast],
   );
 
   // Saved only when the refreshed profile shows the new values, so a field the server ignored isn't reported as saved.

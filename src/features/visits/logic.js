@@ -100,8 +100,9 @@ export function inDaysLabel(when, now = new Date()) {
 
 /**
  * One API row → card model. `exact`: the row is from /users/me/site-visits, so
- * its status is used as given; old rows (exact false) still treat a scheduled
- * visit whose day has gone as past.
+ * its status is used as given, except that a scheduled visit with isPast true
+ * is past; old rows (exact false) still treat a scheduled visit whose day has
+ * gone as past.
  */
 export function toVisit(v, i, now = new Date(), exact = false) {
   const p = v?.propertyDetails || {};
@@ -109,7 +110,12 @@ export function toVisit(v, i, now = new Date(), exact = false) {
   const named = EXACT[String(v?.status || '').trim().toLowerCase()];
   const status = exact && named ? named : visitState(v?.status);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const state = !exact && status === 'sch' && when && when < today ? 'past' : status;
+  // isPast (GET /users/me/site-visits, 7 Dec 2026): true once visitAt has gone
+  // by, null on older rows with no exact time. The backend leaves status at
+  // Scheduled (it can't know the visit happened), so a scheduled visit with
+  // isPast true is shown as Past. null / missing keeps the old behaviour.
+  const gone = exact ? v?.isPast === true : !!when && when < today;
+  const state = status === 'sch' && gone ? 'past' : status;
   const id = exact && typeof v?.id === 'string' && v.id ? v.id : null;
   const slot = slotLabel(v?.slot);
   const raw = String(v?.status || '').trim();

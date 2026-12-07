@@ -225,7 +225,7 @@ export function TransferScreen({route}) {
     }
     setBusy(true);
     try {
-      setChannel(await sendTransferOtp({phone, email: user?.email || email, propertyName: from.name}));
+      setChannel(await sendTransferOtp({phone, propertyName: from.name}));
       otpRef.current?.present();
     } catch (e) {
       toast(errorText(e));
@@ -236,7 +236,7 @@ export function TransferScreen({route}) {
 
   const verify = async otp => {
     try {
-      await verifyAndTransfer({phone, email: user?.email || email, otp, from, to: target});
+      await verifyAndTransfer({phone, otp, from, to: target});
       otpRef.current?.dismiss();
       setDone(true);
       refreshProfile().catch(() => {});
@@ -321,7 +321,7 @@ export function TransferScreen({route}) {
           </View>
         </>
       )}
-      <OtpSheet ref={otpRef} destination={maskDestination({phone, email: user?.email || email, channel})} onVerify={verify} onResend={() => sendTransferOtp({phone, email: user?.email || email, propertyName: from.name}).then(() => toast('A new code is on its way')).catch(e => toast(errorText(e)))} />
+      <OtpSheet ref={otpRef} destination={maskDestination({phone, email: user?.email || email, channel})} onVerify={verify} onResend={() => sendTransferOtp({phone, propertyName: from.name}).then(() => toast('A new code is on its way')).catch(e => toast(errorText(e)))} />
     </Screen>
   );
 }

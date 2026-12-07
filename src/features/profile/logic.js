@@ -166,3 +166,13 @@ export function profileUpdateBody(before, draft) {
   }
   return Object.keys(body).length ? body : null;
 }
+
+// ---- GET /users/me/profile (release pass 2) ----
+// The old users/profile record (`data`), without the password hash; `request`
+// has unwrapped it already.
+
+/** The user record, or null when the answer has none. */
+export function profileOf(d) {
+  const u = d && typeof d === 'object' && !Array.isArray(d) ? (d.user && typeof d.user === 'object' ? d.user : d) : null;
+  return u && (u._id || u.email || u.userName) ? u : null;
+}

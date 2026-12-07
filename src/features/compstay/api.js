@@ -1,9 +1,9 @@
-// Complimentary stay request: the legacy StayBooking helper Screen/Enquire.js
-// used (it also records the lead), with a timeout. Past requests come from
-// GET /users/me/stay-requests (token, tracker row 23).
-import {StayBooking} from '@legacy/index';
+// Complimentary stays, token calls: POST /users/me/stay-requests (the old
+// bookYourFreeStays body minus email, release pass 2; logged as a
+// stay_booking_request lead like the old helper) and GET /users/me/stay-requests
+// (tracker row 23).
+import {trackLead} from '@legacy/index';
 import {request} from '@services/http/client';
-import {withTimeout} from '@features/home';
 import {stayPayload, stayRequestsOf} from './logic';
 
 export async function fetchStayRequests() {
@@ -11,9 +11,7 @@ export async function fetchStayRequests() {
 }
 
 export async function requestCompStay(input) {
-  const {data: res} = await withTimeout(StayBooking(JSON.stringify(stayPayload(input))));
-  if (!res?.success) {
-    throw new Error(res?.message || 'Could not send your request');
-  }
+  await request('POST', '/users/me/stay-requests', {body: stayPayload(input), timeout: 10000});
+  trackLead('stay_booking_request');
   return true;
 }

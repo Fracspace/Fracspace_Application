@@ -260,3 +260,9 @@ export function unreadOf(data) {
   const n = Number(data?.count);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
+
+/** Saved ids from GET /users/me/saved-properties ({pIds, properties}, as the old interestedProperties). */
+export function likedIdsOf(data) {
+  const ids = data && typeof data === 'object' ? data.pIds : null;
+  return Array.isArray(ids) ? ids.filter(Boolean) : [];
+}

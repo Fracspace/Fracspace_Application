@@ -105,7 +105,7 @@ export function useSaved() {
       return;
     }
     likesAsked = email;
-    fetchLikedIds(email)
+    fetchLikedIds()
       .then(ids => setGlobalState?.(s => ({...s, LikeData: ids})))
       .catch(() => {
         likesAsked = '';
@@ -116,13 +116,13 @@ export function useSaved() {
       const on = !liked.has(id);
       const set = add => setGlobalState?.(s => ({...s, LikeData: add ? [...new Set([...(s.LikeData || []), id])] : (s.LikeData || []).filter(x => x !== id)}));
       set(on);
-      setSaved(email, id, on).catch(() => {
+      setSaved(id, on).catch(() => {
         set(!on);
         toast('Couldn’t update saved. Try again.');
       });
       return on;
     },
-    [email, liked, setGlobalState, toast],
+    [liked, setGlobalState, toast],
   );
   return {liked, toggle, canSave: !!email};
 }

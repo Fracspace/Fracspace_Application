@@ -2,13 +2,12 @@
 // and Screen/constants/bookingEnums.js. No React here.
 import {
   BOOKING_STATUS,
-  GetBookingCancleedCoOwned,
-  GetBookingDetails,
   canCancelBooking,
   getBookingStageIndex,
   getRemainingCancellationDays,
   normalizeBookingStatus,
 } from '@legacy/index';
+import {request} from '@services/http/client';
 import {inr} from '@utils/money';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -130,31 +129,31 @@ export function bookingCard(b) {
   };
 }
 
-/** The old axios helpers have no timeout; a stalled request kept the spinner forever. */
-function withTimeout(promise, ms = 20000) {
-  let t;
-  const timer = new Promise((_, reject) => {
-    t = setTimeout(() => reject(new Error('This is taking too long')), ms);
-  });
-  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
+/**
+ * GET /users/me/fraction-bookings answers like the old getFractionBookingDetails
+ * ({data: [...]}, already unwrapped by `request`). → cards; throws when the
+ * answer has no list, so the screen keeps its error state instead of "no bookings".
+ */
+export function bookingsOf(d) {
+  const list = Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : null;
+  if (!list) {
+    throw new Error('Couldn’t load bookings');
+  }
+  return list.filter(b => b && typeof b === 'object').map(bookingCard);
 }
 
-export async function fetchBookings(email) {
-  if (!email) {
-    throw new Error('Not signed in');
-  }
-  const {data} = await withTimeout(GetBookingDetails(JSON.stringify({email})));
-  if (!data?.success || !Array.isArray(data.data)) {
-    throw new Error(data?.message || 'Couldn’t load bookings');
-  }
-  return data.data.map(bookingCard);
+// Token calls (release pass 2, no email sent):
+//   GET  /users/me/fraction-bookings          (old getFractionBookingDetails)
+//   POST /users/me/fraction-bookings/cancel   (old cancelFractionBooking: {bookingReference, propertyId})
+export async function fetchBookings() {
+  return bookingsOf(await request('GET', '/users/me/fraction-bookings', {timeout: 20000}));
 }
 
 /** Cancel within the free-cancellation window. Platform fee is non-refundable. */
-export async function cancelBooking(email, card) {
-  const {data} = await GetBookingCancleedCoOwned(JSON.stringify({email, bookingReference: card.reference, propertyId: card.propertyId}));
-  if (!data?.success) {
-    throw new Error(data?.message || 'Couldn’t cancel the booking');
-  }
-  return data.message || 'Your booking has been cancelled.';
+export async function cancelBooking(card) {
+  const res = await request('POST', '/users/me/fraction-bookings/cancel', {
+    body: {bookingReference: card.reference, propertyId: card.propertyId},
+    timeout: 20000,
+  });
+  return (typeof res?.message === 'string' && res.message) || 'Your booking has been cancelled.';
 }

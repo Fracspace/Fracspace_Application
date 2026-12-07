@@ -1,37 +1,25 @@
-// Wallet endpoints: the same calls, payloads and order as WalletAmount.js.
-// Old axios helpers return {data}; every call identifies the user by email.
-import {
-  GetWalletInfo,
-  GetWalletTransaction,
-  RequestForWithdrawal,
-  SendOtpForVerification,
-  SendOtpForVerificationToEmail,
-  SetPrimaryAccount,
-  UploadBankData,
-  VerifyOtp,
-  VerifyOtpAndStoreMessageEmail,
-} from '@legacy/index';
-import {otpChannel, withdrawalBody} from './logic';
+// Wallet endpoints, token calls (release pass 2). Same payloads and order as
+// WalletAmount.js, minus the email: the server reads the user from the login
+// token. All under /users/me:
+//   GET  /wallet  (old getWalletInfoByEmail)   GET /wallet/transactions
+//   POST /wallet/primary-account {accountNumber}   POST /wallet/withdrawals {amount}
+//   POST /wallet/bank-accounts {bankDetails}
+//   POST /otp/phone/send|verify, /otp/email/send|verify (to the account's own phone / email)
+import {request} from '@services/http/client';
+import {otpChannel, walletInfoOf, walletTransactionsOf, withdrawalBody} from './logic';
 
-const body = o => JSON.stringify(o);
+const TIMEOUT_MS = 15000;
+const post = (path, body) => request('POST', `/users/me${path}`, {body, timeout: TIMEOUT_MS});
 
-/** The server's message from an axios error or a {success:false} reply. */
+/** The server's message from an ApiError, an axios error or a plain Error. */
 export const errorText = (e, fallback = 'Something went wrong. Please try again.') => e?.response?.data?.message || e?.message || fallback;
 
-async function ok(promise, fallback) {
-  const {data} = await promise;
-  if (data && data.success === false) {
-    throw new Error(data.message || fallback);
-  }
-  return data;
-}
-
-export async function fetchWallet(email) {
+export async function fetchWallet() {
   const [info, tx] = await Promise.all([
     // oldest_first gives a guaranteed order ("Last quarter" = the last one);
     // the screen lists them newest on top.
-    GetWalletInfo(body({email, sort: 'oldest_first'})).then(r => r.data?.data ?? null),
-    GetWalletTransaction(body({email})).then(r => r.data?.transactions ?? []),
+    request('GET', '/users/me/wallet', {params: {sort: 'oldest_first'}, timeout: TIMEOUT_MS}).then(walletInfoOf),
+    request('GET', '/users/me/wallet/transactions', {timeout: TIMEOUT_MS}).then(walletTransactionsOf),
   ]);
   return {info, transactions: tx};
 }
@@ -42,47 +30,39 @@ export async function fetchWallet(email) {
  * `accountNumber` also names the account on the request, so the server pays
  * the chosen one even if that switch is slow to land.
  */
-export async function requestWithdrawal(email, amount, account) {
+export async function requestWithdrawal(amount, account) {
   if (account && !account.primary) {
-    await ok(SetPrimaryAccount(body({email, accountNumber: account.number})), 'Couldn’t switch account');
+    await post('/wallet/primary-account', {accountNumber: account.number});
   }
-  return ok(RequestForWithdrawal(body(withdrawalBody(email, amount, account))), 'Couldn’t request withdrawal');
+  return post('/wallet/withdrawals', withdrawalBody(amount, account));
 }
 
-/** Sends the OTP that protects adding a bank account. → 'sms' | 'email' */
-export async function sendAccountOtp(email, phone) {
+/** Sends the OTP that protects adding a bank account. `phone` only picks the channel. → 'sms' | 'email' */
+export async function sendAccountOtp(phone) {
   const channel = otpChannel(phone);
   if (channel === 'sms') {
-    await SendOtpForVerification(body({phoneNumber: phone}));
+    await post('/otp/phone/send', {});
   } else {
-    await SendOtpForVerificationToEmail(body({email, isWalletTransaction: true}));
+    await post('/otp/email/send', {isWalletTransaction: true});
   }
   return channel;
 }
 
 /** Verifies the OTP, then saves the account to the wallet. */
-export async function verifyAndAddAccount({email, phone, otp, account}) {
-  const verified =
-    otpChannel(phone) === 'sms'
-      ? await ok(VerifyOtp(body({phoneNumber: phone, otp})), 'Incorrect OTP')
-      : await ok(VerifyOtpAndStoreMessageEmail(body({email, otp, isWalletTransaction: true})), 'Incorrect OTP');
-  if (!verified?.success) {
-    throw new Error(verified?.message || 'Incorrect OTP');
+export async function verifyAndAddAccount({phone, otp, account}) {
+  if (otpChannel(phone) === 'sms') {
+    await post('/otp/phone/verify', {otp});
+  } else {
+    await post('/otp/email/verify', {otp, isWalletTransaction: true});
   }
-  return ok(
-    UploadBankData(
-      body({
-        email,
-        bankDetails: {
-          accountHolderName: account.name.trim(),
-          accountNumber: account.number,
-          ifscCode: account.ifsc.toUpperCase(),
-          bankName: account.bank.trim(),
-          branch: '',
-          upiId: '',
-        },
-      }),
-    ),
-    'Couldn’t save the account',
-  );
+  return post('/wallet/bank-accounts', {
+    bankDetails: {
+      accountHolderName: account.name.trim(),
+      accountNumber: account.number,
+      ifscCode: account.ifsc.toUpperCase(),
+      bankName: account.bank.trim(),
+      branch: '',
+      upiId: '',
+    },
+  });
 }

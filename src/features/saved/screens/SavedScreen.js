@@ -91,7 +91,7 @@ function SavedCard({p, onUnsave, onView}) {
 export function SavedScreen() {
   const nav = useNavigation();
   const toast = useToast();
-  const {email, setGlobalState} = useSession();
+  const {setGlobalState} = useSession();
   const [items, setItems] = useState(null);
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -101,7 +101,7 @@ export function SavedScreen() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetchSaved(email);
+      const res = await fetchSaved();
       setItems(res.items.filter(p => !pending.current.has(p.id)));
       setGlobalState?.(s => ({...s, LikeData: res.likedIds}));
       setError(false);
@@ -109,7 +109,7 @@ export function SavedScreen() {
       setError(true);
       setItems(prev => prev ?? []);
     }
-  }, [email, setGlobalState]);
+  }, [setGlobalState]);
 
   useFocusEffect(
     useCallback(() => {
@@ -120,14 +120,14 @@ export function SavedScreen() {
   const commit = useCallback(
     id => {
       pending.current.delete(id);
-      unsave(email, id)
+      unsave(id)
         .then(() => setGlobalState?.(s => ({...s, LikeData: (s.LikeData || []).filter(x => x !== id)})))
         .catch(() => {
           toast('Couldn’t remove. Try again.');
           load();
         });
     },
-    [email, load, setGlobalState, toast],
+    [load, setGlobalState, toast],
   );
 
   // Leaving the screen: send any removals still waiting on Undo (unmount only).

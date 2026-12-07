@@ -177,8 +177,8 @@ export function ExitScreen({route}) {
     }
     setBusy(true);
     try {
-      await submitExitFeedback({user, email: user?.email || email, propertyId: property._id, propertyName: property.name, questions, answers});
-      setChannel(await sendExitOtp({phone, email: user?.email || email, propertyName: property.name}));
+      await submitExitFeedback({propertyId: property._id, propertyName: property.name, questions, answers});
+      setChannel(await sendExitOtp({phone, propertyName: property.name}));
       otpRef.current?.present();
     } catch (e) {
       toast(errorText(e));
@@ -189,7 +189,7 @@ export function ExitScreen({route}) {
 
   const verify = async otp => {
     try {
-      await verifyExit({phone, email: user?.email || email, otp, propertyName: property.name, message});
+      await verifyExit({phone, otp, propertyName: property.name, message});
       otpRef.current?.dismiss();
       setDone(true);
       refreshProfile().catch(() => {});
@@ -201,7 +201,7 @@ export function ExitScreen({route}) {
 
   const resend = async () => {
     try {
-      await sendExitOtp({phone, email: user?.email || email, propertyName: property.name});
+      await sendExitOtp({phone, propertyName: property.name});
       toast('A new code is on its way');
     } catch (e) {
       toast(errorText(e));

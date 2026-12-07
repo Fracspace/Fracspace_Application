@@ -347,6 +347,30 @@ export const VISIT_SLOTS = [
   {key: 'evening', label: 'Evening', hour: 17},
 ];
 
+const SLOT_KEYS = VISIT_SLOTS.map(s => s.key);
+
+/**
+ * Body for POST /users/me/site-visits: the old users/site-visit payload minus
+ * email and phone (the server takes the account from the token). `date` /
+ * `time` stay the locale string old builds and ops read; visitAt is ISO; slot
+ * is sent only when it is morning, afternoon or evening.
+ */
+export function siteVisitBody({user, property, when, slot}) {
+  const at = when.toLocaleString();
+  const key = String(slot || '').toLowerCase();
+  return {
+    userName: user?.name,
+    propertyId: property?._id,
+    propertyName: property?.name,
+    price: property?.Price,
+    FC_Price: property?.FC_Price,
+    date: at,
+    time: at,
+    visitAt: when.toISOString(),
+    ...(SLOT_KEYS.includes(key) ? {slot: key} : {}),
+  };
+}
+
 /** The next `n` days after `now`: [{key, dow, day, month, label, date}]. */
 export function visitDays(now = new Date(), n = 7) {
   const out = [];

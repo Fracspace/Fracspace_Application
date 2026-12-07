@@ -29,7 +29,7 @@ import {ResultPanel, contactSupport} from '../components/ResultPanel';
 
 const TITLES = {pan: 'PAN verification', aadhaar: 'Aadhaar verification', bank: 'Bank details'};
 const TODO = {pan: 'Enter your PAN number', aadhaar: 'Verify using DigiLocker', bank: 'Add your bank account details'};
-const DONE_SUB = {pan: 'Verified', aadhaar: 'Verified via DigiLocker', bank: 'Verified with your bank'};
+const DONE_SUB = {pan: 'Verified', aadhaar: 'Verified via DigiLocker', bank: 'Account verified'};
 const FIRST = {pan: 'Verify your PAN first', aadhaar: 'Complete Aadhaar verification first', bank: 'Add your bank details first'};
 const RETRY = {pan: 'Try PAN again', aadhaar: 'Try again with DigiLocker', bank: 'Try bank account again'};
 const TOAST = {

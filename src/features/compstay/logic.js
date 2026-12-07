@@ -1,7 +1,7 @@
 // Complimentary stay request rules. No React here.
 //
-// Same request as the old Screen/Enquire.js (POST bookYourFreeStays):
-// propertyName, email, check-in / check-out as the device locale string,
+// Same request as the old Screen/Enquire.js (bookYourFreeStays), now sent to
+// POST /users/me/stay-requests (token, no email): propertyName, check-in / check-out as the device locale string,
 // numberOfGuests as a string, bookingFor "me"; plus propertyId and ISO
 // checkIn / checkOut (tracker row 23). Product decision (3 Dec 2026): no night or guest
 // caps (the old form had none), legacy fee notice and confirmation wording.
@@ -70,10 +70,9 @@ export const canGoBack = (y, m, today = new Date()) => y > today.getFullYear() |
 const atNoon = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0);
 
 /** The old Enquire payload plus propertyId (left out when unknown) and ISO checkIn / checkOut. */
-export function stayPayload({propertyId, propertyName, email, cin, cout, guests}) {
+export function stayPayload({propertyId, propertyName, cin, cout, guests}) {
   return {
     propertyName,
-    email,
     checkInDate: atNoon(cin).toLocaleString(),
     checkOutDate: atNoon(cout).toLocaleString(),
     numberOfGuests: String(guests),

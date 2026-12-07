@@ -5,7 +5,8 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {GlassCard, Header, Icon, PressScale, Screen, Text, colors, fonts, radii, spacing, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
 import {timeAgo} from '@utils/time';
-import {deleteNotification, fetchNotifications, groupLabel, markRead} from '../api';
+import {fetchNotifications, groupLabel, markAllRead, markRead} from '../api';
+import {linkFor} from '../logic';
 
 const CAT = {
   payout: {label: 'Payout', icon: 'cash', tint: 'pay'},
@@ -34,9 +35,10 @@ function useOpenNotification() {
   const {verified, ownedProperties} = useSession();
   return n => {
     const r = n.raw;
+    const link = linkFor(r, Platform.OS);
     switch (r.relatedTo) {
       case 'newsletter':
-        return r.buttonLink && Linking.openURL(r.buttonLink);
+        return link && Linking.openURL(link);
       case 'FRACSPACE ABODE-I':
       case 'FRACSPACE ABODE-II': {
         if (!verified) {
@@ -50,16 +52,16 @@ function useOpenNotification() {
       case 'Wallet':
         return nav.navigate('WalletAmount');
       case 'appUpdate':
-        return Linking.openURL(Platform.OS === 'ios' ? r.sourceLink : r.buttonLink || r.sourceLink);
+        return link && Linking.openURL(link);
       case 'inAppNav':
         return r.screen && nav.navigate(r.screen);
       default:
-        return r.buttonLink && Linking.openURL(r.buttonLink);
+        return link && Linking.openURL(link);
     }
   };
 }
 
-function Item({n, onOpen, onDelete, first}) {
+function Item({n, onOpen, first}) {
   const c = CAT[n.category];
   return (
     <Animated.View
@@ -82,17 +84,17 @@ function Item({n, onOpen, onDelete, first}) {
           <Text style={styles.cat}>{c.label}</Text>
         </View>
       </Pressable>
-      <Pressable style={styles.del} onPress={() => onDelete(n)} accessibilityRole="button" accessibilityLabel="Delete notification" hitSlop={4}>
-        <Icon name="trash" size={16} color="#7E7E84" />
-      </Pressable>
     </Animated.View>
   );
 }
 
-/** Notifications: filter chips, Today / Earlier groups, read all, delete. */
+/**
+ * Notifications: filter chips, Today / Earlier groups, read all. No delete:
+ * the backend's delete removes a notification for every user (7 Dec 2026).
+ */
 export function NotificationsScreen() {
   const toast = useToast();
-  const {email, ownedProperties} = useSession();
+  const {ownedProperties} = useSession();
   const open = useOpenNotification();
   const [items, setItems] = useState(null); // null = loading
   const [error, setError] = useState(false);
@@ -101,13 +103,13 @@ export function NotificationsScreen() {
 
   const load = useCallback(async () => {
     try {
-      setItems(await fetchNotifications(email, ownedProperties));
+      setItems(await fetchNotifications(ownedProperties));
       setError(false);
     } catch (e) {
       setError(true);
       setItems(prev => prev ?? []);
     }
-  }, [email, ownedProperties]);
+  }, [ownedProperties]);
 
   // Refetch on focus, like the old screen.
   useFocusEffect(
@@ -133,24 +135,9 @@ export function NotificationsScreen() {
   const onOpen = n => {
     if (n.unread) {
       setUnread([n.id], false);
-      markRead(n.id, email).catch(() => setUnread([n.id], true));
+      markRead(n.id).catch(() => setUnread([n.id], true));
     }
     open(n);
-  };
-
-  const onDelete = n => {
-    setItems(prev => prev.filter(x => x.id !== n.id));
-    deleteNotification(n.id)
-      .then(ok => {
-        if (!ok) {
-          throw new Error('not deleted');
-        }
-        toast('Notification deleted');
-      })
-      .catch(() => {
-        toast('Couldn’t delete. Try again.');
-        load();
-      });
   };
 
   const readAll = () => {
@@ -160,14 +147,10 @@ export function NotificationsScreen() {
     }
     setUnread(ids, false);
     toast('All marked as read');
-    Promise.all(ids.map(id => markRead(id, email))).catch(() => load());
-  };
-
-  const deleteRead = () => {
-    const ids = read.map(n => n.id);
-    setItems(prev => prev.filter(n => n.unread));
-    toast('Read notifications deleted');
-    Promise.all(ids.map(deleteNotification)).catch(() => load());
+    markAllRead().catch(() => {
+      toast('Couldn’t mark all as read. Try again.');
+      load();
+    });
   };
 
   const onRefresh = async () => {
@@ -219,7 +202,7 @@ export function NotificationsScreen() {
               </Text>
               <GlassCard radius={20} inset>
                 {ns.map((n, i) => (
-                  <Item key={n.id} n={n} first={i === 0} onOpen={onOpen} onDelete={onDelete} />
+                  <Item key={n.id} n={n} first={i === 0} onOpen={onOpen} />
                 ))}
               </GlassCard>
             </View>
@@ -235,14 +218,6 @@ export function NotificationsScreen() {
             </GlassCard>
           )}
 
-          {read.length > 0 && (filter === 'all' || filter === 'read') && (
-            <View style={styles.clearWrap}>
-              <PressScale to={0.94} onPress={deleteRead} accessibilityRole="button" style={styles.clear}>
-                <Icon name="trash" size={16} color={colors.label} />
-                <Text style={styles.clearText}>Delete all read</Text>
-              </PressScale>
-            </View>
-          )}
         </ScrollView>
       )}
     </Screen>
@@ -300,12 +275,8 @@ const styles = StyleSheet.create({
   time: {fontFamily: fonts.regular, fontSize: 11, color: '#8E8E93'},
   body: {fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, color: colors.label, marginTop: 3},
   cat: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: 1, color: '#7E7E84', marginTop: 6, textTransform: 'uppercase'},
-  del: {width: 44, alignItems: 'center', justifyContent: 'center'},
   empty: {marginHorizontal: spacing.gutter, marginTop: 40, paddingVertical: 34, paddingHorizontal: 20, alignItems: 'center', gap: 6},
   emptyIcon: {width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(159,180,255,0.1)', marginBottom: 6},
   emptyTitle: {fontFamily: fonts.bold, fontSize: 15, color: colors.white},
   emptyText: {fontFamily: fonts.regular, fontSize: 12.5, color: colors.label, textAlign: 'center'},
-  clearWrap: {paddingTop: 18, alignItems: 'center'},
-  clear: {flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, paddingHorizontal: 16, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.whiteA(0.12)},
-  clearText: {fontFamily: fonts.bold, fontSize: 12.5, color: colors.label},
 });

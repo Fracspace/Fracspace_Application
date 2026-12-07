@@ -323,8 +323,8 @@ describe('wallet fields', () => {
   });
 
   it('sends accountNumber only for a chosen account', () => {
-    expect(withdrawalBody('a@b.c', 1500.4, {number: '018373738'})).toEqual({email: 'a@b.c', amount: '1500', accountNumber: '018373738'});
-    expect(withdrawalBody('a@b.c', 10, null)).toEqual({email: 'a@b.c', amount: '10'});
+    expect(withdrawalBody(1500.4, {number: '018373738'})).toEqual({amount: '1500', accountNumber: '018373738'});
+    expect(withdrawalBody(10, null)).toEqual({amount: '10'});
   });
 });
 

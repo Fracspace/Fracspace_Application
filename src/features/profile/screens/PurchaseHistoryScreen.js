@@ -6,7 +6,6 @@ import Svg, {Path} from 'react-native-svg';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSelector} from 'react-redux';
 import {Button, ConfirmDialog, GlassCard, Header, Icon, Pill, Screen, Text, colors, fonts, radii, spacing, useLoop, useToast} from '@ui';
-import {useSession} from '@hooks/useSession';
 import {inr} from '@utils/money';
 import {cancelBooking, fetchBookings} from '../purchases';
 
@@ -156,7 +155,6 @@ const Gap = () => <View style={styles.gap} />;
 /** Purchase history (PurchaseHistoryV2B + legacy cancel). Route: BookingHistory. */
 export function PurchaseHistoryScreen() {
   const toast = useToast();
-  const {email} = useSession();
   const allRaw = useSelector(s => s.home?.AllProperties);
   const byId = useMemo(() => new Map((allRaw || []).map(p => [p._id, p])), [allRaw]);
   const [cards, setCards] = useState(null);
@@ -168,13 +166,13 @@ export function PurchaseHistoryScreen() {
 
   const load = useCallback(async () => {
     try {
-      setCards(await fetchBookings(email));
+      setCards(await fetchBookings());
       setError(false);
     } catch (e) {
       setError(true);
       setCards(prev => prev ?? []);
     }
-  }, [email]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -189,7 +187,7 @@ export function PurchaseHistoryScreen() {
   const confirmCancel = async () => {
     setCancelling(true);
     try {
-      toast(await cancelBooking(email, toCancel), {duration: 2500});
+      toast(await cancelBooking(toCancel), {duration: 2500});
       setToCancel(null);
       load();
     } catch (e) {

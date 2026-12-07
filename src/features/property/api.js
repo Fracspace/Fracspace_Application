@@ -1,10 +1,10 @@
 // Property endpoints: the same legacy axios helpers Property.js uses, with a
 // timeout (they have none). Exchange rates come from GET /app/fx (the same
 // table the old CardConverter read from open.er-api.com, served by our backend).
-import {PropertyDetailsById, SiteVisit, UploadEnquiry} from '@legacy/index';
+import {PropertyDetailsById, UploadEnquiry, trackLead} from '@legacy/index';
 import {request} from '@services/http/client';
 import {withTimeout} from '@features/home';
-import {fxOf} from './logic';
+import {fxOf, siteVisitBody} from './logic';
 
 /** GET getPropertyById/:id → the property, or throws. */
 export async function fetchProperty(id) {
@@ -16,32 +16,13 @@ export async function fetchProperty(id) {
 }
 
 /**
- * POST users/site-visit, the old payload (`when` as the locale date and time
- * strings old builds and ops read) plus visitAt (ISO) and slot
- * (morning | afternoon | evening), tracker row 22.
+ * POST /users/me/site-visits (token, release pass 2): the old users/site-visit
+ * payload without email (siteVisitBody). Logged as a site_visit lead, as the
+ * old helper did.
  */
-export async function requestSiteVisit({user, property, when, slot}) {
-  const at = when.toLocaleString();
-  const {data: res} = await withTimeout(
-    SiteVisit(
-      JSON.stringify({
-        email: user.email,
-        userName: user.name,
-        propertyId: property?._id,
-        propertyName: property?.name,
-        price: property?.Price,
-        FC_Price: property?.FC_Price,
-        phoneNumber: user.phone,
-        date: at,
-        time: at,
-        visitAt: when.toISOString(),
-        slot,
-      }),
-    ),
-  );
-  if (res?.success === false) {
-    throw new Error(res?.message || 'Could not schedule the visit');
-  }
+export async function requestSiteVisit(input) {
+  await request('POST', '/users/me/site-visits', {body: siteVisitBody(input), timeout: 10000});
+  trackLead('site_visit');
   return true;
 }
 

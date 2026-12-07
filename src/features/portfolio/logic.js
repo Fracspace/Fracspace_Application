@@ -398,3 +398,12 @@ export function questionKind(q) {
   }
   return 'grid';
 }
+
+/** Body for POST /users/me/transfers (old transferPropertyInvestment, no email): property → property. */
+export const transferBody = (from, to) => ({
+  fromPropertyId: from?.id,
+  fromPropertyName: from?.name,
+  toPropertyId: to?._id,
+  toPropertyName: to?.name,
+  action: 'transfer',
+});

@@ -1,7 +1,7 @@
 // Withdraw sheet: amount → account (select, or add with OTP) → done.
 // Same server sequence as WalletAmount.js: SetPrimaryAccount if the chosen
 // account isn't primary, then RequestForWithdrawal. Adding an account sends an
-// OTP (SMS for +91 numbers, else email), verifies it, then UploadBankData.
+// OTP (SMS for +91 numbers, else email), verifies it, then saves the account (POST /users/me/wallet/bank-accounts).
 import React, {forwardRef, useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Vibration, View} from 'react-native';
 import Animated, {FadeInRight, ZoomIn, useAnimatedStyle, useSharedValue, withSequence, withTiming} from 'react-native-reanimated';
@@ -201,10 +201,10 @@ function OtpStep({channel, onVerify, onResend, onBack, busy}) {
 }
 
 /**
- * Props: email, phone, balance, win (withdrawalWindow), accounts,
+ * Props: phone, balance, win (withdrawalWindow), accounts,
  * onAccountAdded() (refetch), onDone() (refetch + show history).
  */
-export const WithdrawSheet = forwardRef(function WithdrawSheet({email, phone, balance, win, accounts, onAccountAdded, onDone}, ref) {
+export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, win, accounts, onAccountAdded, onDone}, ref) {
   const toast = useToast();
   const [step, setStep] = useState('amount');
   const [amount, setAmount] = useState('');
@@ -235,7 +235,7 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({email, phone, ba
   const startAdd = async acc => {
     setBusy(true);
     try {
-      setChannel(await sendAccountOtp(email, phone));
+      setChannel(await sendAccountOtp(phone));
       setPendingAcc(acc);
       setStep('otp');
     } catch (e) {
@@ -248,7 +248,7 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({email, phone, ba
   const verify = async otp => {
     setBusy(true);
     try {
-      await verifyAndAddAccount({email, phone, otp, account: pendingAcc});
+      await verifyAndAddAccount({phone, otp, account: pendingAcc});
       toast('Account added');
       await onAccountAdded?.();
       setSelected(pendingAcc.number);
@@ -271,7 +271,7 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({email, phone, ba
     inFlight.current = true;
     setBusy(true);
     try {
-      await requestWithdrawal(email, Number(amount), acc);
+      await requestWithdrawal(Number(amount), acc);
       setDoneInfo({amount: Number(amount), to: `${acc.bank} ${acc.mask}`});
       setStep('done');
     } catch (e) {

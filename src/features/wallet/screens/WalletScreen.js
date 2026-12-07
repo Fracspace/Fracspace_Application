@@ -49,7 +49,7 @@ export function WalletScreen() {
       return;
     }
     try {
-      setData(await fetchWallet(email));
+      setData(await fetchWallet());
       setError(false);
     } catch (e) {
       setError(true);
@@ -137,7 +137,6 @@ export function WalletScreen() {
 
       <WithdrawSheet
         ref={sheet}
-        email={email}
         phone={phone}
         balance={balance}
         win={win}

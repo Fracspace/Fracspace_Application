@@ -45,10 +45,9 @@ function DevPreview() {
  * Unread dot on the bell: any notification in the last 45 days not yet opened
  * (the list rule the Notifications screen shows). GET
  * /notifications/unread-count goes first: 0 means no dot without loading the
- * list. A count above 0 is checked against the list, because on apitest the
- * count covers all dates and only clears on `viewedBy`, while opening a
- * notification records a click (question in the spec, 4 Dec 2026). If the
- * count call fails, the list decides.
+ * list. A count above 0 is checked against the list (GET
+ * /users/me/notifications), because the list also hides old and Abode-only
+ * items. If the count call fails, the list decides.
  */
 function useHasUnread(focused) {
   const {email, ownedProperties} = useSession();
@@ -59,7 +58,7 @@ function useHasUnread(focused) {
     }
     let alive = true;
     const fromList = () =>
-      fetchNotifications(email, ownedProperties)
+      fetchNotifications(ownedProperties)
         .then(list => alive && setUnread(list.some(n => n.unread)))
         .catch(() => {});
     fetchUnreadCount()
