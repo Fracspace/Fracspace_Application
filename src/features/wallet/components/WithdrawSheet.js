@@ -11,7 +11,8 @@
 import React, {forwardRef, useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Vibration, View} from 'react-native';
 import Animated, {FadeInRight, ZoomIn, useAnimatedStyle, useSharedValue, withSequence, withTiming} from 'react-native-reanimated';
-import {BottomSheetScrollView, BottomSheetTextInput} from '@gorhom/bottom-sheet';
+import {BottomSheetTextInput} from '@gorhom/bottom-sheet';
+import {ScrollView} from 'react-native-gesture-handler';
 import {Button, GlassCard, Icon, Pill, PressScale, Sheet, Text, colors, fonts, radii, useToast} from '@ui';
 import {inr} from '@utils/money';
 import {errorText, requestWithdrawal, sendAccountOtp, verifyAndAddAccount} from '../api';
@@ -50,14 +51,19 @@ function Field({label, error, ...input}) {
   );
 }
 
-function AmountStep({balance, win, amount, setAmount, onNext, onClose}) {
+function AmountStep({balance, win, amount, setAmount, onNext, onClose, input, sheetOpen}) {
   const [err, setErr] = useState(null);
-  const input = useRef(null);
-  // Focus once the sheet has finished opening: autoFocus raised the keyboard
-  // before the sheet had measured itself, so it opened behind the keyboard.
+  // The keyboard rises only once the sheet has settled: on first open the
+  // sheet's onOpen focuses `input`; coming back from another step (sheet
+  // already open) it focuses after this step's slide-in.
   useEffect(() => {
-    const t = setTimeout(() => input.current?.focus(), 450);
+    if (!sheetOpen) {
+      return;
+    }
+    const t = setTimeout(() => input.current?.focus(), 320);
     return () => clearTimeout(t);
+    // Only when the step mounts with the sheet already open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [shakeStyle, shake] = useShake();
   const cap = withdrawCap(balance, win);
@@ -220,6 +226,8 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [doneInfo, setDoneInfo] = useState(null);
+  const amountInput = useRef(null);
+  const [open, setOpen] = useState(false);
 
   const primary = useMemo(() => accounts.find(a => a.primary) || accounts[0] || null, [accounts]);
   useEffect(() => {
@@ -227,6 +235,7 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
   }, [accounts, primary]);
 
   const reset = () => {
+    setOpen(false);
     setStep('amount');
     setAmount('');
     setPendingAcc(null);
@@ -294,8 +303,19 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
   const confirmNew = () => withdrawTo(newAcc, {onFail: () => setStep('account')});
 
   return (
-    <Sheet ref={ref} onDismiss={reset} dismissible={!busy}>
-      {step === 'amount' && <AmountStep balance={balance} win={win} amount={amount} setAmount={setAmount} onNext={goAccount} onClose={close} />}
+    <Sheet
+      ref={ref}
+      onDismiss={reset}
+      dismissible={!busy}
+      // The account list scrolls; elsewhere the content can drag the sheet.
+      contentPanning={step !== 'account'}
+      onOpen={() => {
+        if (!open && step === 'amount') {
+          amountInput.current?.focus();
+        }
+        setOpen(true);
+      }}>
+      {step === 'amount' && <AmountStep balance={balance} win={win} amount={amount} setAmount={setAmount} onNext={goAccount} onClose={close} input={amountInput} sheetOpen={open} />}
 
       {step === 'account' && (
         <Animated.View entering={FadeInRight.duration(400)}>
@@ -308,11 +328,11 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
             Bank account
           </Text>
           {/* Many accounts scroll inside a capped box, so the sheet never grows past the screen. */}
-          <BottomSheetScrollView style={styles.accScroll} contentContainerStyle={styles.accList} nestedScrollEnabled showsVerticalScrollIndicator={accounts.length > 3}>
+          <ScrollView style={styles.accScroll} contentContainerStyle={styles.accList} nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={accounts.length > 3}>
             {accounts.map(a => (
               <AccountRow key={a.number} acc={a} selected={selected === a.number} onPress={() => setSelected(a.number)} />
             ))}
-          </BottomSheetScrollView>
+          </ScrollView>
           <Pressable onPress={() => setStep('add')} style={styles.addLink} accessibilityRole="button">
             <View style={styles.plus}>
               <Text style={styles.plusText}>+</Text>

@@ -2,7 +2,7 @@ import React, {forwardRef, useCallback, useContext, useEffect, useImperativeHand
 import {BackHandler, StyleSheet, View} from 'react-native';
 import {NavigationContext} from '@react-navigation/native';
 import LinearGradient from 'react-native-linear-gradient';
-import BottomSheet, {BottomSheetBackdrop, BottomSheetModal, BottomSheetView} from '@gorhom/bottom-sheet';
+import BottomSheet, {BottomSheetBackdrop, BottomSheetModal, BottomSheetView, useBottomSheetSpringConfigs} from '@gorhom/bottom-sheet';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, glassGradient, radii, spacing} from '../theme';
 
@@ -38,12 +38,17 @@ const common = {
  * `ref.current.present()` and close with `ref.current.dismiss()`.
  * Content sizes the sheet unless `snapPoints` is passed. `onOpen` fires once it
  * has settled open (focus inputs there, not with autoFocus).
+ * `contentPanning={false}` stops the content from dragging the sheet (the
+ * handle still does), so a list inside can scroll.
  */
-export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss, onOpen, dismissible = true, contentStyle}, ref) {
+export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss, onOpen, dismissible = true, contentStyle, contentPanning = true}, ref) {
   const modal = useRef(null);
   const [open, setOpen] = useState(false);
   const backdrop = useCallback(p => <Backdrop {...p} pressBehavior={dismissible ? 'close' : 'none'} />, [dismissible]);
   const insets = useSafeAreaInsets();
+  // Settles without the default spring's overshoot, so opening, resizing
+  // between steps and rising with the keyboard all glide.
+  const animationConfigs = useBottomSheetSpringConfigs({damping: 80, overshootClamping: true, restDisplacementThreshold: 0.1, restSpeedThreshold: 0.1, stiffness: 500});
   // The sheet host sits above navigation (UIProviders), so the screen
   // underneath can't see it. Without these, Android back navigated the screen
   // and the sheet stayed open on top of the next one.
@@ -79,6 +84,8 @@ export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss,
       ref={modal}
       {...common}
       enablePanDownToClose={dismissible}
+      enableContentPanningGesture={contentPanning}
+      animationConfigs={animationConfigs}
       snapPoints={snapPoints}
       enableDynamicSizing={!snapPoints}
       // A sheet never grows over the status bar: tall content stops 12pt below
