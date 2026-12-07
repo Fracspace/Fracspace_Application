@@ -3,7 +3,7 @@
 // property overlay (`.pd`): a peek card that swipes between these properties
 // and becomes the full property page when scrolled (features/property PropertyPeek).
 // Props: title (≤32), limit (3–10, default 6), variant carousel | grid.
-import React, {useCallback, useMemo} from 'react';
+import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef} from 'react';
 import {Image, Pressable, StyleSheet, View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
@@ -92,7 +92,7 @@ function CoverCard({card, k, n, pos, drag, onPress, saved}) {
   );
 }
 
-function Coverflow({cards, onOpen, saved}) {
+const Coverflow = forwardRef(function Coverflow({cards, onOpen, saved}, ref) {
   const reduced = useReducedMotion();
   const n = cards.length;
   const pos = useSharedValue(0);
@@ -104,6 +104,18 @@ function Coverflow({cards, onOpen, saved}) {
     },
     [pos, reduced],
   );
+
+  // Turn straight to card k (the property the overlay closed on), the short way round.
+  useImperativeHandle(ref, () => ({
+    show: k => {
+      const cur = Math.round(pos.value);
+      let d = (((k - cur) % n) + n) % n;
+      if (d > n / 2) {
+        d -= n;
+      }
+      pos.value = cur + d;
+    },
+  }));
 
   const pan = useMemo(
     () =>
@@ -147,7 +159,7 @@ function Coverflow({cards, onOpen, saved}) {
       </View>
     </GestureDetector>
   );
-}
+});
 
 function Grid({cards, onOpen, saved}) {
   return (
@@ -167,6 +179,7 @@ export function RecommendedSection({props, state, onTap}) {
   const saved = useSaved();
   const nav = useNavigation();
   const overlay = useOverlay();
+  const flow = useRef(null);
   const cards = useMemo(() => recommendedOf(forSale, props.limit), [forSale, props.limit]);
   // Altaira keeps its own flagship screen, so it isn't one of the swipeable pages.
   const pages = useMemo(() => cards.filter(c => propertyTarget(c.raw).name === 'Property').map(c => c.raw), [cards]);
@@ -185,7 +198,14 @@ export function RecommendedSection({props, state, onTap}) {
       openProperty(c.raw);
       return;
     }
-    overlay.open('PropertyPeek', {list: pages, index: at}, nav);
+    // On close, the carousel shows the property the user ended on.
+    const onExit = i => {
+      const k = cards.findIndex(x => x.raw === pages[i]);
+      if (k >= 0) {
+        flow.current?.show(k);
+      }
+    };
+    overlay.open('PropertyPeek', {list: pages, index: at, onExit}, nav);
   };
   const all = () => {
     onTap?.('listing');
@@ -196,7 +216,7 @@ export function RecommendedSection({props, state, onTap}) {
     <View>
       <SectionHead title={title} sub={grid ? null : 'Swipe to explore more properties'} action="View all" onAction={all} pill />
       <Reveal style={grid ? styles.pad : null}>
-        {grid ? <Grid cards={cards} onOpen={open} saved={saved} /> : <Coverflow cards={cards} onOpen={open} saved={saved} />}
+        {grid ? <Grid cards={cards} onOpen={open} saved={saved} /> : <Coverflow ref={flow} cards={cards} onOpen={open} saved={saved} />}
       </Reveal>
     </View>
   );
