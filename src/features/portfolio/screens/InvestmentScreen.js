@@ -4,7 +4,6 @@ import Animated, {
   Extrapolation,
   FadeIn,
   FadeInDown,
-  ZoomIn,
   interpolate,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -13,24 +12,22 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
-import Svg, {Circle, Path} from 'react-native-svg';
+import Svg, {Path} from 'react-native-svg';
 import {useNavigation} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useDispatch, useSelector} from 'react-redux';
-import {BackIcon, Button, ConfirmDialog, E, GlassCard, Icon, IconButton, Pill, PressScale, SectionHeader, SegmentedTabs, Text, colors, fonts, radii, spacing, useLoop} from '@ui';
+import {BackIcon, Button, ConfirmDialog, E, GlassCard, Icon, IconButton, Pill, PressScale, SectionHeader, SegmentedTabs, Text, colors, fonts, radii, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, priceLabel} from '@utils/money';
-import {STAGES, holdingsOf, ordinal, ownershipSince, pctLabel, shortCity, yearsWord} from '../logic';
+import {STAGES, holdingsOf, pctLabel, shortCity} from '../logic';
 import {usePortfolio} from '../hooks';
-import {EarningsCard} from '../components/EarningsCard';
 import {GuestBookings} from '../components/GuestBookings';
 
 const TABS = [
   {key: 'inv', label: 'Investment details'},
   {key: 'guests', label: 'Guest bookings'},
 ];
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 function Tile({label, value, tone, note}) {
   return (
@@ -47,51 +44,6 @@ function Tile({label, value, tone, note}) {
         ) : null}
       </View>
     </View>
-  );
-}
-
-function Anniversary({name, since, years, earned}) {
-  const ring = useLoop(14000);
-  const ringStyle = useAnimatedStyle(() => ({transform: [{rotate: `${ring.value * 360}deg`}]}));
-  return (
-    <Animated.View entering={FadeInDown.duration(600)} style={styles.anv}>
-      <LinearGradient colors={['#161B32', '#141217']} locations={[0, 0.7]} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={StyleSheet.absoluteFill} />
-      <View style={styles.anvRow}>
-        <Animated.View entering={ZoomIn.springify().damping(10)} style={styles.badge}>
-          <Animated.View style={[StyleSheet.absoluteFill, ringStyle]}>
-            <Svg width={64} height={64}>
-              <Circle cx={32} cy={32} r={29} stroke="#DEDEDE" strokeWidth={1.5} strokeDasharray="3 3" fill="none" />
-            </Svg>
-          </Animated.View>
-          <Svg width={64} height={64} style={StyleSheet.absoluteFill}>
-            <Circle cx={32} cy={32} r={23} fill="rgba(222,222,222,0.12)" stroke="rgba(222,222,222,0.4)" strokeWidth={1.2} />
-          </Svg>
-          <Text style={styles.badgeNum}>
-            {years}
-            <Text style={styles.badgeSuf}>{ordinal(years)}</Text>
-          </Text>
-        </Animated.View>
-        <View style={styles.flex}>
-          <Text style={styles.anvKicker}>
-            ANNIVERSARY · {MONTHS[since.getMonth()]} {since.getFullYear() + years}
-          </Text>
-          <Text style={styles.anvTitle}>
-            Happy {yearsWord(years)} of co-owning {name}!
-          </Text>
-        </View>
-      </View>
-      <Text style={styles.anvBody}>Thank you for growing with us. Your trust helps build homes worth sharing — here’s to many more years together. 🥂</Text>
-      <View style={styles.anvPills}>
-        <View style={styles.anvPill}>
-          <Text style={styles.anvPillText}>Since {since.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})}</Text>
-        </View>
-        {earned ? (
-          <View style={styles.anvPill}>
-            <Text style={styles.anvPillText}>{earned} earned</Text>
-          </View>
-        ) : null}
-      </View>
-    </Animated.View>
   );
 }
 
@@ -169,7 +121,6 @@ export function InvestmentScreen({route}) {
   const h = useMemo(() => (owned ? {...holdingsOf([{...owned, status: 'active'}], portfolio)[0], raw: owned} : null), [owned, portfolio]);
   const earningsFinal = !portfolio || portfolio.totals.complete;
   const listing = useMemo(() => all.find(p => p._id === h?.id), [all, h]);
-  const since = useMemo(() => ownershipSince(owned), [owned]);
 
   useEffect(() => {
     if (!all.length) {
@@ -251,12 +202,6 @@ export function InvestmentScreen({route}) {
               )}
             </View>
 
-            {h.payouts.length > 0 && (
-              <View style={styles.pad16}>
-                <EarningsCard rows={h.payouts} title="Payouts from this property" foot={false} />
-              </View>
-            )}
-
             {owned.badRentalHistory && (
               <PressScale to={0.97} onPress={() => nav.navigate('MonthlyInsight', {OwnedPropertyDetails: owned})} accessibilityRole="button" style={styles.pad16}>
                 <View style={styles.insight}>
@@ -276,12 +221,6 @@ export function InvestmentScreen({route}) {
                   <Text style={styles.insightArrow}>→</Text>
                 </View>
               </PressScale>
-            )}
-
-            {since && since.years >= 1 && (
-              <View style={styles.pad16}>
-                <Anniversary name={h.name} since={since.since} years={since.years} earned={h.earned > 0 ? inr(h.earned) : null} />
-              </View>
             )}
 
             <View style={styles.section}>
@@ -413,17 +352,6 @@ const styles = StyleSheet.create({
   insightKicker: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: 1.6, color: colors.negative},
   insightTitle: {fontFamily: fonts.bold, fontSize: 14, color: colors.white, marginTop: 2},
   insightArrow: {fontFamily: fonts.extrabold, fontSize: 16, color: colors.negative},
-  anv: {padding: 16, borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(222,222,222,0.28)'},
-  anvRow: {flexDirection: 'row', alignItems: 'center', gap: 14},
-  badge: {width: 64, height: 64, alignItems: 'center', justifyContent: 'center'},
-  badgeNum: {fontFamily: fonts.extrabold, fontSize: 24, color: colors.ink},
-  badgeSuf: {fontFamily: fonts.extrabold, fontSize: 8.5, letterSpacing: 0.85},
-  anvKicker: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: 1.8, color: colors.textSoft},
-  anvTitle: {fontFamily: fonts.extrabold, fontSize: 17, lineHeight: 21, color: colors.white, marginTop: 4},
-  anvBody: {fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 19, color: '#D6CFC3', marginTop: 12},
-  anvPills: {flexDirection: 'row', gap: 8, marginTop: 12},
-  anvPill: {height: 26, paddingHorizontal: 10, borderRadius: radii.pill, justifyContent: 'center', backgroundColor: 'rgba(222,222,222,0.1)', borderWidth: 1, borderColor: 'rgba(222,222,222,0.25)'},
-  anvPillText: {fontFamily: fonts.bold, fontSize: 11, color: colors.white},
   section: {paddingTop: 34, paddingHorizontal: spacing.gutter},
   statusHead: {flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 14},
   statusSub: {marginTop: 4},
