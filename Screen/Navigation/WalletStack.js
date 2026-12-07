@@ -14,7 +14,7 @@ export default function WalletStack() {
   return (
     <Stack.Navigator initialRouteName='WalletAmount' screenOptions={{headerShown: false}}>
       <Stack.Screen name="WalletAmount" component={uiScreen('WalletAmount', WalletAmount)} />
-      <Stack.Screen name="PaidSuccessfully" component={PaidSuccessfully} />
+      <Stack.Screen name="PaidSuccessfully" component={uiScreen('PaidSuccessfully', PaidSuccessfully)} />
     </Stack.Navigator>
   );
 }

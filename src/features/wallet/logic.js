@@ -257,3 +257,37 @@ export function walletTransactionsOf(d) {
   const list = Array.isArray(d) ? d : d?.transactions;
   return Array.isArray(list) ? list.filter(t => t && typeof t === 'object') : [];
 }
+
+const shortDate = v => {
+  const d = new Date(v);
+  return v && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('en-GB', {timeZone: IST, day: '2-digit', month: 'short', year: 'numeric'}) : null;
+};
+
+/**
+ * One withdrawal → the "Paid successfully" detail (old PaidSuccessfully.js).
+ * The three steps keep the old screen's rules exactly:
+ *   initiated  done when status is "success"
+ *   processing done when credited, stage "completed" or status "success"
+ *   withdrawn  done when credited (then "Successfully transferred on …")
+ */
+export function withdrawalDetailOf(t) {
+  const status = String(t?.status || '').trim().toLowerCase();
+  const credited = t?.credited === true;
+  const initiatedOn = shortDate(t?.initiatedAt);
+  const creditedOn = shortDate(t?.completedAt);
+  return {
+    amount: num(t?.amount),
+    withdrawnOn: initiatedOn,
+    account: accountLine(t),
+    steps: [
+      {key: 'initiated', title: 'Payment initiated', note: initiatedOn ? `Initiated on ${initiatedOn}` : null, done: status === 'success'},
+      {
+        key: 'processing',
+        title: 'Processing payment',
+        note: 'Bank transfer initiated, awaiting confirmation',
+        done: credited || String(t?.stage || '').trim().toLowerCase() === 'completed' || status === 'success',
+      },
+      {key: 'withdrawn', title: 'Amount withdrawn', note: credited ? (creditedOn ? `Successfully transferred on ${creditedOn}` : 'Successfully transferred') : 'Processing…', done: credited},
+    ],
+  };
+}

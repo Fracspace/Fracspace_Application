@@ -11,7 +11,7 @@ import {CompStayScreen} from '@features/compstay';
 import {NotificationsScreen} from '@features/notifications';
 import {SavedScreen} from '@features/saved';
 import {PostcardScreen} from '@features/postcard';
-import {WalletScreen} from '@features/wallet';
+import {WalletScreen, WithdrawalDetailScreen} from '@features/wallet';
 import {CoOwnScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
 import {ListingScreen, PhotoViewerScreen, PropertyScreen} from '@features/property';
 import {BookScreen, BookingResultScreen} from '@features/book';
@@ -50,6 +50,7 @@ const OVERRIDES = {
   Transfer: withProviders(TransferScreen, {step: 'choose'}),
   BookingHistory: withProviders(PurchaseHistoryScreen),
   WalletAmount: withProviders(WalletScreen), // inside the Wallet tab (verified users; others still see ProfileVerification)
+  PaidSuccessfully: withProviders(WithdrawalDetailScreen), // one withdrawal from Wallet → History, params {tranDetail}
   Home: withProviders(ListingScreen), // property listing (params {details} ignored: the list comes from Redux)
   Property: withProviders(PropertyScreen), // params {details, Id}
   Book: withProviders(BookScreen), // params {property, Id}; pays through the legacy PaymentPage

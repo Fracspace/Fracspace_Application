@@ -529,7 +529,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="PaidSuccessfully"
-          component={PaidSuccessfully}
+          component={uiScreen('PaidSuccessfully', PaidSuccessfully)}
           options={{ headerShown: false }}
         />
 

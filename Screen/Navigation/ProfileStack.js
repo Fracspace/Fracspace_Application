@@ -27,7 +27,7 @@ export default function ProfileStack() {
         <Stack.Screen name="HelpSupport" component={HelpSupport} />
         <Stack.Screen name="ZeroValueWallet" component={ZeroValueWallet} />
         <Stack.Screen name="WalletAmount" component={WalletAmount} />
-        <Stack.Screen name="PaidSuccessfully" component={PaidSuccessfully} />
+        <Stack.Screen name="PaidSuccessfully" component={uiScreen('PaidSuccessfully', PaidSuccessfully)} />
         <Stack.Screen name='UploadDocuments' component={UploadDocuments} />
         <Stack.Screen name='CoinHistory' component={CoinHistory}/> */}
 

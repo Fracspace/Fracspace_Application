@@ -10,6 +10,7 @@ import {
   otpChannel,
   quartersOf,
   withdrawCap,
+  withdrawalDetailOf,
   withdrawalWindow,
 } from '../src/features/wallet/logic';
 
@@ -155,5 +156,27 @@ describe('new account validation', () => {
     expect(otpChannel('+919876543210')).toBe('sms');
     expect(otpChannel('+447700900000')).toBe('email');
     expect(otpChannel('')).toBe('email');
+  });
+});
+
+describe('withdrawalDetailOf (Paid successfully screen)', () => {
+  it('keeps the old screen\'s step rules', () => {
+    const d = withdrawalDetailOf({amount: '1', status: 'success', stage: 'processing', credited: true, initiatedAt: '2026-12-07T05:00:00Z', completedAt: '2026-12-08T06:00:00Z', bankName: 'HDFC Bank', accountMask: '••1234'});
+    expect(d).toMatchObject({amount: 1, withdrawnOn: '07 Dec 2026', account: 'HDFC Bank ••1234'});
+    expect(d.steps.map(s => s.done)).toEqual([true, true, true]);
+    expect(d.steps[2].note).toBe('Successfully transferred on 08 Dec 2026');
+  });
+
+  it('a pending request: nothing ticked, withdrawn still processing', () => {
+    const d = withdrawalDetailOf({amount: 5000, status: 'pending', stage: 'processing', initiatedAt: '2026-12-07T05:00:00Z'});
+    expect(d.steps.map(s => s.done)).toEqual([false, false, false]);
+    expect(d.steps[2].note).toBe('Processing…');
+  });
+
+  it('stage completed ticks processing only; missing fields stay quiet', () => {
+    expect(withdrawalDetailOf({stage: 'completed'}).steps.map(s => s.done)).toEqual([false, true, false]);
+    const empty = withdrawalDetailOf(undefined);
+    expect(empty).toMatchObject({amount: 0, withdrawnOn: null, account: null});
+    expect(empty.steps[0].note).toBeNull();
   });
 });
