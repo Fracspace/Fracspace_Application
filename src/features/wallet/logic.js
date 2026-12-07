@@ -179,8 +179,38 @@ const debitedState = d => (d === true ? 'withdrawn' : d === false ? 'pending' : 
  * when sent; without a per-property state a row follows the quarter's.
  * Quarters with no properties list the wallet's properties by name only.
  */
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * When a quarter ends, as a sortable number (year × 12 + month), from its
+ * name: "Aug – Nov 2025", "jun-aug’2025", "Aug-Nov'25" → Nov / Aug 2025.
+ * null when the name has no month and year ("Q3", "excess").
+ */
+export function quarterEndKey(name) {
+  const t = String(name || '').toLowerCase();
+  const months = t.match(/jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/g);
+  const y4 = t.match(/(19|20)\d{2}/g);
+  const y2 = t.match(/['’‘](\d{2})(?!\d)/);
+  const year = y4 ? Number(y4[y4.length - 1]) : y2 ? 2000 + Number(y2[1]) : null;
+  if (!months || year === null) {
+    return null;
+  }
+  return year * 12 + MONTHS.indexOf(months[months.length - 1]);
+}
+
+/**
+ * Quarterly payouts, OLDEST first. Sorted by the period in each quarter's
+ * name, so the order doesn't depend on the server's; if any name can't be
+ * read, the server's order (asked for oldest first) is kept.
+ */
 export function quartersOf(info) {
-  return (info?.quarterlyPayouts || []).map((q, i) => {
+  const raw = info?.quarterlyPayouts || [];
+  const keys = raw.map(q => quarterEndKey(q?.quarterName));
+  const order = raw.map((q, i) => i);
+  if (keys.length && keys.every(k => k !== null)) {
+    order.sort((a, b) => keys[a] - keys[b] || a - b);
+  }
+  return order.map(i => raw[i]).map((q, i) => {
     const state = debitedState(q.debited);
     const withdrawnAmount = numOrNull(q.withdrawnAmount);
     const leftOverAmount = numOrNull(q.leftOverAmount);

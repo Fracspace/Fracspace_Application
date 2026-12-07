@@ -8,6 +8,7 @@ import {
   groupHistory,
   limitMatters,
   otpChannel,
+  quarterEndKey,
   quartersOf,
   withdrawCap,
   withdrawalDetailOf,
@@ -178,5 +179,25 @@ describe('withdrawalDetailOf (Paid successfully screen)', () => {
     const empty = withdrawalDetailOf(undefined);
     expect(empty).toMatchObject({amount: 0, withdrawnOn: null, account: null});
     expect(empty.steps[0].note).toBeNull();
+  });
+});
+
+describe('quarter order (payouts list newest on top)', () => {
+  it('reads the end of the period from the name', () => {
+    expect(quarterEndKey('Aug – Nov 2025')).toBe(2025 * 12 + 10);
+    expect(quarterEndKey('jun-aug’2025')).toBe(2025 * 12 + 7);
+    expect(quarterEndKey("Dec-Feb'26")).toBe(2026 * 12 + 1);
+    expect(quarterEndKey('Q3')).toBeNull();
+    expect(quarterEndKey(null)).toBeNull();
+  });
+
+  it('sorts by period whatever order the server sends; the last is the newest', () => {
+    const info = {quarterlyPayouts: [{quarterName: 'Aug – Nov 2025', amount: 3}, {quarterName: 'Feb-May 2025', amount: 1}, {quarterName: 'May – Aug 2025', amount: 2}]};
+    expect(quartersOf(info).map(q => q.total)).toEqual([1, 2, 3]);
+  });
+
+  it('keeps the server order when a name has no period', () => {
+    const info = {quarterlyPayouts: [{quarterName: 'Aug – Nov 2025', amount: 3}, {quarterName: 'excess', amount: 9}, {quarterName: 'Feb-May 2025', amount: 1}]};
+    expect(quartersOf(info).map(q => q.total)).toEqual([3, 9, 1]);
   });
 });
