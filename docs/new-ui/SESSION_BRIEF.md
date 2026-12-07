@@ -44,7 +44,9 @@ It runs as sessions, one after another:
      - If an old call has no token-based replacement yet, keep it and list it in your report. Don't invent an endpoint.
      - Report the list of calls that still send email, so the backend can decide which app version stops sending it.
    - **Slide memory:** Home slide graphics still swing between 130 and 230 MB on Android (release build). Find what allocates (full-screen static SVGs re-rasterising, image sizes, off-screen slides still mounted) and bring it down without changing the look. Measure before and after with `adb shell dumpsys meminfo com.fracspace`.
-2. **Release 2, full check and store builds:** release builds on Android and iOS, a full pass through every screen (the user checks the flows), version bump, Play bundle and App Store archive. Uploading is the user's job.
+2. **Release 2, full check and store builds:** release builds on Android and iOS, a full pass through every screen (the user checks the flows), Play bundle and App Store archive. Uploading is the user's job.
+   - **Version: 2.4.0** (from 2.3.1): `versionName` and `versionCode` in `android/app/build.gradle`, `MARKETING_VERSION` and the build number in the iOS project. It ships through the Play Store and App Store, not OTA.
+   - No Stallion OTA bundle may target 2.4.0, or the store build runs that bundle instead of its own code (seen in Release 1).
 
 ## Code rules
 
