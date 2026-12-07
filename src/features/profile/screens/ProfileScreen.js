@@ -218,7 +218,7 @@ export function ProfileScreen() {
               ))}
             </View>
           ) : null}
-          {/* New e-KYC (dev builds while KYC_FLOW_ENABLED): not on the board, which only shows the Verified chip. */}
+          {/* New e-KYC (KYC_FLOW_ENABLED): not on the board, which only shows the Verified chip. */}
           {KYC_FLOW_ENABLED && !user?.verification ? <Row icon="shield" title="Verify your identity" chevron onPress={go('Kyc')} /> : null}
           <Row icon="clock" title="Purchase history" chevron onPress={go('BookingHistory')} />
           <Row icon="pin" title="Site visit history" chevron onPress={go('SiteHistory')} />

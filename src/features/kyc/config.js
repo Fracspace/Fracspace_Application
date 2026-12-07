@@ -1,7 +1,8 @@
 /**
- * Shows the new e-KYC flow in the Verification tab instead of the old
- * document upload. Dev builds only for now: the backend isn't deployed and the
- * owner hasn't decided how unverified customers move over (App Controls switch).
- * Release builds keep ProfileVerification.js exactly as it is.
+ * Shows the new e-KYC flow in the Wallet tab (labelled KYC) for customers who
+ * aren't verified and haven't uploaded documents the old way, and adds the
+ * "Verify your identity" row to Profile. On in every build since 2026-12-07
+ * (owner's decision). Customers who already uploaded documents keep the old
+ * ProfileVerification screen and its review message.
  */
-export const KYC_FLOW_ENABLED = __DEV__;
+export const KYC_FLOW_ENABLED = true;

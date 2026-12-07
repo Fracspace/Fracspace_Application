@@ -1,6 +1,6 @@
 // The Wallet tab ("VerificationOrWallet"). Verified customers get their
 // wallet, as before. Unverified ones who haven't sent documents the old way
-// get the new e-KYC while KYC_FLOW_ENABLED (dev builds for now); everyone else
+// get the new e-KYC (KYC_FLOW_ENABLED, on in every build); everyone else
 // keeps the legacy VerificationOrWallet (ProfileVerification) unchanged.
 import React from 'react';
 import {KYC_FLOW_ENABLED, KycScreen} from '@features/kyc';

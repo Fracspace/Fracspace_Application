@@ -1,5 +1,9 @@
-// Result: verified · under review · not approved, from kyc.status (parked
+// Result: verified · submitted · not approved, from kyc.status (parked
 // KycResult). Drawn as the board's "KYC completed!" card (.dlcard / .kdone).
+// Every check passing doesn't verify the account: our team still approves it
+// (users.verification). Until then the customer sees "submitted" with the old
+// flow's 1–2 working days promise (ProfileVerification), even when the checks
+// themselves came back verified.
 import React, {useEffect} from 'react';
 import {Linking, StyleSheet, View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue, withSpring} from 'react-native-reanimated';
@@ -9,7 +13,7 @@ import {K} from './parts';
 
 const VIEW = {
   verified: {icon: 'check', fg: K.ok, bg: 'rgba(110,231,160,0.14)', ring: 'rgba(110,231,160,0.06)', title: 'KYC completed!'},
-  pending_review: {icon: 'clock', fg: K.warn, bg: 'rgba(242,184,92,0.14)', ring: 'rgba(242,184,92,0.06)', title: 'Thanks! We’re reviewing'},
+  submitted: {icon: 'clock', fg: K.warn, bg: 'rgba(242,184,92,0.14)', ring: 'rgba(242,184,92,0.06)', title: 'We’ve received your details!'},
   rejected: {icon: 'info', fg: K.error, bg: 'rgba(255,154,142,0.14)', ring: 'rgba(255,154,142,0.06)', title: 'Not approved'},
 };
 
@@ -18,12 +22,27 @@ const LABELS = {pan: 'PAN', aadhaar: 'Aadhaar', bank: 'Bank'};
 export const contactSupport = () =>
   Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Profile verification')}`).catch(() => {});
 
-export function ResultPanel({kyc, userName}) {
-  const v = VIEW[kyc?.status];
-  const scale = useSharedValue(kyc?.status === 'verified' ? 0.6 : 1);
+/** verified (account approved) · submitted (checks done, waiting on our team) · rejected · null. */
+export function resultKind(kyc, accountVerified) {
+  switch (kyc?.status) {
+    case 'rejected':
+      return 'rejected';
+    case 'verified':
+      return accountVerified ? 'verified' : 'submitted';
+    case 'pending_review':
+      return 'submitted';
+    default:
+      return null;
+  }
+}
+
+export function ResultPanel({kyc, userName, accountVerified}) {
+  const kind = resultKind(kyc, accountVerified);
+  const v = VIEW[kind];
+  const scale = useSharedValue(kind === 'verified' ? 0.6 : 1);
   useEffect(() => {
     scale.value = withSpring(1, {damping: 9, stiffness: 140});
-  }, [kyc?.status, scale]);
+  }, [kind, scale]);
   const pop = useAnimatedStyle(() => ({transform: [{scale: scale.value}]}));
 
   if (!v) {
@@ -42,10 +61,17 @@ export function ResultPanel({kyc, userName}) {
       </Animated.View>
       <Text style={st.title}>{v.title}</Text>
 
-      {kyc.status === 'verified' ? (
+      {kind === 'verified' ? (
         <Text style={st.sub}>{name ? `Thank you, ${name}. ` : ''}You’re all set to start investing.</Text>
-      ) : kyc.status === 'pending_review' ? (
-        <Text style={st.sub}>Our team is checking your details. We’ll let you know as soon as it’s done.</Text>
+      ) : kind === 'submitted' ? (
+        <>
+          <Text style={st.sub}>
+            Verification is in progress and may take up to <Text style={st.subB}>1–2 working days</Text>.
+          </Text>
+          <Text style={[st.sub, st.subGap]}>
+            <Text style={st.subB}>Thank you{name ? `, ${name},` : ''}</Text> for your patience. You’ll be notified soon.
+          </Text>
+        </>
       ) : (
         <>
           {kyc.rejectionReason ? (
@@ -57,7 +83,7 @@ export function ResultPanel({kyc, userName}) {
         </>
       )}
 
-      {kyc.status !== 'rejected' && rows.length ? (
+      {kind !== 'rejected' && rows.length ? (
         <View style={st.sum}>
           {rows.map(([k, val], i) => (
             <View key={k} style={[st.row, i > 0 && st.div]}>
@@ -86,6 +112,8 @@ const st = StyleSheet.create({
   badge: {width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', borderWidth: 10},
   title: {fontFamily: fonts.bold, fontSize: 19, color: colors.white, marginTop: 16, textAlign: 'center'},
   sub: {fontFamily: fonts.regular, fontSize: 13, lineHeight: 19.5, color: colors.label, marginTop: 6, textAlign: 'center'},
+  subB: {fontFamily: fonts.bold, color: colors.ink},
+  subGap: {marginTop: 10},
   reason: {alignSelf: 'stretch', backgroundColor: 'rgba(255,154,142,0.08)', borderRadius: 14, padding: 14, marginTop: 16},
   reasonT: {fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: K.error, textAlign: 'center'},
   sum: {alignSelf: 'stretch', borderRadius: 16, backgroundColor: K.field, borderWidth: 1, borderColor: K.line, marginTop: 20, paddingHorizontal: 14},

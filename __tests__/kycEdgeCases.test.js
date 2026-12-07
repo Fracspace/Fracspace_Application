@@ -77,11 +77,11 @@ function Owner({children}) {
 
 let userSeq = 0;
 /** Each mount is a new account, so the shared KYC store starts empty. */
-function mount(element, {email} = {}) {
+function mount(element, {email, verified} = {}) {
   const nav = {navigate: jest.fn(), goBack: jest.fn()};
   global.__nav = nav;
   const ctx = {
-    globalState: {userEmail: email || `u${++userSeq}@test.in`, userName: 'Ananya', userDetails: {}},
+    globalState: {userEmail: email || `u${++userSeq}@test.in`, userName: 'Ananya', userDetails: verified ? {verification: true} : {}},
     setGlobalState: jest.fn(),
   };
   let tree;
@@ -263,13 +263,16 @@ describe('Overview', () => {
   });
 
   it.each([
-    ['pending_review', 'Thanks! We’re reviewing'],
-    ['verified', 'KYC completed!'],
-  ])('%s shows the result instead of the steps', async (status, title) => {
+    // Checks done but the account not approved yet: the 1–2 working days screen.
+    ['pending_review', false, 'We’ve received your details!'],
+    ['verified', false, 'We’ve received your details!'],
+    ['verified', true, 'KYC completed!'],
+  ])('%s (account verified: %s) shows the result instead of the steps', async (status, verified, title) => {
     api.getKyc.mockResolvedValue(kycOf({status, canRunChecks: false, nextStep: null}));
-    const {tree} = mount(<KycScreen />);
+    const {tree} = mount(<KycScreen />, {verified});
     await flush();
     expect(texts(tree)).toContain(title);
+    expect(texts(tree).includes('1–2 working days')).toBe(!verified);
     expect(texts(tree)).not.toContain('verified |');
     expect(texts(tree)).not.toContain('PAN verification');
   });
@@ -288,7 +291,7 @@ describe('Overview', () => {
     api.getKyc.mockResolvedValueOnce(kycOf({status: 'verified', canRunChecks: false}));
     const a = mount(<KycScreen />, {email: 'a@test.in'});
     await flush();
-    expect(texts(a.tree)).toContain('KYC completed!');
+    expect(texts(a.tree)).toContain('We’ve received your details!');
     act(() => a.tree.unmount());
     let resolveB;
     api.getKyc.mockReturnValueOnce(new Promise(r => (resolveB = r)));
@@ -618,7 +621,7 @@ describe('Result', () => {
     api.getKyc.mockReturnValue(new Promise(() => {}));
     const {tree} = mount(<KycScreen />, {email: 'e@test.in'});
     act(() => setKyc(kycOf({status: 'verified', canRunChecks: false, identity: {name: 'ANANYA RAO', panMasked: 'XXXXXX234D'}})));
-    expect(texts(tree)).toContain('Thank you, Ananya.');
+    expect(texts(tree)).toContain('Thank you, Ananya, for your patience');
     expect(texts(tree)).toContain('XXXXXX234D');
   });
 });

@@ -127,8 +127,8 @@ it('walks PAN → Aadhaar → bank to the result', async () => {
   await press(tree, 'Verify with ₹1'); // resolves once the mock bank answers
   await sleep(100);
   t = texts(tree);
-  expect(t).toContain('KYC completed!');
-  expect(t).toContain('Thank you, Ananya.');
+  expect(t).toContain('We’ve received your details!');
+  expect(t).toContain('Thank you, Ananya, for your patience');
   expect(t).toContain('XXXXXX234F');
   expect(t).toContain('XXXX XXXX 7302');
   expect(t).toContain('XXXXXX1191 · YES BANK');

@@ -274,7 +274,7 @@ export function KycScreen({tab = false}) {
           </View>
         ) : finished ? (
           <View style={[st.body, st.result]}>
-            <ResultPanel kyc={kyc} userName={globalState?.userName} />
+            <ResultPanel kyc={kyc} userName={globalState?.userName} accountVerified={!!globalState?.userDetails?.verification} />
             {kyc.status !== 'rejected' ? photoCard : null}
           </View>
         ) : (
