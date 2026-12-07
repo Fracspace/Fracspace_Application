@@ -1,15 +1,18 @@
 // `recommended`: HomeV3B's coverflow of property cards (`.car` / `.cc.pqcard`).
-// Swipe or tap a side card to move; tap the front card to open the property.
+// Swipe or tap a side card to move; tap the front card to open the board's
+// property overlay (`.pd`): a peek card that swipes between these properties
+// and becomes the full property page when scrolled (features/property PropertyPeek).
 // Props: title (≤32), limit (3–10, default 6), variant carousel | grid.
 import React, {useCallback, useMemo} from 'react';
 import {Image, Pressable, StyleSheet, View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
-import {Icon, PressScale, Reveal, Text, colors, fonts, ls, spacing} from '@ui';
+import {useNavigation} from '@react-navigation/native';
+import {Icon, PressScale, Reveal, Text, colors, fonts, ls, spacing, useOverlay} from '@ui';
 import {SectionHead} from '../components/SectionHead';
 import {ComingSoon} from '../components/ComingSoon';
 import {useHomeNav, useProperties, useSaved} from '../hooks';
-import {recommendedOf} from '../logic';
+import {propertyTarget, recommendedOf} from '../logic';
 
 const CARD_W = 272;
 const CARD_H = 376;
@@ -162,7 +165,11 @@ export function RecommendedSection({props, state, onTap}) {
   const {forSale} = useProperties();
   const {openProperty, openListing} = useHomeNav();
   const saved = useSaved();
+  const nav = useNavigation();
+  const overlay = useOverlay();
   const cards = useMemo(() => recommendedOf(forSale, props.limit), [forSale, props.limit]);
+  // Altaira keeps its own flagship screen, so it isn't one of the swipeable pages.
+  const pages = useMemo(() => cards.filter(c => propertyTarget(c.raw).name === 'Property').map(c => c.raw), [cards]);
   const title = props.title || 'Recommended';
 
   if (state === 'coming_soon') {
@@ -173,7 +180,12 @@ export function RecommendedSection({props, state, onTap}) {
   }
   const open = c => {
     onTap?.(`property:${c.id}`);
-    openProperty(c.raw);
+    const at = pages.indexOf(c.raw);
+    if (at < 0) {
+      openProperty(c.raw);
+      return;
+    }
+    overlay.open('PropertyPeek', {list: pages, index: at}, nav);
   };
   const all = () => {
     onTap?.('listing');

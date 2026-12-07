@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Share} from 'react-native';
 import {useDispatch, useSelector} from 'react-redux';
+import {useToast} from '@ui';
 import {refrerLink, trackEvent} from '@legacy/index';
 import {fetchProperty, fetchRates} from './api';
 
@@ -43,6 +44,20 @@ export function useRates(wanted) {
     };
   }, [wanted, fx]);
   return {rates: fx?.rates || null, stale: !!fx?.stale, failed};
+}
+
+/** The Breakdown's INR / USD switch; falls back to INR (with a toast) when the rates can't load. */
+export function useCurrency() {
+  const toast = useToast();
+  const [currency, setCurrency] = useState('INR');
+  const {rates, stale, failed} = useRates(currency === 'USD');
+  useEffect(() => {
+    if (failed && currency === 'USD') {
+      setCurrency('INR');
+      toast('Couldn’t load exchange rates. Showing INR.');
+    }
+  }, [failed, currency, toast]);
+  return {currency, setCurrency, rates, ratesStale: stale};
 }
 
 /**

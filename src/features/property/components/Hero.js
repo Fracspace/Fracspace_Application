@@ -36,8 +36,9 @@ function GlassChip({children, onPress, label}) {
 /**
  * `scrollY` is the page's scroll offset: the hero moves down with it so it
  * looks pinned while the sheet slides over (CSS `position: sticky`).
+ * `swipe` false stops the photo paging (Home's peek card swipes between properties instead).
  */
-export function Hero({images, video, city, scrollY, onOpenPhoto}) {
+export function Hero({images, video, city, scrollY, onOpenPhoto, swipe = true}) {
   const {width} = useWindowDimensions();
   const reduced = useReducedMotion();
   const focused = useIsFocused();
@@ -75,6 +76,7 @@ export function Hero({images, video, city, scrollY, onOpenPhoto}) {
             data={photos}
             horizontal
             pagingEnabled
+            scrollEnabled={swipe}
             bounces={false}
             showsHorizontalScrollIndicator={false}
             keyExtractor={(u, i) => `${i}:${u}`}

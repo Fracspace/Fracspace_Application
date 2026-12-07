@@ -23,4 +23,5 @@ export {RowGroup, Row} from './patterns/RowGroup';
 export {ToastProvider, useToast} from './patterns/Toast';
 export {OtpSheet, maskDestination} from './patterns/OtpSheet';
 export {ConfirmDialog} from './patterns/ConfirmDialog';
+export {OverlayProvider, useOverlay} from './patterns/Overlay';
 export {BottomSheetModalProvider as SheetProvider} from '@gorhom/bottom-sheet';

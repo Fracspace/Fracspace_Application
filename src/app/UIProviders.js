@@ -1,10 +1,15 @@
-// App-wide hosts for the new UI's bottom sheets and toasts. Mounted once in
-// App.js inside the NavigationContainer, so a sheet opened from any screen
-// (tab screens included) draws above the floating tab bar.
+// App-wide hosts for the new UI's bottom sheets, toasts and full-window
+// overlays. Mounted once in App.js inside the NavigationContainer, so a sheet
+// opened from any screen (tab screens included) draws above the floating tab
+// bar. Overlays draw above the tab bar too, but under sheets and toasts.
 import React from 'react';
 import {SafeAreaProvider, initialWindowMetrics} from 'react-native-safe-area-context';
-import {SheetProvider, ToastProvider} from '@ui';
+import {OverlayProvider, SheetProvider, ToastProvider} from '@ui';
+import {PropertyPeek} from '@features/property';
 import {NEW_UI} from './config';
+
+// Overlays opened by name with useOverlay().open(name, params, navigation).
+const OVERLAYS = {PropertyPeek};
 
 export default function UIProviders({children}) {
   if (!NEW_UI) {
@@ -13,7 +18,9 @@ export default function UIProviders({children}) {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <SheetProvider>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <OverlayProvider views={OVERLAYS}>{children}</OverlayProvider>
+        </ToastProvider>
       </SheetProvider>
     </SafeAreaProvider>
   );
