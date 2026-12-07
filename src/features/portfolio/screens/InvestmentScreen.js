@@ -96,16 +96,23 @@ function Anniversary({name, since, years, earned}) {
 }
 
 function StatusCard({pct}) {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0)) / 100;
+  const [trackW, setTrackW] = useState(0);
   const w = useSharedValue(0);
   useEffect(() => {
-    w.value = withDelay(200, withTiming(pct / 100, {duration: 1200, easing: E.out}));
-  }, [pct, w]);
-  const fill = useAnimatedStyle(() => ({width: `${w.value * 100}%`}));
+    w.value = withDelay(200, withTiming(p, {duration: 1200, easing: E.out}));
+  }, [p, w]);
+  // The gradient has a fixed size (the final fill) and an animated clip
+  // reveals it. On iOS a gradient inside a view whose width animates kept its
+  // first (zero) size, so the bar showed no colour.
+  const fill = useAnimatedStyle(() => ({width: w.value * trackW}));
   return (
     <GlassCard inset style={styles.statusCard}>
-      <View style={styles.track}>
+      <View style={styles.track} onLayout={e => setTrackW(e.nativeEvent.layout.width)}>
         <Animated.View style={[styles.fillWrap, fill]}>
-          <LinearGradient colors={['#A2A2A2', colors.ink]} start={{x: 0, y: 0}} end={{x: 1, y: 0}} style={StyleSheet.absoluteFill} />
+          {trackW > 0 && p > 0 ? (
+            <LinearGradient colors={['#A2A2A2', colors.ink]} start={{x: 0, y: 0}} end={{x: 1, y: 0}} style={[styles.fillGrad, {width: trackW * p}]} />
+          ) : null}
         </Animated.View>
       </View>
       <View style={styles.stages}>
@@ -424,6 +431,7 @@ const styles = StyleSheet.create({
   statusCard: {padding: 18},
   track: {height: 6, borderRadius: 3, backgroundColor: colors.borderSoft, overflow: 'hidden'},
   fillWrap: {height: 6, borderRadius: 3, overflow: 'hidden'},
+  fillGrad: {height: 6, borderRadius: 3},
   stages: {flexDirection: 'row', gap: 4, marginTop: 18},
   stage: {flex: 1, alignItems: 'center', gap: 6},
   stageDot: {width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.whiteA(0.14), backgroundColor: colors.glassMid},
