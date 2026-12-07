@@ -1,7 +1,9 @@
 // Home's property detail overlay (board HomeV3B `.pd`). It opens as a peek
 // card (`.pd.peek`) over a dark scrim, with the previous / next property
 // peeking at the sides (`.pdnb`): swipe the card left / right to move between
-// the recommended properties. Scrolling the card down (> 24) turns it into the
+// the recommended properties. The neighbours are drawn as preview cards (photo
+// + sheet head) that follow the finger and settle on the UI thread; the real
+// page then takes over on top of the matching preview, so nothing flashes. Scrolling the card down (> 24) turns it into the
 // full property page (`.pd.full`); scrolling back to the top (≤ 4) turns it
 // back into the card. Hosted by the app-wide overlay host (@ui useOverlay), so
 // it covers the tab bar while sheets and toasts still draw above it.
@@ -10,7 +12,7 @@
 // scaled down to the board's card width ((W - 28) / W) and moved down; full is
 // scale 1. Only transforms, radius and opacity animate on the page itself.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {BackHandler, StyleSheet, View, useWindowDimensions} from 'react-native';
+import {BackHandler, Image, StyleSheet, View, useWindowDimensions} from 'react-native';
 import Animated, {
   Easing,
   Extrapolation,
@@ -34,7 +36,7 @@ import {trackEvent} from '@legacy/index';
 import {useSaved} from '@features/home';
 import {HERO_H, Hero} from './Hero';
 import {EnquireSheet} from './EnquireSheet';
-import {DetailBody, ShareIcon, barStyle, bookProperty, sheetStyle, useRise} from './DetailBody';
+import {DetailBody, ShareIcon, SheetHead, barStyle, bookProperty, sheetStyle, useRise} from './DetailBody';
 import {fetchProperty} from '../api';
 import {useCurrency, useShareProperty} from '../hooks';
 import {toDetail} from '../logic';
@@ -44,9 +46,48 @@ const PD_OUT = Easing.bezierFn(0.4, 0, 0.2, 1);
 const MODE_MS = 450; // top/left/right/border-radius .45s
 const IN_MS = 600; // pdIn
 const OUT_MS = 380; // pdOut
-const SWIPE_MIN = 60; // pdUp: |dx| ≥ 60 and |dx| ≥ 1.4 |dy|
-const NB_W = 300; // .pdnb
-const NB_H = 420;
+const SWIPE_MIN = 60; // pdUp: |dx| ≥ 60 and |dx| ≥ 1.4 |dy| (or a flick)
+const SWIPE_MS = 420;
+const GAP = 6; // on screen, between the peek card and its neighbours (they show 8px at the edges)
+const KB_START = 1.12; // Hero's Ken Burns starts at this scale
+
+/** One card position in the pager: `k` is its absolute place, `pos` the (float) current one. */
+function Slot({k, pos, m, pitch, radius, width, height, clear, children}) {
+  const a = useAnimatedStyle(() => {
+    const off = k - pos.value;
+    const far = Math.min(1, Math.abs(off));
+    const r = radius * (1 - m.value);
+    return {
+      transform: [{translateX: off * pitch}],
+      // neighbours at .55 (.pdnb), gone on the full page
+      opacity: 1 - far * (0.45 + 0.55 * m.value),
+      borderTopLeftRadius: r,
+      borderTopRightRadius: r,
+    };
+  });
+  return (
+    <Animated.View style={[styles.slot, clear && styles.clear, {width, height}, a]} pointerEvents="box-none">
+      {children}
+    </Animated.View>
+  );
+}
+
+/** A property's card as the page draws it at the top: photo, shade, sheet head. */
+function Preview({raw, width, height, saved}) {
+  const d = useMemo(() => toDetail(raw), [raw]);
+  const img = d.images[0];
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View style={[styles.pvHero, {width}]}>
+        {img ? <Image source={{uri: img}} style={styles.pvImg} resizeMode="cover" resizeMethod="resize" /> : null}
+        <LinearGradient colors={['rgba(17,17,19,0.5)', 'rgba(17,17,19,0)', 'rgba(17,17,19,0)', 'rgba(17,17,19,0.7)']} locations={[0, 0.22, 0.6, 1]} style={StyleSheet.absoluteFill} />
+      </View>
+      <View style={[styles.sheet, {minHeight: height}]}>
+        <SheetHead d={d} saved={saved} />
+      </View>
+    </View>
+  );
+}
 
 /** The list item straight away, then getPropertyById (kept per id while the overlay is open). */
 function useDetailRaw(item) {
@@ -106,13 +147,13 @@ function Skeleton({width}) {
 }
 
 /** One property's page inside the card (remounted per property, so it starts at the top). */
-function Page({d, m, fullSV, setFull, full, extraBottom, onClose, onPhoto, onShare, saved, currency}) {
+function Page({d, m, fullSV, setFull, full, rise, extraBottom, onClose, onPhoto, onShare, saved, currency}) {
   const insets = useSafeAreaInsets();
   const {height: viewportH} = useWindowDimensions();
   const scrollY = useSharedValue(0);
   const contentRef = useRef(null);
   const [collapsed, setCollapsed] = useState(false);
-  const sheetRise = useRise(150);
+  const sheetRise = useRise(150, 60, 700, rise);
 
   const onScroll = useAnimatedScrollHandler(e => {
     const y = e.contentOffset.y;
@@ -152,7 +193,7 @@ function Page({d, m, fullSV, setFull, full, extraBottom, onClose, onPhoto, onSha
       <RevealScope scrollY={scrollY} contentRef={contentRef} viewportH={viewportH}>
         <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} bounces={false} overScrollMode="never">
           <View ref={contentRef} collapsable={false}>
-            <Hero images={d.images} video={d.video} city={d.city} scrollY={scrollY} onOpenPhoto={onPhoto} swipe={full} />
+            <Hero images={d.images} video={d.video} city={d.city} scrollY={scrollY} onOpenPhoto={onPhoto} swipe={full} clear />
             <Animated.View style={[styles.sheet, {paddingBottom: 120 + insets.bottom + extraBottom}, sheetRise]}>
               <DetailBody d={d} saved={saved} {...currency} />
             </Animated.View>
@@ -198,30 +239,33 @@ export function PropertyPeek({list, index: start = 0, onClose}) {
   const enquire = useRef(null);
 
   const n = list.length;
-  const [index, setIndex] = useState(Math.min(Math.max(0, start), Math.max(0, n - 1)));
+  // `abs` counts swipes without wrapping (so cards keep their places); the property is abs mod n.
+  const [abs, setAbs] = useState(Math.min(Math.max(0, start), Math.max(0, n - 1)));
+  const [swiped, setSwiped] = useState(false);
   const [full, setFull] = useState(false);
   const [skel, setSkel] = useState(true);
   const closing = useRef(false);
 
+  const at = k => ((k % n) + n) % n;
+  const index = at(abs);
   const item = list[index];
   const raw = useDetailRaw(item);
   const d = useMemo(() => (raw ? toDetail(raw) : null), [raw]);
-  const prevImg = n > 1 ? list[(index - 1 + n) % n]?.image?.Image1 : null;
-  const nextImg = n > 1 ? list[(index + 1) % n]?.image?.Image1 : null;
 
   // Peek geometry (.pd.peek .pds{top:46px;left:14px;right:14px;border-radius:26px 26px 0 0}).
   const S = (W - 28) / W;
   const T = Math.max(46, insets.top + 8);
   const cardH = Math.ceil(H / S); // scaled down it still reaches the bottom edge
   const radius = 26 / S;
+  const pitch = (W * S + GAP) / S; // card + gap, in the card's unscaled space
 
   const enter = useSharedValue(reduced ? 1 : 0); // pdIn / pdOut
   const fade = useSharedValue(1);
   const m = useSharedValue(0); // 0 peek → 1 full
   const fullSV = useSharedValue(false);
-  const drag = useSharedValue(0);
-  const slide = useSharedValue(1); // new property sliding in (pdsl / pdsr)
-  const dir = useSharedValue(1);
+  const pos = useSharedValue(abs); // pager position (float abs)
+  const from = useSharedValue(abs);
+  const busy = useSharedValue(false);
   const skelOp = useSharedValue(1);
 
   // pdSk: the skeleton covers the card for `ms`, then fades (timed on the UI thread).
@@ -282,17 +326,10 @@ export function PropertyPeek({list, index: start = 0, onClose}) {
     return () => sub.remove();
   }, [focused, close]);
 
-  const go = useCallback(
-    step => {
-      setIndex(i => (i + step + n) % n);
-      dir.value = step;
-      slide.value = 0;
-      drag.value = 0;
-      slide.value = withTiming(1, {duration: reduced ? 0 : MODE_MS, easing: PD});
-      hideSkel(650);
-    },
-    [n, dir, slide, drag, reduced, hideSkel],
-  );
+  const commit = useCallback(k => {
+    setSwiped(true);
+    setAbs(k);
+  }, []);
 
   const pan = useMemo(
     () =>
@@ -300,18 +337,31 @@ export function PropertyPeek({list, index: start = 0, onClose}) {
         .enabled(!full && n > 1)
         .activeOffsetX([-12, 12])
         .failOffsetY([-10, 10])
+        .onStart(() => {
+          from.value = Math.round(pos.value);
+        })
         .onUpdate(e => {
-          drag.value = e.translationX;
+          if (!busy.value) {
+            pos.value = from.value - e.translationX / (pitch * S);
+          }
         })
         .onEnd(e => {
-          const dx = e.translationX;
-          if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(e.translationY) * 1.4) {
-            drag.value = withTiming(0, {duration: 300, easing: PD});
+          if (busy.value) {
             return;
           }
-          runOnJS(go)(dx < 0 ? 1 : -1);
+          const dx = e.translationX;
+          const sideways = Math.abs(dx) >= Math.abs(e.translationY) * 1.4;
+          const step = sideways && (Math.abs(dx) >= SWIPE_MIN || Math.abs(e.velocityX) > 600) ? (dx < 0 ? 1 : -1) : 0;
+          const target = from.value + step;
+          busy.value = step !== 0;
+          pos.value = withTiming(target, {duration: reduced ? 0 : SWIPE_MS, easing: PD}, () => {
+            if (step !== 0) {
+              busy.value = false;
+              runOnJS(commit)(target);
+            }
+          });
         }),
-    [full, n, drag, go],
+    [full, n, from, pos, busy, pitch, S, reduced, commit],
   );
 
   // pdIn: clip-path inset(34% 15% 18% 15% round 28px) → inset(0 round 0).
@@ -334,17 +384,8 @@ export function PropertyPeek({list, index: start = 0, onClose}) {
   const scrim = useAnimatedStyle(() => ({backgroundColor: interpolateColor(m.value, [0, 1], ['rgba(0,0,0,0.82)', colors.bg])}));
   const card = useAnimatedStyle(() => {
     const k = m.value;
-    return {
-      transform: [{translateY: T * (1 - k)}, {scale: S + (1 - S) * k}],
-      borderTopLeftRadius: radius * (1 - k),
-      borderTopRightRadius: radius * (1 - k),
-    };
+    return {transform: [{translateY: T * (1 - k)}, {scale: S + (1 - S) * k}]};
   });
-  const content = useAnimatedStyle(() => ({
-    opacity: 0.4 + 0.6 * slide.value,
-    transform: [{translateX: drag.value + (1 - slide.value) * 0.7 * W * dir.value}],
-  }));
-  const sides = useAnimatedStyle(() => ({opacity: 0.55 * (1 - m.value)}));
   const bar = useAnimatedStyle(() => ({left: 24 - 12 * m.value, right: 24 - 12 * m.value}));
   const barRise = useRise(300, 60, 600);
   const skelStyle = useAnimatedStyle(() => ({opacity: skelOp.value}));
@@ -359,32 +400,38 @@ export function PropertyPeek({list, index: start = 0, onClose}) {
   return (
     <Animated.View style={[styles.clip, clip]} accessibilityViewIsModal>
       <Animated.View style={[styles.stage, {width: W, height: H}, unclip, scrim]}>
-        {prevImg ? <Animated.Image source={{uri: prevImg}} style={[styles.nb, {top: T + 24, left: 8 - NB_W}, sides]} resizeMethod="resize" /> : null}
-        {nextImg ? <Animated.Image source={{uri: nextImg}} style={[styles.nb, {top: T + 24, left: W - 8}, sides]} resizeMethod="resize" /> : null}
-
         <Animated.View style={[styles.card, {width: W, height: cardH}, card]}>
           <GestureDetector gesture={pan}>
-            <Animated.View style={[StyleSheet.absoluteFill, content]}>
-              <Page
-                key={d.id || index}
-                d={d}
-                m={m}
-                fullSV={fullSV}
-                setFull={setFull}
-                full={full}
-                extraBottom={cardH - H}
-                onClose={close}
-                onPhoto={openPhoto}
-                onShare={() => share(d.id)}
-                saved={saved}
-                currency={{currency: currency.currency, onCurrency: currency.setCurrency, rates: currency.rates, ratesStale: currency.ratesStale}}
-              />
-              {skel ? (
-                <Animated.View style={[StyleSheet.absoluteFill, skelStyle]} pointerEvents="none">
-                  <Skeleton width={W} />
-                </Animated.View>
-              ) : null}
-            </Animated.View>
+            <View style={StyleSheet.absoluteFill}>
+              {/* previews: the neighbours, and one under the current page so a swap never shows a gap */}
+              {(n > 1 ? [abs - 1, abs, abs + 1] : [abs]).map(k => (
+                <Slot key={k} k={k} pos={pos} m={m} pitch={pitch} radius={radius} width={W} height={cardH}>
+                  <Preview raw={list[at(k)]} width={W} height={cardH} saved={saved} />
+                </Slot>
+              ))}
+              <Slot k={abs} pos={pos} m={m} pitch={pitch} radius={radius} width={W} height={cardH} clear>
+                <Page
+                  key={`${abs}:${d.id}`}
+                  d={d}
+                  m={m}
+                  fullSV={fullSV}
+                  setFull={setFull}
+                  full={full}
+                  rise={!swiped}
+                  extraBottom={cardH - H}
+                  onClose={close}
+                  onPhoto={openPhoto}
+                  onShare={() => share(d.id)}
+                  saved={saved}
+                  currency={{currency: currency.currency, onCurrency: currency.setCurrency, rates: currency.rates, ratesStale: currency.ratesStale}}
+                />
+                {skel ? (
+                  <Animated.View style={[StyleSheet.absoluteFill, skelStyle]} pointerEvents="none">
+                    <Skeleton width={W} />
+                  </Animated.View>
+                ) : null}
+              </Slot>
+            </View>
           </GestureDetector>
         </Animated.View>
 
@@ -402,15 +449,11 @@ export function PropertyPeek({list, index: start = 0, onClose}) {
 const styles = StyleSheet.create({
   clip: {position: 'absolute', overflow: 'hidden'},
   stage: {position: 'absolute'},
-  nb: {position: 'absolute', width: NB_W, height: NB_H, borderRadius: 22},
-  card: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    overflow: 'hidden',
-    backgroundColor: colors.bg,
-    transformOrigin: 'center top',
-  },
+  card: {position: 'absolute', left: 0, top: 0, transformOrigin: 'center top'},
+  slot: {position: 'absolute', left: 0, top: 0, overflow: 'hidden', backgroundColor: colors.bg},
+  clear: {backgroundColor: 'transparent'},
+  pvHero: {height: HERO_H, overflow: 'hidden', backgroundColor: '#000'},
+  pvImg: {width: '100%', height: '100%', transform: [{scale: KB_START}]},
   sheet: {...sheetStyle, minHeight: HERO_H},
   ptop: {position: 'absolute', left: 16, right: 16, top: 0, flexDirection: 'row', justifyContent: 'space-between', zIndex: 6, elevation: 6},
   pmh: {

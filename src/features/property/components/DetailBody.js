@@ -19,15 +19,16 @@ export function ShareIcon({color = colors.white}) {
   );
 }
 
-/** Rises into place once on mount (`sheetRise`). */
-export function useRise(delay, dy = 60, duration = 700) {
+/** Rises into place once on mount (`sheetRise`); `enabled` false starts it in place. */
+export function useRise(delay, dy = 60, duration = 700, enabled = true) {
   const reduced = useReducedMotion();
-  const p = useSharedValue(reduced ? 1 : 0);
+  const still = reduced || !enabled;
+  const p = useSharedValue(still ? 1 : 0);
   useEffect(() => {
-    if (!reduced) {
+    if (!still) {
       p.value = withDelay(delay, withTiming(1, {duration, easing: SHEET}));
     }
-  }, [p, reduced, delay, duration]);
+  }, [p, still, delay, duration]);
   return useAnimatedStyle(() => ({opacity: p.value, transform: [{translateY: (1 - p.value) * dy}]}));
 }
 
@@ -48,7 +49,8 @@ export function bookProperty(nav, d, id, enquire) {
   nav.navigate('Book', {property: d.raw, Id: id || d.id});
 }
 
-export function DetailBody({d, saved, currency, onCurrency, rates, ratesStale}) {
+/** Grab handle + kicker, name and heart: the top of the sheet (also drawn on Home's swipe previews). */
+export function SheetHead({d, saved}) {
   const kicker = kickerOf(d);
   const hot = d.badges.find(b => b.key === 'hot');
   return (
@@ -64,6 +66,14 @@ export function DetailBody({d, saved, currency, onCurrency, rates, ratesStale}) 
         </View>
         {saved.canSave ? <HeartButton on={saved.liked.has(d.id)} name={d.name} size={44} onPress={() => saved.toggle(d.id)} style={styles.heart} /> : null}
       </View>
+    </>
+  );
+}
+
+export function DetailBody({d, saved, currency, onCurrency, rates, ratesStale}) {
+  return (
+    <>
+      <SheetHead d={d} saved={saved} />
       <LocationRow d={d} />
       <Description text={d.description} />
       <PropertyStatus d={d} />

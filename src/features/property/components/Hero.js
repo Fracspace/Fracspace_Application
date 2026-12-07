@@ -37,8 +37,9 @@ function GlassChip({children, onPress, label}) {
  * `scrollY` is the page's scroll offset: the hero moves down with it so it
  * looks pinned while the sheet slides over (CSS `position: sticky`).
  * `swipe` false stops the photo paging (Home's peek card swipes between properties instead).
+ * `clear`: no black backdrop while the photo loads (Home's peek has the same photo drawn underneath).
  */
-export function Hero({images, video, city, scrollY, onOpenPhoto, swipe = true}) {
+export function Hero({images, video, city, scrollY, onOpenPhoto, swipe = true, clear = false}) {
   const {width} = useWindowDimensions();
   const reduced = useReducedMotion();
   const focused = useIsFocused();
@@ -66,7 +67,7 @@ export function Hero({images, video, city, scrollY, onOpenPhoto, swipe = true}) 
   const photos = images.length ? images : [null];
 
   return (
-    <Animated.View style={[styles.hero, pin]}>
+    <Animated.View style={[styles.hero, clear && styles.clear, pin]}>
       {showVideo && video && focused ? (
         <Video source={videoSource(video)} style={StyleSheet.absoluteFill} resizeMode="cover" paused={false} muted repeat />
       ) : (
@@ -136,6 +137,7 @@ export function Hero({images, video, city, scrollY, onOpenPhoto, swipe = true}) 
 
 const styles = StyleSheet.create({
   hero: {height: HERO_H, overflow: 'hidden', backgroundColor: '#000'},
+  clear: {backgroundColor: 'transparent'},
   img: {width: '100%', height: '100%'},
   noImg: {backgroundColor: colors.bgRaised},
   dim: {backgroundColor: colors.bg},
