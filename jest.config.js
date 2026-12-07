@@ -5,4 +5,8 @@ module.exports = {
   transformIgnorePatterns: [
     'node_modules/(?!((jest-)?react-native|@react-native(-community)?|react-native-reanimated|react-native-worklets|@gorhom)/)',
   ],
+  // Session worktrees live in .claude/worktrees: without this Jest runs their
+  // copies of every test too (and warns about a duplicate package name).
+  modulePathIgnorePatterns: ['<rootDir>/.claude/'],
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/.claude/'],
 };

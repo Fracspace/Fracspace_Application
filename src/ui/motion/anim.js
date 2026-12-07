@@ -112,7 +112,9 @@ export function LoopGate({active, children}) {
  */
 export function useGateOn() {
   const gate = useContext(LoopActive);
-  const [on, setOn] = useState(gate.value);
+  // Starts off and takes the gate's state from the reaction's first run:
+  // reading gate.value here would read a shared value during render.
+  const [on, setOn] = useState(false);
   useAnimatedReaction(
     () => gate.value,
     (v, was) => {
