@@ -6,7 +6,7 @@ import {Button, GlassCard, Header, Screen, SegmentedTabs, Text, colors, fonts, s
 import {useSession} from '@hooks/useSession';
 import {inr} from '@utils/money';
 import {fetchWallet} from '../api';
-import {accountsOf, groupHistory, lastQuarterLabel, quartersOf, withdrawCap, withdrawalWindow} from '../logic';
+import {accountsOf, groupHistory, lastQuarterLabel, limitMatters, quartersOf, withdrawCap, withdrawalWindow} from '../logic';
 import {BalanceHero} from '../components/BalanceHero';
 import {HistoryList} from '../components/HistoryList';
 import {LimitBanner} from '../components/LimitBanner';
@@ -106,7 +106,7 @@ export function WalletScreen() {
 
           {globalState?.walletNote ? <WalletNote message={globalState?.noteMessage} /> : null}
 
-          {win.active && <LimitBanner win={win} onEnd={onWindowEnd} />}
+          {limitMatters(balance, win) && <LimitBanner win={win} onEnd={onWindowEnd} />}
 
           <View style={styles.tabs}>
             <SegmentedTabs options={TABS} value={tab} onChange={setTab} />

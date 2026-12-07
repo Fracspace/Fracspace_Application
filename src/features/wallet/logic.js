@@ -17,13 +17,19 @@ const isWithdrawal = t => t?.transactionType === 'withdrawal' || t?.type === 'wi
 // didn't count toward the limit. Prefer when it was asked for.
 const startedAt = t => Date.parse(t?.initiatedAt || t?.completedAt);
 
+// A withdrawal that failed or was turned down never left the wallet, so it
+// doesn't use up the limit (legacy counted it; owner's decision, 7 Dec 2026:
+// count pending + completed only).
+const DEAD = ['failed', 'rejected', 'cancelled', 'canceled', 'reversed'];
+const counts = t => !DEAD.includes(String(t?.status || '').trim().toLowerCase()) && !DEAD.includes(String(t?.stage || '').trim().toLowerCase());
+
 /**
  * The rolling 48-hour withdrawal window.
  * → {active, requested, left, endsAt, msLeft}
  */
 export function withdrawalWindow(transactions = [], now = Date.now()) {
   const recent = transactions
-    .filter(isWithdrawal)
+    .filter(t => isWithdrawal(t) && counts(t))
     .map(t => ({at: startedAt(t), amount: num(t.amount)}))
     .filter(t => Number.isFinite(t.at) && now - t.at < WINDOW_MS && now >= t.at)
     .sort((a, b) => a.at - b.at);
@@ -40,6 +46,14 @@ export function withdrawalWindow(transactions = [], now = Date.now()) {
     msLeft: Math.max(0, endsAt - now),
   };
 }
+
+/**
+ * Whether the 48-hr limit matters right now: a window is open AND what's left
+ * of the limit is less than the wallet balance. With ₹2,600 in the wallet the
+ * "₹99,999 left" banner is noise, so it hides (legacy shouldShowTimer:
+ * withdrawn + balance > limit).
+ */
+export const limitMatters = (balance, win) => !!win?.active && win.left < num(balance);
 
 /** Largest amount the user may request right now. */
 export const withdrawCap = (balance, win) => Math.max(0, Math.min(num(balance), win.left));

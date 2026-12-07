@@ -81,6 +81,9 @@ export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss,
       enablePanDownToClose={dismissible}
       snapPoints={snapPoints}
       enableDynamicSizing={!snapPoints}
+      // A sheet never grows over the status bar: tall content stops 12pt below
+      // it, and lists inside scroll instead (e.g. many bank accounts).
+      topInset={insets.top + 12}
       backdropComponent={backdrop}
       onDismiss={() => {
         setOpen(false);

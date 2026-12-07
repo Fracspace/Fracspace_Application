@@ -6,6 +6,7 @@ import {
   chip,
   clock,
   groupHistory,
+  limitMatters,
   otpChannel,
   quartersOf,
   withdrawCap,
@@ -40,6 +41,36 @@ describe('withdrawalWindow', () => {
   it('counts a pending request that has no completedAt yet', () => {
     const w = withdrawalWindow([{transactionType: 'withdrawal', amount: 100000, initiatedAt: iso(now - H)}], now);
     expect(w.left).toBe(0);
+  });
+  it('skips failed, rejected and cancelled withdrawals (they never left the wallet)', () => {
+    const w = withdrawalWindow(
+      [
+        {transactionType: 'withdrawal', amount: 40000, status: 'Failed', initiatedAt: iso(now - H)},
+        {transactionType: 'withdrawal', amount: 30000, status: 'success', stage: 'rejected', initiatedAt: iso(now - H)},
+        {transactionType: 'withdrawal', amount: 20000, status: 'cancelled', initiatedAt: iso(now - H)},
+        {transactionType: 'withdrawal', amount: 5000, status: 'pending', initiatedAt: iso(now - 2 * H)},
+      ],
+      now,
+    );
+    expect(w).toMatchObject({active: true, requested: 5000, left: 95000});
+  });
+});
+
+describe('limitMatters (when the 48-hr banner shows)', () => {
+  const win = withdrawalWindow([{transactionType: 'withdrawal', amount: 1, initiatedAt: iso(now - H)}], now);
+
+  it('hides when the balance is below what is left of the limit (₹1 withdrawn, ₹2,600 in the wallet)', () => {
+    expect(limitMatters(2600, win)).toBe(false);
+  });
+
+  it('shows when the limit is the tighter cap', () => {
+    expect(limitMatters(250000, win)).toBe(true);
+    expect(limitMatters('150000', withdrawalWindow([{transactionType: 'withdrawal', amount: 70000, initiatedAt: iso(now - H)}], now))).toBe(true);
+  });
+
+  it('never shows without a recent withdrawal', () => {
+    expect(limitMatters(500000, withdrawalWindow([], now))).toBe(false);
+    expect(limitMatters(500000, null)).toBe(false);
   });
 });
 

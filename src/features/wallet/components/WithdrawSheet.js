@@ -1,15 +1,21 @@
 // Withdraw sheet: amount → account (select, or add with OTP) → done.
 // Same server sequence as WalletAmount.js: SetPrimaryAccount if the chosen
 // account isn't primary, then RequestForWithdrawal. Adding an account sends an
-// OTP (SMS for +91 numbers, else email), verifies it, then saves the account (POST /users/me/wallet/bank-accounts).
+// OTP (SMS for +91 numbers, else email), verifies it, then saves the account
+// (POST /users/me/wallet/bank-accounts). Like the old app, a new account goes
+// straight on to the withdrawal, but first a confirm step names the account
+// that will be paid and made primary (owner, 7 Dec 2026; the old app never
+// made it primary, so the money could go to the old one). If that withdrawal
+// fails the account is already saved, so the user lands on the account list
+// with it selected and just submits again (no second OTP, no duplicate).
 import React, {forwardRef, useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Vibration, View} from 'react-native';
 import Animated, {FadeInRight, ZoomIn, useAnimatedStyle, useSharedValue, withSequence, withTiming} from 'react-native-reanimated';
-import {BottomSheetTextInput} from '@gorhom/bottom-sheet';
+import {BottomSheetScrollView, BottomSheetTextInput} from '@gorhom/bottom-sheet';
 import {Button, GlassCard, Icon, Pill, PressScale, Sheet, Text, colors, fonts, radii, useToast} from '@ui';
 import {inr} from '@utils/money';
 import {errorText, requestWithdrawal, sendAccountOtp, verifyAndAddAccount} from '../api';
-import {WITHDRAW_LIMIT, accountErrors, amountError, withdrawCap} from '../logic';
+import {WITHDRAW_LIMIT, accountErrors, amountError, limitMatters, withdrawCap} from '../logic';
 
 const QUICK = [5000, 10000, 15000];
 
@@ -98,7 +104,7 @@ function AmountStep({balance, win, amount, setAmount, onNext, onClose}) {
         ))}
       </View>
       <Text variant="caption" center style={[styles.limit, err && styles.bad]}>
-        48-hr limit {inr(WITHDRAW_LIMIT)} · {inr(win.left)} left
+        {limitMatters(balance, win) ? `48-hr limit ${inr(WITHDRAW_LIMIT)} · ${inr(win.left)} left` : `Up to ${inr(WITHDRAW_LIMIT)} per 48 hours`}
       </Text>
       {err ? (
         <Text style={styles.err} center>
@@ -192,7 +198,7 @@ function OtpStep({channel, onVerify, onResend, onBack, busy}) {
         placeholderTextColor="#3F3F46"
         accessibilityLabel="One-time code"
       />
-      <Button variant="block" title="Verify" disabled={otp.length !== 6} loading={busy} onPress={() => onVerify(otp)} style={styles.cta} />
+      <Button variant="block" title="Verify & add bank" disabled={otp.length !== 6} loading={busy} onPress={() => onVerify(otp)} style={styles.cta} />
       <Pressable onPress={onResend} disabled={busy} style={styles.resend} accessibilityRole="button">
         <Text style={styles.resendText}>Resend code</Text>
       </Pressable>
@@ -249,10 +255,11 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
     setBusy(true);
     try {
       await verifyAndAddAccount({phone, otp, account: pendingAcc});
-      toast('Account added');
-      await onAccountAdded?.();
+      toast('Bank account added');
       setSelected(pendingAcc.number);
-      setStep('account');
+      // Straight on to the withdrawal, after the user confirms the account.
+      setStep('confirm');
+      onAccountAdded?.();
     } catch (e) {
       toast(errorText(e, 'Incorrect code'));
     } finally {
@@ -260,12 +267,9 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
     }
   };
 
-  const submit = async () => {
-    if (inFlight.current) {
-      return;
-    }
-    const acc = accounts.find(a => a.number === selected);
-    if (!acc) {
+  /** Sets `acc` primary when it isn't, withdraws to it, shows the success step. */
+  const withdrawTo = async (acc, {onFail} = {}) => {
+    if (inFlight.current || !acc) {
       return;
     }
     inFlight.current = true;
@@ -276,11 +280,18 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
       setStep('done');
     } catch (e) {
       toast(errorText(e));
+      onFail?.();
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   };
+
+  const submit = () => withdrawTo(accounts.find(a => a.number === selected));
+
+  // The new account isn't primary yet: requestWithdrawal makes it primary first.
+  const newAcc = pendingAcc ? {number: pendingAcc.number, mask: `••${pendingAcc.number.slice(-4)}`, bank: pendingAcc.bank.trim(), name: pendingAcc.name.trim(), primary: false} : null;
+  const confirmNew = () => withdrawTo(newAcc, {onFail: () => setStep('account')});
 
   return (
     <Sheet ref={ref} onDismiss={reset} dismissible={!busy}>
@@ -296,11 +307,12 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
           <Text variant="label" style={styles.accLabel}>
             Bank account
           </Text>
-          <View style={styles.accList}>
+          {/* Many accounts scroll inside a capped box, so the sheet never grows past the screen. */}
+          <BottomSheetScrollView style={styles.accScroll} contentContainerStyle={styles.accList} nestedScrollEnabled showsVerticalScrollIndicator={accounts.length > 3}>
             {accounts.map(a => (
               <AccountRow key={a.number} acc={a} selected={selected === a.number} onPress={() => setSelected(a.number)} />
             ))}
-          </View>
+          </BottomSheetScrollView>
           <Pressable onPress={() => setStep('add')} style={styles.addLink} accessibilityRole="button">
             <View style={styles.plus}>
               <Text style={styles.plusText}>+</Text>
@@ -323,14 +335,38 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
 
       {step === 'otp' && <OtpStep channel={channel} busy={busy} onBack={() => setStep('add')} onVerify={verify} onResend={() => startAdd(pendingAcc)} />}
 
+      {step === 'confirm' && newAcc && (
+        <Animated.View entering={FadeInRight.duration(400)}>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, styles.flex]}>Confirm withdrawal</Text>
+            <Pill variant="tag" label={inr(amount)} />
+          </View>
+          <Text variant="small" color="muted" style={styles.otpText}>
+            You’ll get the money in this account:
+          </Text>
+          <View style={styles.confirmAcc}>
+            <AccountRow acc={newAcc} selected onPress={() => {}} />
+          </View>
+          <Text variant="caption" style={styles.timing}>
+            It also becomes your primary bank account for future withdrawals.
+          </Text>
+          <Button variant="block" title={busy ? 'Withdrawing…' : `Confirm & withdraw ${inr(amount)}`} loading={busy} onPress={confirmNew} style={styles.cta} />
+          <Pressable onPress={() => setStep('account')} disabled={busy} style={styles.resend} accessibilityRole="button">
+            <Text style={styles.resendText}>Choose another account</Text>
+          </Pressable>
+        </Animated.View>
+      )}
+
       {step === 'done' && doneInfo && (
         <View style={styles.done}>
           <Animated.View entering={ZoomIn.springify()} style={styles.doneCircle}>
             <Icon name="check" size={28} color="#0A2A18" strokeWidth={3} />
           </Animated.View>
           <Text style={styles.doneTitle}>Withdrawal requested</Text>
+          {/* The old app's wording, plus the account it goes to. */}
           <Text variant="small" color="muted" center style={styles.doneText}>
-            {inr(doneInfo.amount)} to {doneInfo.to}.{'\n'}Our team will process it in <Text style={styles.strong}>1–2 business days</Text>.
+            Your withdrawal request of <Text style={styles.strong}>{inr(doneInfo.amount)}</Text> is successfully submitted and will be credited to{' '}
+            <Text style={styles.strong}>{doneInfo.to}</Text> within <Text style={styles.strong}>2 business days</Text>.
           </Text>
           <Button
             variant="block"
@@ -364,7 +400,9 @@ const styles = StyleSheet.create({
   err: {fontFamily: fonts.regular, fontSize: 12, color: colors.negative, marginTop: 6, textAlign: 'center'},
   cta: {marginTop: 18},
   accLabel: {marginTop: 16, marginBottom: 10},
+  accScroll: {maxHeight: 270, flexGrow: 0},
   accList: {gap: 10},
+  confirmAcc: {marginTop: 12, marginBottom: 10},
   acc: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radii.md, backgroundColor: colors.bgRaised, borderWidth: 1.5, borderColor: colors.borderSoft},
   accOn: {borderColor: colors.white, backgroundColor: colors.whiteA(0.06)},
   bank: {width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(160,170,255,0.12)'},
