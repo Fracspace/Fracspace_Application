@@ -8,7 +8,7 @@ import {Screen, SectionHeader, Text, colors, fonts, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, inrOrText, inrShort} from '@utils/money';
-import {earningsSource, holdingsOf, incompleteText} from '../logic';
+import {earningsSource, holdingsOf} from '../logic';
 import {usePortfolio} from '../hooks';
 import {DiscoverCard, EmptyPortfolio, HoldingCard, PassportCard} from '../components/Cards';
 import {EarningsCard} from '../components/EarningsCard';
@@ -80,7 +80,6 @@ export function CoOwnScreen() {
           // can include holdings that aren't listed (asked in the backend spec).
           invested={investedTotal ? inrShort(investedTotal) : totals?.investedAmount != null ? inrShort(totals.investedAmount) : user?.investedAmount ? String(user.investedAmount) : null}
           earned={totals?.currentAmount != null ? inr(totals.currentAmount) : inrOrText(user?.currentAmount) || null}
-          incompleteNote={incompleteText(totals)}
         />
       </Animated.View>
 

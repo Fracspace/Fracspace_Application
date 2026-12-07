@@ -77,6 +77,7 @@ It runs as sessions, one after another:
 - **Missing and incomplete data:**
   - Hide any field that is `null` or missing, and never fill it in from another value.
   - When the backend marks data as incomplete (for example `earningsComplete: false` or `totals.unattributedPaid`), the screen must say the total is incomplete. It must not show a sum that looks final.
+  - **Exception (owner, 7 Dec 2026):** Portfolio shows no "₹X of your payouts isn't matched to a property" note. Don't add it back.
 - **Money:** fee, price and `booking` fields are for display only. Payment amounts and the payment flow stay exactly as they are.
 - **Old app versions:** the backend changes are additive, so old app versions keep working. Don't depend on removing a field.
 - **Tests:** map each response through a small function in the feature's `logic.js`, and test it with sample payloads, including null and missing fields.

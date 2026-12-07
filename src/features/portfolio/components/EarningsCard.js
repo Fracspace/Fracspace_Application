@@ -50,7 +50,7 @@ function Pager({dir, disabled, onPress}) {
   );
 }
 
-export function EarningsCard({rows, invested, earned, incompleteNote, title = 'Earnings', foot = true}) {
+export function EarningsCard({rows, invested, earned, title = 'Earnings', foot = true}) {
   const quarters = useMemo(() => quarterlySeries(rows), [rows]);
   const years = useMemo(() => yearlySeries(quarters), [quarters]);
   const [view, setView] = useState('q');
@@ -184,26 +184,11 @@ export function EarningsCard({rows, invested, earned, incompleteNote, title = 'E
           </View>
         </Animated.View>
       )}
-      {incompleteNote ? <IncompleteNote text={incompleteNote} /> : null}
     </GlassCard>
   );
 }
 
-/** Says a figure above is not final (earningsComplete: false / unattributedPaid). */
-export function IncompleteNote({text, style}) {
-  return (
-    <View style={[styles.inc, style]} accessibilityRole="text">
-      <Icon name="info" size={13} color={colors.goldDeep} strokeWidth={2.2} />
-      <Text variant="caption" style={styles.incText}>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  inc: {flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.hairline},
-  incText: {flex: 1, fontSize: 11, lineHeight: 15},
   flex: {flex: 1, minWidth: 0},
   faded: {opacity: 0.25},
   card: {padding: 18},

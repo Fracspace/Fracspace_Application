@@ -1,5 +1,4 @@
 // Pure portfolio helpers (no React, no network).
-import {inr} from '@utils/money';
 
 const num = v => {
   const s = String(v ?? '').replace(/[^\d.-]/g, '');
@@ -331,19 +330,6 @@ export function shortCity(location) {
     return parts[parts.length - 2];
   }
   return parts[0] || String(location || '').split(',')[0].trim();
-}
-
-/**
- * Why per-property earnings aren't final (earningsComplete: false or money
- * not matched to a property), or null when they are.
- */
-export function incompleteText(totals) {
-  if (!totals || totals.complete) {
-    return null;
-  }
-  return totals.unattributedPaid > 0
-    ? `${inr(totals.unattributedPaid)} of your payouts isn’t matched to a property yet, so per-property earnings are incomplete.`
-    : 'Some payouts aren’t matched to a property yet, so per-property earnings are incomplete.';
 }
 
 // ---- exit form ----------------------------------------------------------------

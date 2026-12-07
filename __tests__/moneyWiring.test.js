@@ -8,7 +8,6 @@ import {
   exitQuestionsOf,
   figuresFor,
   holdingsOf,
-  incompleteText,
   numOrNull,
   payoutRows,
   pctLabel,
@@ -87,10 +86,6 @@ describe('portfolioOf', () => {
     expect(portfolioOf({totals: {earningsComplete: true, unattributedPaid: 0}}).totals.complete).toBe(true);
     expect(portfolioOf({totals: {earningsComplete: true, unattributedPaid: 10}}).totals.complete).toBe(false);
     expect(portfolioOf({totals: {earningsComplete: false}}).totals.complete).toBe(false);
-    expect(incompleteText(p.totals)).toMatch(/₹526 of your payouts isn’t matched/);
-    expect(incompleteText(portfolioOf({totals: {earningsComplete: false}}).totals)).toMatch(/^Some payouts/);
-    expect(incompleteText({complete: true})).toBeNull();
-    expect(incompleteText(null)).toBeNull();
   });
 
   it('survives an empty, null or odd response', () => {
