@@ -192,15 +192,15 @@ describe('quarter order (payouts list newest on top)', () => {
     expect(quarterEndKey(null)).toBeNull();
   });
 
-  it('sorts by period whatever order the server sends; the last is the newest', () => {
+  it('lists quarters in the API\'s own order', () => {
     const info = {quarterlyPayouts: [{quarterName: 'Aug – Nov 2025', amount: 3}, {quarterName: 'Feb-May 2025', amount: 1}, {quarterName: 'May – Aug 2025', amount: 2}]};
-    expect(quartersOf(info).map(q => q.total)).toEqual([1, 2, 3]);
+    expect(quartersOf(info).map(q => q.total)).toEqual([3, 1, 2]);
   });
 
-  it('undated entries ("excess") go on the oldest side: listed last, never "Last quarter" (live order)', () => {
+  it('"Last quarter" is the newest dated quarter, never an undated "excess" (live data)', () => {
     const info = {quarterlyPayouts: [{quarterName: 'excess', amount: -31053}, {quarterName: "Mar-May'26", amount: 15123}, {quarterName: 'jun-aug’2025', amount: 1000}]};
     const q = quartersOf(info);
-    expect(q.map(x => x.name)).toEqual(['excess', 'jun-aug’2025', "Mar-May'26"]);
+    expect(q.map(x => x.name)).toEqual(['excess', "Mar-May'26", 'jun-aug’2025']);
     expect(lastQuarterLabel(q)).toBe('+₹15,123');
   });
 });

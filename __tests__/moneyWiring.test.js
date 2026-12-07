@@ -270,13 +270,13 @@ describe('wallet fields', () => {
       {quarterName: 'Q3', amount: 900, debited: null, properties: [{propertyName: 'A', amount: null, debited: null}, {propertyName: 'B'}]},
     ],
   };
-  // Looked up by name: quartersOf sorts by period (undated "Q3" first).
+  // Looked up by name, so the tests don't depend on the order.
   const all = quartersOf(INFO);
   const by = name => all.find(x => x.name === name);
   const q = [by('jun-aug’2025'), by("Mar-May'26"), by('Q3')];
 
-  it('orders by period, undated first (oldest side)', () => {
-    expect(all.map(x => x.name)).toEqual(['Q3', 'jun-aug’2025', "Mar-May'26"]);
+  it('keeps the API\'s order', () => {
+    expect(all.map(x => x.name)).toEqual(['jun-aug’2025', "Mar-May'26", 'Q3']);
   });
 
   it('reads per-property amount and debited', () => {
@@ -305,9 +305,9 @@ describe('wallet fields', () => {
     expect(quartersOf({quarterlyPayouts: [{}]})[0]).toMatchObject({name: '—', total: 0, state: null, partial: null, properties: []});
   });
 
-  it('labels the last quarter of the oldest-first list, signed', () => {
-    expect(lastQuarterLabel(quartersOf({quarterlyPayouts: [{amount: 1000}, {amount: 15123}]}))).toBe('+₹15,123');
-    expect(lastQuarterLabel(quartersOf({quarterlyPayouts: [{amount: 1000}, {quarterName: 'excess', amount: -31053}]}))).toBe('−₹31,053');
+  it('labels the newest dated quarter (else the first listed), signed', () => {
+    expect(lastQuarterLabel(quartersOf({quarterlyPayouts: [{quarterName: 'jun-aug’2025', amount: 1000}, {quarterName: "Mar-May'26", amount: 15123}]}))).toBe('+₹15,123');
+    expect(lastQuarterLabel(quartersOf({quarterlyPayouts: [{quarterName: 'excess', amount: -31053}, {amount: 1000}]}))).toBe('−₹31,053');
     expect(lastQuarterLabel([])).toBeNull();
   });
 

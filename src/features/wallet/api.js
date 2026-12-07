@@ -16,9 +16,9 @@ export const errorText = (e, fallback = 'Something went wrong. Please try again.
 
 export async function fetchWallet() {
   const [info, tx] = await Promise.all([
-    // oldest_first gives a guaranteed order ("Last quarter" = the last one);
-    // the screen lists them newest on top.
-    request('GET', '/users/me/wallet', {params: {sort: 'oldest_first'}, timeout: TIMEOUT_MS}).then(walletInfoOf),
+    // The API's default order, shown as-is (owner, 7 Dec 2026; the old app
+    // did the same).
+    request('GET', '/users/me/wallet', {timeout: TIMEOUT_MS}).then(walletInfoOf),
     request('GET', '/users/me/wallet/transactions', {timeout: TIMEOUT_MS}).then(walletTransactionsOf),
   ]);
   return {info, transactions: tx};

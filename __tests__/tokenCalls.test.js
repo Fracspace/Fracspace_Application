@@ -108,7 +108,7 @@ describe('wallet', () => {
     request.mockImplementation(async (m, p) => (p === '/users/me/wallet' ? {balance: 5} : {success: true, transactions: [{id: 't'}]}));
     expect(await fetchWallet()).toEqual({info: {balance: 5}, transactions: [{id: 't'}]});
     expect(request.mock.calls.map(c => [c[0], c[1], c[2].params])).toEqual([
-      ['GET', '/users/me/wallet', {sort: 'oldest_first'}],
+      ['GET', '/users/me/wallet', undefined],
       ['GET', '/users/me/wallet/transactions', undefined],
     ]);
   });

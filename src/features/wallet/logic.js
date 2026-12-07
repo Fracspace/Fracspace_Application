@@ -199,19 +199,11 @@ export function quarterEndKey(name) {
 }
 
 /**
- * Quarterly payouts, OLDEST first (the screen lists them newest on top).
- * Dated quarters are sorted by the period in their name, so the order doesn't
- * depend on the server's (it isn't chronological: a real account came back
- * "excess", "Mar-May'26", "jun-aug’2025"). Entries with no period, such as
- * "excess" adjustments, go on the oldest side, so they list last and "Last
- * quarter" is always the newest dated one. Ties keep the server's order.
+ * Quarterly payouts in the API's own order, as the old app showed them
+ * (owner, 7 Dec 2026: no re-sorting in the app).
  */
 export function quartersOf(info) {
-  const raw = info?.quarterlyPayouts || [];
-  const keys = raw.map(q => quarterEndKey(q?.quarterName));
-  const rank = i => (keys[i] === null ? -Infinity : keys[i]);
-  const order = raw.map((q, i) => i).sort((a, b) => rank(a) - rank(b) || a - b);
-  return order.map(i => raw[i]).map((q, i) => {
+  return (info?.quarterlyPayouts || []).map((q, i) => {
     const state = debitedState(q.debited);
     const withdrawnAmount = numOrNull(q.withdrawnAmount);
     const leftOverAmount = numOrNull(q.leftOverAmount);
@@ -234,9 +226,14 @@ export function quartersOf(info) {
   });
 }
 
-/** "Last quarter" on the balance card: the newest quarter (last in the oldest-first list), signed. */
+/**
+ * "Last quarter" on the balance card, signed: the newest dated quarter (by
+ * the period in its name), so an undated "excess" adjustment never shows
+ * there; the first one listed when none is dated.
+ */
 export function lastQuarterLabel(quarters) {
-  const last = quarters.length ? quarters[quarters.length - 1] : null;
+  const dated = quarters.filter(q => quarterEndKey(q.name) !== null);
+  const last = dated.length ? dated.reduce((a, b) => (quarterEndKey(b.name) > quarterEndKey(a.name) ? b : a)) : quarters[0] || null;
   if (!last) {
     return null;
   }
