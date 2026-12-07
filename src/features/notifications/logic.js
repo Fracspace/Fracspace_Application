@@ -6,9 +6,8 @@
 // newest first. `read` is this user's own read state; `unread` equals the
 // unread-count endpoint. buttonLink is the Android link, sourceLink the iOS one.
 // relatedTo is free text (no fixed category list yet).
-import {daysAgo, toDate} from '@utils/time';
+import {toDate} from '@utils/time';
 
-export const WINDOW_DAYS = 45; // the old screen only shows the last 45 days
 const ABODES = ['FRACSPACE ABODE-I', 'FRACSPACE ABODE-II'];
 
 /** Map the backend's free-text `relatedTo` to the board's 4 categories (best effort). */
@@ -47,9 +46,11 @@ export function notificationOf(n) {
 }
 
 /**
- * The list the screen shows: newest first, last 45 days. Property updates
- * for the Abodes are hidden unless the user owns both Abodes (the old
- * screen's rule).
+ * The list the screen shows: everything the server sends (it already drops
+ * expired ones), newest first; items without a date go last. The old app's
+ * 45-day window is gone (owner's decision, 7 Dec 2026). Property updates for
+ * the Abodes are hidden unless the user owns both Abodes (the old screen's
+ * rule).
  */
 export function notificationsOf(data, ownedProperties = []) {
   const list = Array.isArray(data?.notifications) ? data.notifications : Array.isArray(data) ? data : [];
@@ -58,8 +59,8 @@ export function notificationsOf(data, ownedProperties = []) {
   return list
     .filter(n => n && typeof n === 'object' && (ownsBoth || !ABODES.includes(n.relatedTo)))
     .map(notificationOf)
-    .filter(n => n && n.at && daysAgo(n.at) <= WINDOW_DAYS)
-    .sort((a, b) => b.at - a.at);
+    .filter(Boolean)
+    .sort((a, b) => (b.at ? b.at.getTime() : -Infinity) - (a.at ? a.at.getTime() : -Infinity));
 }
 
 /**

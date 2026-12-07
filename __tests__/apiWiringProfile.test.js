@@ -162,21 +162,21 @@ describe('site visits from /users/me/site-visits', () => {
     requestedAt: '2026-03-11T05:26:40.000Z',
   };
 
-  it('keeps the backend status (no past guess) and reads the old date string when visitAt is null', () => {
+  it('a Scheduled row whose old date string has gone by is Past when isPast is null (owner\'s rule, 7 Dec 2026)', () => {
     const v = toVisit(live, 0, now, true);
     expect(v).toMatchObject({
       key: live.id,
       id: live.id,
-      state: 'sch',
-      tab: 'sch',
-      label: 'Scheduled',
+      state: 'past',
+      tab: 'past',
+      label: 'Past',
       name: 'LAKEVIEW BY FRACSPACE CEYLON',
       image: 'https://cdn.example/image1.jpeg',
       propertyId: '663074e88c3bd1839dd17c35',
       date: '11 Mar 2026',
       time: '10:51 AM',
       inDays: '',
-      canCancel: true,
+      canCancel: false,
     });
   });
 
@@ -204,7 +204,7 @@ describe('site visits from /users/me/site-visits', () => {
   it('lists the live answer and skips junk', () => {
     const list = visitsOf([live, null, {...live, id: 'v2', status: 'Cancelled', visitAt: new Date(2026, 10, 1, 10).toISOString()}], now, true);
     expect(list.map(v => v.id)).toEqual(['v2', live.id]);
-    expect(countsOf(list)).toEqual({sch: 1, past: 0, cx: 1});
+    expect(countsOf(list)).toEqual({sch: 0, past: 1, cx: 1});
     expect(visitsOf(undefined, now, true)).toEqual([]);
   });
 

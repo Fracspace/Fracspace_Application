@@ -10,7 +10,7 @@ import {notificationsOf} from './logic';
 
 const TIMEOUT_MS = 10000;
 
-/** This user's notifications, newest first, last 45 days (notificationsOf). */
+/** This user's notifications, newest first (notificationsOf). */
 export async function fetchNotifications(ownedProperties = []) {
   return notificationsOf(await request('GET', '/users/me/notifications', {timeout: TIMEOUT_MS}), ownedProperties);
 }

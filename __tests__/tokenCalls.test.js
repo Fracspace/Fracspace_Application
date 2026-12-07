@@ -308,12 +308,17 @@ describe('site visit and stay requests', () => {
     expect(trackLead).not.toHaveBeenCalled();
   });
 
-  it('shows "Past" from isPast; null keeps the status as sent', () => {
+  it('shows "Past" from isPast; when isPast is null the date decides', () => {
     const row = {id: 'v1', status: 'Scheduled', visitAt: '2026-11-01T04:30:00.000Z', slot: 'morning'};
-    expect(toVisit({...row, isPast: true}, 0, new Date(2026, 11, 7), true)).toMatchObject({state: 'past', tab: 'past', label: 'Past', canCancel: false, inDays: ''});
-    expect(toVisit({...row, isPast: null}, 0, new Date(2026, 11, 7), true)).toMatchObject({state: 'sch', tab: 'sch', canCancel: true});
-    expect(toVisit({...row, isPast: false}, 0, new Date(2026, 11, 7), true)).toMatchObject({state: 'sch'});
-    expect(toVisit(row, 0, new Date(2026, 11, 7), true)).toMatchObject({state: 'sch'});
+    const now = new Date(2026, 11, 7);
+    expect(toVisit({...row, isPast: true}, 0, now, true)).toMatchObject({state: 'past', tab: 'past', label: 'Past', canCancel: false, inDays: ''});
+    // isPast null or missing: 1 Nov has gone by on 7 Dec, so it's past.
+    expect(toVisit({...row, isPast: null}, 0, now, true)).toMatchObject({state: 'past', canCancel: false});
+    expect(toVisit(row, 0, now, true)).toMatchObject({state: 'past'});
+    // isPast false always wins over the date.
+    expect(toVisit({...row, isPast: false}, 0, now, true)).toMatchObject({state: 'sch'});
+    // A future visit with isPast null stays scheduled and cancellable.
+    expect(toVisit({...row, visitAt: '2026-12-20T04:30:00.000Z', isPast: null}, 0, now, true)).toMatchObject({state: 'sch', tab: 'sch', canCancel: true});
     // A visited or cancelled row stays what it is.
     expect(toVisit({...row, status: 'Visited', isPast: true}, 0, new Date(2026, 11, 7), true)).toMatchObject({state: 'done', label: 'Completed'});
     expect(toVisit({...row, status: 'Cancelled', isPast: true}, 0, new Date(2026, 11, 7), true)).toMatchObject({state: 'cx'});
@@ -346,7 +351,7 @@ describe('notifications', () => {
     expect(notificationOf({_id: 'old', date: daysBack(0)}).id).toBe('old');
   });
 
-  it('lists newest first within 45 days and hides Abode updates unless both are owned', () => {
+  it('lists everything newest first (no 45-day window, undated last) and hides Abode updates unless both are owned', () => {
     const data = {
       notifications: [
         item({id: 'a', date: daysBack(3)}),
@@ -358,9 +363,9 @@ describe('notifications', () => {
       ],
       unread: 4,
     };
-    expect(notificationsOf(data).map(n => n.id)).toEqual(['b', 'a']);
+    expect(notificationsOf(data).map(n => n.id)).toEqual(['b', 'a', 'old', 'nodate']);
     const both = [{propertyDetails: {name: 'FRACSPACE ABODE-I'}}, {propertyDetails: {name: 'FRACSPACE ABODE-II'}}];
-    expect(notificationsOf(data, both).map(n => n.id)).toEqual(['b', 'abode', 'a']);
+    expect(notificationsOf(data, both).map(n => n.id)).toEqual(['b', 'abode', 'a', 'old', 'nodate']);
     expect(notificationsOf(null)).toEqual([]);
     expect(notificationsOf({notifications: null, unread: null})).toEqual([]);
   });

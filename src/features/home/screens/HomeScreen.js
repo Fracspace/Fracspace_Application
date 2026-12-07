@@ -42,11 +42,11 @@ function DevPreview() {
 }
 
 /**
- * Unread dot on the bell: any notification in the last 45 days not yet opened
+ * Unread dot on the bell: any notification not yet opened
  * (the list rule the Notifications screen shows). GET
  * /notifications/unread-count goes first: 0 means no dot without loading the
  * list. A count above 0 is checked against the list (GET
- * /users/me/notifications), because the list also hides old and Abode-only
+ * /users/me/notifications), because the list also hides Abode-only
  * items. If the count call fails, the list decides.
  */
 function useHasUnread(focused) {
