@@ -199,17 +199,18 @@ export function quarterEndKey(name) {
 }
 
 /**
- * Quarterly payouts, OLDEST first. Sorted by the period in each quarter's
- * name, so the order doesn't depend on the server's; if any name can't be
- * read, the server's order (asked for oldest first) is kept.
+ * Quarterly payouts, OLDEST first (the screen lists them newest on top).
+ * Dated quarters are sorted by the period in their name, so the order doesn't
+ * depend on the server's (it isn't chronological: a real account came back
+ * "excess", "Mar-May'26", "jun-aug’2025"). Entries with no period, such as
+ * "excess" adjustments, go on the oldest side, so they list last and "Last
+ * quarter" is always the newest dated one. Ties keep the server's order.
  */
 export function quartersOf(info) {
   const raw = info?.quarterlyPayouts || [];
   const keys = raw.map(q => quarterEndKey(q?.quarterName));
-  const order = raw.map((q, i) => i);
-  if (keys.length && keys.every(k => k !== null)) {
-    order.sort((a, b) => keys[a] - keys[b] || a - b);
-  }
+  const rank = i => (keys[i] === null ? -Infinity : keys[i]);
+  const order = raw.map((q, i) => i).sort((a, b) => rank(a) - rank(b) || a - b);
   return order.map(i => raw[i]).map((q, i) => {
     const state = debitedState(q.debited);
     const withdrawnAmount = numOrNull(q.withdrawnAmount);
@@ -233,7 +234,7 @@ export function quartersOf(info) {
   });
 }
 
-/** "Last quarter" on the balance card: the last quarter (oldest-first list), signed. */
+/** "Last quarter" on the balance card: the newest quarter (last in the oldest-first list), signed. */
 export function lastQuarterLabel(quarters) {
   const last = quarters.length ? quarters[quarters.length - 1] : null;
   if (!last) {

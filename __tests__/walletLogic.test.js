@@ -6,6 +6,7 @@ import {
   chip,
   clock,
   groupHistory,
+  lastQuarterLabel,
   limitMatters,
   otpChannel,
   quarterEndKey,
@@ -196,8 +197,10 @@ describe('quarter order (payouts list newest on top)', () => {
     expect(quartersOf(info).map(q => q.total)).toEqual([1, 2, 3]);
   });
 
-  it('keeps the server order when a name has no period', () => {
-    const info = {quarterlyPayouts: [{quarterName: 'Aug – Nov 2025', amount: 3}, {quarterName: 'excess', amount: 9}, {quarterName: 'Feb-May 2025', amount: 1}]};
-    expect(quartersOf(info).map(q => q.total)).toEqual([3, 9, 1]);
+  it('undated entries ("excess") go on the oldest side: listed last, never "Last quarter" (live order)', () => {
+    const info = {quarterlyPayouts: [{quarterName: 'excess', amount: -31053}, {quarterName: "Mar-May'26", amount: 15123}, {quarterName: 'jun-aug’2025', amount: 1000}]};
+    const q = quartersOf(info);
+    expect(q.map(x => x.name)).toEqual(['excess', 'jun-aug’2025', "Mar-May'26"]);
+    expect(lastQuarterLabel(q)).toBe('+₹15,123');
   });
 });

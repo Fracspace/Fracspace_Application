@@ -270,7 +270,14 @@ describe('wallet fields', () => {
       {quarterName: 'Q3', amount: 900, debited: null, properties: [{propertyName: 'A', amount: null, debited: null}, {propertyName: 'B'}]},
     ],
   };
-  const q = quartersOf(INFO);
+  // Looked up by name: quartersOf sorts by period (undated "Q3" first).
+  const all = quartersOf(INFO);
+  const by = name => all.find(x => x.name === name);
+  const q = [by('jun-aug’2025'), by("Mar-May'26"), by('Q3')];
+
+  it('orders by period, undated first (oldest side)', () => {
+    expect(all.map(x => x.name)).toEqual(['Q3', 'jun-aug’2025', "Mar-May'26"]);
+  });
 
   it('reads per-property amount and debited', () => {
     expect(q[0].state).toBe('pending');
