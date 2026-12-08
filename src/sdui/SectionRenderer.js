@@ -8,11 +8,11 @@ import {useLayout} from './useLayout';
 // Sections that sit flush with the top of the screen (no gap above).
 const FLUSH = new Set(['announcements']);
 
-const SectionSlot = memo(function SectionSlot({screen, section, Component, first}) {
+const SectionSlot = memo(function SectionSlot({screen, section, Component, first, afterHero}) {
   const onTap = useCallback(target => trackSectionTap(screen, section, target), [screen, section]);
   return (
     <SectionBoundary screen={screen} section={section} resetKey={`${section.id}:${section.state}`}>
-      <SectionContainer flush={first && FLUSH.has(section.type)}>
+      <SectionContainer flush={first && FLUSH.has(section.type)} tight={afterHero}>
         <Component props={section.props} state={section.state} section={section} onTap={onTap} />
       </SectionContainer>
     </SectionBoundary>
@@ -35,6 +35,13 @@ export function SectionRenderer({screen}) {
     [layout, screen],
   );
   return items.map(({section, Component}, i) => (
-    <SectionSlot key={section.id} screen={screen} section={section} Component={Component} first={i === 0} />
+    <SectionSlot
+      key={section.id}
+      screen={screen}
+      section={section}
+      Component={Component}
+      first={i === 0}
+      afterHero={i === 1 && FLUSH.has(items[0].section.type)}
+    />
   ));
 }

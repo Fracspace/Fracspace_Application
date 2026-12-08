@@ -25,7 +25,7 @@ import {SlideMedia} from '../components/SlideMedia';
 import {Seal} from '../components/Seal';
 import {useHomeNav} from '../hooks';
 
-const HERO_H = 470; // `.anx` height, header included
+const HERO_H = 458; // `.anx` height, header included (470 on the board; header moved up 12)
 const BLEED = 140; // the art runs on under the next section and fades out
 const RING_R = 22;
 const RING_C = 2 * Math.PI * RING_R; // 138.2
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
   hz: {position: 'absolute', bottom: 180, width: '40%', zIndex: 2},
   hzL: {left: 0},
   hzR: {right: 0},
-  copy: {position: 'absolute', left: 24, right: 24, bottom: 22, zIndex: 3, gap: 14},
+  copy: {position: 'absolute', left: 24, right: 24, bottom: 4, zIndex: 3, gap: 14},
   text: {alignItems: 'flex-start', gap: 10},
   kicker: {
     flexDirection: 'row',
