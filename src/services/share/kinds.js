@@ -4,6 +4,8 @@
 // both share the same link.
 
 const str = v => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim());
+// `shareImage` (backend, ~1200×630, under 300 KB) wins: the gallery photos
+// are phone originals (0.5–1.6 MB) and WhatsApp drops images that big.
 const first = list => (Array.isArray(list) ? list : Object.values(list || {})).find(u => typeof u === 'string' && /^https:\/\//i.test(u)) || null;
 // Names are often stored in capitals ("FRACSPACE ESTATE", "4-SUITE LUXURY
 // MANSION"): those read better as "Fracspace Estate" in a preview. Short
@@ -33,7 +35,7 @@ export function propertyShare(p, referralCode) {
     id,
     title: name || 'A property on Fracspace',
     description: facts ? `${facts}. Co-own it on Fracspace.` : 'Co-own a holiday home on Fracspace.',
-    image: first(p?.images) || first(p?.image),
+    image: first([p?.shareImage]) || first(p?.images) || first(p?.image),
     ...(code
       ? {
           route: 'property',
@@ -59,7 +61,7 @@ export function stayShare(stay) {
     id: str(stay?.slug || stay?.id),
     title: words(stay?.name) || 'A stay on Fracspace',
     description: [where, about].filter(Boolean).join(' · ') || 'Book a stay on Fracspace.',
-    image: photo || null,
+    image: first([stay?.shareImage]) || photo || null,
     message: `Check out ${str(stay?.name) || 'this stay'}${where ? ` in ${where}` : ''} on Fracspace.`,
     campaign: 'stay_share',
   };
@@ -73,7 +75,7 @@ export function concertShare(c) {
     id: str(c?.deepLinkSub1 || c?.id),
     title: title || 'An event on Fracspace',
     description: str(c?.subtitle) || str(c?.venue) || 'Live on Fracspace.',
-    image: c?.shareImage || c?.heroImage || c?.posterImage || null,
+    image: first([c?.shareImage, c?.heroImage, c?.posterImage]),
     message: title,
     campaign: 'concert_share',
   };

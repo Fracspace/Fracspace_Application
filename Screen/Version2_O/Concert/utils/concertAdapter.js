@@ -208,6 +208,7 @@ export function normalizeConcert(api) {
 
     // ---- media (backend has not seeded these yet — defaults carry it) ----
     heroImage: pick(media.heroImage, DEFAULTS.heroImage),
+    shareImage: pick(api.shareImage, media.shareImage, null),
     posterImage: pick(media.posterImage, DEFAULTS.posterImage, DEFAULTS.heroImage),
     gallery: Array.isArray(media.gallery) ? media.gallery : [],
     video: {

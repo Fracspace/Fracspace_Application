@@ -106,3 +106,10 @@ it('turns names stored in capitals into title case', () => {
   expect(s.description).toBe('4-Suite Luxury Mansion · Mansion / Farm Stay · Yeddumailaram, Shankarpalle, Telangana. Co-own it on Fracspace.');
   expect(propertyShare({_id: 'p5', name: 'x', Type: '3 BHK'}).description).toBe('3 BHK. Co-own it on Fracspace.');
 });
+
+it('uses the backend shareImage before the big gallery photos', () => {
+  expect(propertyShare({...RAW, shareImage: 'https://cdn/share.jpg'}).image).toBe('https://cdn/share.jpg');
+  expect(stayShare({slug: 's', name: 'S', shareImage: 'https://cdn/s-share.jpg', gallery: [{img: {uri: 'https://cdn/big.jpg'}}]}).image).toBe('https://cdn/s-share.jpg');
+  expect(concertShare({id: 'c', shareImage: 'https://cdn/c.jpg', heroImage: 'https://cdn/h.jpg'}).image).toBe('https://cdn/c.jpg');
+  expect(stayShare({slug: 's', shareImage: 'not-a-url', gallery: [{img: {uri: 'https://cdn/big.jpg'}}]}).image).toBe('https://cdn/big.jpg');
+});

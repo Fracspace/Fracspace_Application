@@ -211,6 +211,7 @@ export function toDetail(p) {
     mapLink: str(p?.GoogleMapLink),
     mapImage: str(p?.LocationImage) || null,
     images: imagesOf(p),
+    shareImage: str(p?.shareImage) || null,
     video: typeof p?.video?.Video1 === 'string' && p.video.Video1 ? p.video.Video1 : null,
     description: str(p?.Description),
     area: str(p?.area),

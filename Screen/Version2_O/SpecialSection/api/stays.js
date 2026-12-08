@@ -355,6 +355,7 @@ export function toStay(p) {
     address: p.location || p.address || '',
     city: p.city || cityOf(p.location),
     about: p.description || p.tagline || '',
+    shareImage: p.shareImage || null,
     gallery: gallery.length ? gallery : [{img: pic(p.image, images.balcony), alt: p.name}],
     tour: p.videoTour?.url
       ? {url: p.videoTour.url, thumb: p.videoTour.thumbnail, dur: mmss(p.videoTour.durationSec || 0), secs: p.videoTour.durationSec || 0}
