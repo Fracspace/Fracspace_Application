@@ -81,3 +81,10 @@ export const NEW_ROUTES = NEW_UI
       {name: 'Passport', component: withProviders(PassportScreen)}, // Co-own Passport (Home's fracspace://passport, Portfolio's passport card)
     ]
   : [];
+
+/**
+ * Routes that show a new (dark) screen when NEW_UI is on: their status bar
+ * needs white icons. App.js passes this to the legacy status bar helper, whose
+ * own list only knows the old screens (it gave the new Home black icons).
+ */
+export const NEW_UI_ROUTES = new Set(NEW_UI ? ['HomeV2', ...Object.keys(OVERRIDES), ...NEW_ROUTES.map(r => r.name)] : []);

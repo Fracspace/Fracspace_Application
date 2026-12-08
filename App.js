@@ -27,6 +27,7 @@ import './Screen/flags/flagStore'; // app flags: saved copy now, fresh copy in t
 // New UI (Variant B): sheet + toast hosts, a pass-through while NEW_UI is off.
 import UIProviders from './src/app/UIProviders';
 import { NEW_UI } from './src/app/config';
+import { NEW_UI_ROUTES } from './src/app/screens';
 import { OfflineScreen } from './src/app/OfflineScreen';
 import { useOnline, recheck } from './src/services/net';
 
@@ -600,7 +601,7 @@ const App = () => {
                 onReady={() => {
                   setNavReady(true);
                   routeNameRef.current = navigationRef.getCurrentRoute()?.name;
-                  applyStatusBarForRoute(routeNameRef.current);
+                  applyStatusBarForRoute(routeNameRef.current, NEW_UI_ROUTES.has(routeNameRef.current));
                   // The first screen (Home or Login) never triggers onStateChange.
                   trackScreen(routeNameRef.current);
                 }}
@@ -608,7 +609,7 @@ const App = () => {
                   const previousRouteName = routeNameRef.current;
                   const currentRouteName = navigationRef.getCurrentRoute()?.name;
                   // Status bar icons follow the screen's top colour (iOS, Android 15+).
-                  applyStatusBarForRoute(currentRouteName);
+                  applyStatusBarForRoute(currentRouteName, NEW_UI_ROUTES.has(currentRouteName));
                   if (currentRouteName && previousRouteName !== currentRouteName) {
                     trackScreen(currentRouteName);
                   }

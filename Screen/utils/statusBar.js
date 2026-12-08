@@ -60,10 +60,11 @@ const LIGHT_CONTENT_ROUTES = new Set([
 let stackEntry = null;
 
 /** Call with the focused route's name whenever navigation changes. */
-export function applyStatusBarForRoute(routeName) {
+// `dark`: the caller knows this route has a dark top (the new UI screens).
+export function applyStatusBarForRoute(routeName, dark = false) {
   if (!EDGE_TO_EDGE || !routeName) return;
   const props = {
-    barStyle: LIGHT_CONTENT_ROUTES.has(routeName) ? 'light-content' : 'dark-content',
+    barStyle: dark || LIGHT_CONTENT_ROUTES.has(routeName) ? 'light-content' : 'dark-content',
     animated: true,
   };
   if (stackEntry) {
