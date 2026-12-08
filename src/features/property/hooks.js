@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {Share} from 'react-native';
 import {useDispatch, useSelector} from 'react-redux';
 import {useToast} from '@ui';
 import {refrerLink, trackEvent} from '@legacy/index';
+import {propertyShare, shareLink} from '@services/share';
 import {fetchProperty, fetchRates} from './api';
 import {useReconnect} from '@hooks/useReconnect';
 
@@ -64,7 +64,8 @@ export function useCurrency() {
 
 /**
  * Share a property: the user's referral link when they have a code, else the
- * plain property link (same links and analytics as the old screen).
+ * plain property link (same routes and analytics as the old screen), with the
+ * property's own link preview. `d` is the toDetail model (or the raw API object).
  */
 export function useShareProperty() {
   const dispatch = useDispatch();
@@ -77,13 +78,14 @@ export function useShareProperty() {
     }
   }, [dispatch, referral?.referralCode]);
   return useCallback(
-    async id => {
-      trackEvent('share_property', {property_id: id});
-      const message = referral?.referralCode
-        ? `Invest smarter with Fracspace 🚀\nJoin using my link:\nhttps://fracspace.onelink.me/OVdL?deep_link_value=property&af_sub1=${referral.referralCode}&af_sub2=${id}`
-        : `🏠 A property was shared with you on Fracspace.\n\nTap below to view:\nhttps://fracspace.onelink.me/OVdL/oh6t4r97?deep_link_value=property_share&deep_link_sub1=${id}`;
+    async d => {
+      const args = propertyShare(d, referral?.referralCode);
+      if (!args.id) {
+        return;
+      }
+      trackEvent('share_property', {property_id: args.id});
       try {
-        await Share.share({message});
+        await shareLink(args);
       } catch (e) {
         // dismissed
       }

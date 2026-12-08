@@ -9,7 +9,6 @@ import {
   Linking,
   ScrollView,
   Alert,
-  Share,
   Modal,
   TextInput,
   KeyboardAvoidingView,
@@ -62,6 +61,7 @@ import GradientView from './components/GradientView';
 import { ApartmentLogo, AreaLogo } from './Version2_O/assets';
 import HighlightCarousel from './components/propertyDEtails.js/LocationHighlight';
 import analytics from '@react-native-firebase/analytics';
+import { propertyShare, shareLink } from '../src/services/share';
 import CardConverter from './components/CardConverter';
 import Animated, {
   useSharedValue,
@@ -381,31 +381,14 @@ useEffect(() => {
     handleReview();
   }, []);
 
+  // Referral link when the user has a code, else the plain property link
+  // (both routed by App.js), with this property's own link preview.
   const shareReferral = async (propertyId) => {
     try {
       analytics().logEvent('share_property', {
         property_id: propertyId
       });
-      if (referralData?.referralCode) {
-        const link =
-          `https://fracspace.onelink.me/OVdL` +
-          `?deep_link_value=property` +
-          `&af_sub1=${referralData.referralCode}` +
-          `&af_sub2=${propertyId}`;
-        await Share.share({
-          message: `Invest smarter with Fracspace 🚀\nJoin using my link:\n${link}`,
-        });
-      } else {
-        // No referral code (guest, or the referral call failed): fall back to
-        // the plain property share link, which App.js also handles.
-        const link =
-          `https://fracspace.onelink.me/OVdL/oh6t4r97` +
-          `?deep_link_value=property_share` +
-          `&deep_link_sub1=${propertyId}`;
-        await Share.share({
-          message: `🏠 A property was shared with you on Fracspace.\n\nTap below to view:\n${link}`,
-        });
-      }
+      await shareLink(propertyShare({ ...PropertiesArray, _id: propertyId }, referralData?.referralCode));
     } catch (err) {
       console.log('Share error:', err);
     }

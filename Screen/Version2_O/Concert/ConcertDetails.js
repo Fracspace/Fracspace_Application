@@ -12,7 +12,6 @@ import {
   Dimensions,
   Image,
   Platform,
-  Share,
   StatusBar,
   StyleSheet,
   Text,
@@ -39,6 +38,7 @@ import { normalizeSection } from './utils/concertAdapter';
 import { GetConcertSection } from '../../Services/UserApi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { hasRegisteredConcert } from './utils/concertInterestStore';
+import { concertShare, shareLink } from '../../../src/services/share';
 
 const { width, height } = Dimensions.get('window');
 const HERO_H = Math.round(height * 0.42);
@@ -213,10 +213,8 @@ export default function ConcertDetails() {
   }, [navigation]);
 
   const onShare = useCallback(() => {
-    // TODO: wire real share payload / deep link
-    Share.share({
-      message: `${concert?.title} — ${concert?.artist}\n${concert?.shareUrl}`,
-    }).catch(() => {});
+    if (!concert) return;
+    shareLink(concertShare(concert)).catch(() => {});
   }, [concert]);
 
   const bottomBarPad = insets.bottom + 12;

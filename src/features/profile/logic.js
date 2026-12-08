@@ -1,5 +1,8 @@
 // Profile tab rules, taken from Screen/Profile.js. No React here.
 
+import {withPreview} from '@services/share/links';
+import {INVITE_PREVIEW} from '@services/share/kinds';
+
 /** "Fs App Demo" → "FA"; empty → "FS". */
 export function initialsOf(name) {
   const words = String(name || '')
@@ -74,7 +77,7 @@ export function referralShareText({referralCode, shareLinkBase} = {}) {
     return '';
   }
   return shareLinkBase
-    ? `Invest smarter with Fracspace 🚀\nJoin using my link:\n${shareLinkBase}?code=${referralCode}`
+    ? `Invest smarter with Fracspace 🚀\nJoin using my link:\n${withPreview(`${shareLinkBase}?code=${referralCode}`, INVITE_PREVIEW)}`
     : `Invest smarter with Fracspace 🚀\nJoin using my code: ${referralCode}`;
 }
 

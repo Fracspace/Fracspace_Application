@@ -491,7 +491,7 @@ export function PropertyPeek({list, index: start = 0, onExit, onClose}) {
                   extraBottom={cardH - H}
                   onClose={close}
                   onPhoto={openPhoto}
-                  onShare={() => share(d.id)}
+                  onShare={() => share(d)}
                   saved={saved}
                   currency={{
                     currency: currency.currency,

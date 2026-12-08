@@ -5,6 +5,7 @@ import { Provider } from 'react-redux';
 import messaging from '@react-native-firebase/messaging';
 import Video from 'react-native-video';
 import appsFlyer from 'react-native-appsflyer';
+import { setUpShareLinks } from './src/services/share';
 import NavigationStack from './Screen/Navigation/NavigationStack';
 import store from './Screen/redux/store/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -323,7 +324,8 @@ const App = () => {
         screen: 'Property',
         params: {
           Id: data?.af_sub2 || data?.deep_link_sub1 || data?.af_sub1 || 'MISSING',
-          referralCode: data.af_sub1 || 'MISSING',
+          // deep_link_sub2 too: af_sub* can be lost on a deferred link (install first).
+          referralCode: data.af_sub1 || data.deep_link_sub2 || 'MISSING',
         },
       };
     } else if (data.deep_link_value === 'wallet_section') {
@@ -406,6 +408,8 @@ const App = () => {
       tryNavigate(res?.data || {}, 'onAppOpenAttribution');
     });
 
+    // Template for the short share links (src/services/share).
+    setUpShareLinks();
     appsFlyer.initSdk(
       {
         devKey: 'z9iokP3YwU3z6uxEkKgJfn',

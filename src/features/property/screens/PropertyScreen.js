@@ -119,7 +119,7 @@ export function PropertyScreen() {
         <IconButton overPhoto accessibilityLabel="Back" onPress={back}>
           <BackIcon />
         </IconButton>
-        <IconButton overPhoto accessibilityLabel="Share property" onPress={() => share(d.id)}>
+        <IconButton overPhoto accessibilityLabel="Share property" onPress={() => share(d)}>
           <ShareIcon />
         </IconButton>
       </Animated.View>

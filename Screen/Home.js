@@ -1,4 +1,5 @@
-import { View, Text,  ScrollView, TouchableOpacity, TextInput, Image, ImageBackground, Dimensions, Modal, Animated, Alert,Share,Platform  } from 'react-native'
+import { View, Text,  ScrollView, TouchableOpacity, TextInput, Image, ImageBackground, Dimensions, Modal, Animated, Alert,Platform  } from 'react-native'
+import { propertyShare, shareLink } from '../src/services/share';
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import Icon from 'react-native-vector-icons/AntDesign';
 import Ico from 'react-native-vector-icons/Ionicons';
@@ -80,18 +81,12 @@ const formatIndianAmount = (amount) => {
   return Number(amount).toLocaleString('en-IN');
 };
 
-const shareReferral = async (propertyId) => {
+// Referral link for one property card, with the property's own link preview.
+// (The card's share button is commented out below.)
+const shareReferral = async (property) => {
   try {
     if (!referralData?.referralCode) return;
-    const link =
-      `https://fracspace.onelink.me/OVdL` +
-      `?deep_link_value=property` +
-      `&af_sub1=${referralData.referralCode}` +
-      `&af_sub2=${propertyId}`;
-//console.log(link,"========link")
-    await Share.share({
-      message: `Invest smarter with Fracspace 🚀\nJoin using my link:\n${link}`,
-    });
+    await shareLink(propertyShare(property, referralData.referralCode));
   } catch (err) {
     console.log('Share error:', err);
   }
@@ -450,7 +445,7 @@ const shareReferral = async (propertyId) => {
                         </View>
                       </View>
 {/* 
-                      <TouchableOpacity onPress={()=> shareReferral(item._id)} style={{ position: 'absolute',top:12, right: 25 }}>
+                      <TouchableOpacity onPress={()=> shareReferral(item)} style={{ position: 'absolute',top:12, right: 25 }}>
                       
                         <LinearGradient
                             colors={isLiked ? ["#FFFFFF", "#FFFFFF"] : ["#FFFFFF", '#FFFFFF']}

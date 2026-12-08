@@ -12,7 +12,7 @@
 // sub-lines, highlight kind / distance / travel time, the Share button
 // (shareUrl).
 import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, Share, StatusBar, StyleSheet, View, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, View, useWindowDimensions} from 'react-native';
 import Animated, {useAnimatedScrollHandler, useSharedValue} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
@@ -21,6 +21,7 @@ import Video from 'react-native-video';
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {BackIcon, Button, GlassCard, Icon, IconButton, PressScale, Reveal, RevealScope, Text, colors, enterUp, fonts, ls} from '@ui';
 import {trackEvent, videoSource} from '@legacy/index';
+import {propertyShare, shareUrl} from '@services/share';
 import {ContactSheet} from '../components/ContactSheet';
 import {useAltairaList} from '../hooks';
 import {pickAltaira, shortText, toAltaira} from '../logic';
@@ -127,7 +128,9 @@ export function AltairaScreen() {
   const canMore = short !== a.description;
   const share = () => {
     trackEvent('share_property', {property_id: a.id});
-    Share.share({message: a.shareUrl}).catch(() => {});
+    // The backend's link, with this property's preview added (if it's a OneLink).
+    const {title, description, image} = propertyShare(a);
+    shareUrl(a.shareUrl, {title, description, image}).catch(() => {});
   };
   const openPhoto = i => nav.navigate('PhotoViewer', {images: a.images, index: i, title: a.name});
   const kicker = ['FLAGSHIP', a.country].filter(Boolean).join(' · ');
