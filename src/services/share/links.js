@@ -23,8 +23,24 @@ export function clip(v, max) {
 
 /** A URL crawlers can fetch (public https), from a string or an `{uri}` image source. */
 export function publicImage(v) {
-  const s = str(typeof v === 'object' && v ? v.uri : v);
+  const s = str(typeof v === 'object' && v ? v.uri : v).replace(/ /g, '%20');
   return /^https:\/\/[^\s]+$/i.test(s) ? s : null;
+}
+
+// Our photos are phone originals (0.5–1.6 MB, 4032×3024); WhatsApp drops
+// pictures that big and shows a text-only card. wsrv.nl (free, open-source
+// image proxy) fetches the photo, crops it to 1200×630 and compresses it
+// (~100 KB) when the preview is first fetched. If it's ever down, the card
+// just has no picture. Swap this host for our own resizer if we add one.
+export const RESIZER = 'https://wsrv.nl/';
+
+/** The preview image: `v` resized to 1200×630 JPG through RESIZER, or null. */
+export function previewImage(v) {
+  const s = publicImage(v);
+  if (!s || s.startsWith(RESIZER)) {
+    return s;
+  }
+  return `${RESIZER}?url=${encodeURIComponent(s)}&w=1200&h=630&fit=cover&output=jpg&q=75`;
 }
 
 /**
@@ -44,7 +60,7 @@ export function linkParams({route, id, params, title, description, image} = {}) 
   Object.entries(params || {}).forEach(([k, v]) => put(k, v));
   put('af_og_title', clip(title, TITLE_MAX));
   put('af_og_description', clip(description, DESC_MAX));
-  put('af_og_image', publicImage(image));
+  put('af_og_image', previewImage(image));
   return out;
 }
 

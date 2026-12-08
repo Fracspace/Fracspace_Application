@@ -1,7 +1,7 @@
 /* eslint-env jest */
 import {Share} from 'react-native';
 import appsFlyer from 'react-native-appsflyer';
-import {_reset, clip, linkParams, longLink, publicImage, shareLink, shareMessage, shareUrl, shortLink, withPreview} from '..';
+import {_reset, clip, linkParams, longLink, previewImage, publicImage, shareLink, shareMessage, shareUrl, shortLink, withPreview} from '..';
 
 jest.mock('react-native-appsflyer', () => ({
   setAppInviteOneLinkID: jest.fn(),
@@ -32,14 +32,14 @@ describe('linkParams', () => {
       af_sub2: '42',
       af_og_title: 'Altaira Villa',
       af_og_description: 'Goa',
-      af_og_image: 'https://cdn.example.com/a.jpg',
+      af_og_image: 'https://wsrv.nl/?url=https%3A%2F%2Fcdn.example.com%2Fa.jpg&w=1200&h=630&fit=cover&output=jpg&q=75',
     });
   });
 
   it('leaves out images crawlers cannot fetch', () => {
     expect(linkParams({route: 'x', image: 'http://cdn/a.jpg'}).af_og_image).toBeUndefined();
     expect(linkParams({route: 'x', image: 12}).af_og_image).toBeUndefined();
-    expect(linkParams({route: 'x', image: {uri: 'https://cdn/a.jpg'}}).af_og_image).toBe('https://cdn/a.jpg');
+    expect(linkParams({route: 'x', image: {uri: 'https://cdn/a.jpg'}}).af_og_image).toBe('https://wsrv.nl/?url=https%3A%2F%2Fcdn%2Fa.jpg&w=1200&h=630&fit=cover&output=jpg&q=75');
   });
 });
 
@@ -64,8 +64,8 @@ it('longLink encodes every param on the OVdL template', () => {
 
 describe('withPreview', () => {
   it('adds the preview to a OneLink, keeping params it already has', () => {
-    expect(withPreview('https://fracspace.onelink.me/OVdL/abc?code=X', {title: 'Join', image: 'https://i/a.jpg'})).toBe(
-      'https://fracspace.onelink.me/OVdL/abc?code=X&af_og_title=Join&af_og_image=https%3A%2F%2Fi%2Fa.jpg',
+    expect(withPreview('https://fracspace.onelink.me/OVdL/abc?code=X', {title: 'Join', image: 'https://wsrv.nl/?url=x'})).toBe(
+      'https://fracspace.onelink.me/OVdL/abc?code=X&af_og_title=Join&af_og_image=https%3A%2F%2Fwsrv.nl%2F%3Furl%3Dx',
     );
     expect(withPreview('https://fracspace.onelink.me/OVdL?af_og_title=Old', {title: 'New'})).toBe(
       'https://fracspace.onelink.me/OVdL?af_og_title=Old',
@@ -144,4 +144,15 @@ describe('shareLink', () => {
 it('shareUrl adds the preview to a ready-made OneLink', async () => {
   await shareUrl('https://fracspace.onelink.me/OVdL/r?code=AB', {message: 'Join me', title: 'Fracspace'});
   expect(Share.share).toHaveBeenCalledWith({message: 'Join me\n\nhttps://fracspace.onelink.me/OVdL/r?code=AB&af_og_title=Fracspace'});
+});
+
+describe('previewImage', () => {
+  it('resizes through wsrv, encoding the photo URL (spaces too)', () => {
+    expect(previewImage('https://cdn/Fracspace Estate/5e.jpeg')).toBe('https://wsrv.nl/?url=https%3A%2F%2Fcdn%2FFracspace%2520Estate%2F5e.jpeg&w=1200&h=630&fit=cover&output=jpg&q=75');
+  });
+  it('leaves an already-resized URL and bad input alone', () => {
+    expect(previewImage('https://wsrv.nl/?url=x')).toBe('https://wsrv.nl/?url=x');
+    expect(previewImage('http://cdn/a.jpg')).toBeNull();
+    expect(previewImage(null)).toBeNull();
+  });
 });

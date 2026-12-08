@@ -123,5 +123,5 @@ export function _reset() {
   oneLinkIdSet = false;
 }
 
-export {ONELINK_BASE, ONELINK_HOST, ONELINK_ID, SHORT_LINK_TIMEOUT_MS, clip, linkParams, longLink, publicImage, shareMessage, withPreview} from './links';
+export {ONELINK_BASE, ONELINK_HOST, ONELINK_ID, SHORT_LINK_TIMEOUT_MS, clip, linkParams, longLink, previewImage, publicImage, RESIZER, shareMessage, withPreview} from './links';
 export {propertyShare, stayShare, concertShare, INVITE_PREVIEW} from './kinds';
