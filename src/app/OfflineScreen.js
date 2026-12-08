@@ -1,8 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Modal, StatusBar, StyleSheet, View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
-import {Button, Icon, Text, colors} from '@ui';
+import {Button, Text, colors} from '@ui';
 import {recheck} from '@services/net';
+import {UnpluggedArt} from './UnpluggedArt';
 
 /**
  * Full-screen "You're offline" page (new UI), shown by App.js while the phone
@@ -38,8 +39,8 @@ export function OfflineScreen({visible}) {
     <Modal visible={visible} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => {}}>
       <StatusBar barStyle="light-content" />
       <View style={styles.page}>
-        <View style={styles.disc}>
-          <Icon name="wifiOff" size={30} color={colors.text} />
+        <View style={styles.art}>
+          <UnpluggedArt />
         </View>
         <Text variant="h2" center style={styles.title}>
           You’re offline
@@ -47,7 +48,9 @@ export function OfflineScreen({visible}) {
         <Text variant="small" color="muted" center style={styles.text}>
           Check your Wi-Fi or mobile data. The app picks up where you left off as soon as you’re back online.
         </Text>
-        <Button title="Try again" onPress={retry} loading={busy} style={styles.btn} />
+        <View style={styles.btn}>
+          <Button variant="block" title="Try again" onPress={retry} loading={busy} />
+        </View>
         <View style={styles.noteRow}>
           {still ? (
             <Animated.View entering={FadeIn}>
@@ -64,19 +67,9 @@ export function OfflineScreen({visible}) {
 
 const styles = StyleSheet.create({
   page: {flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32},
-  disc: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 24,
-  },
+  art: {marginBottom: 28},
   title: {marginBottom: 10},
   text: {maxWidth: 300, marginBottom: 28},
-  btn: {minWidth: 160},
+  btn: {width: 220},
   noteRow: {height: 36, justifyContent: 'center'},
 });
