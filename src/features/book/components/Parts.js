@@ -1,11 +1,15 @@
 // Pieces of the BookFracV2B board: the property strip (`.card.stay`), the
 // frac stepper (`.qty`), the price rows (`.prow`), the savings note (`.save`),
-// the terms checkbox (`.chk`) and the pay button (`.pay`).
-import React from 'react';
+// the terms checkbox (`.chk`), the breakdown chevron (`.chev`), the step dots
+// (`.stepi`) and the pay button (`.pay`), with the board's transitions.
+import React, {useEffect} from 'react';
 import {ActivityIndicator, Image, StyleSheet, View} from 'react-native';
-import Animated, {FadeIn} from 'react-native-reanimated';
-import {GlassCard, Icon, PressScale, Sheen, Text, colors, fonts, ls} from '@ui';
+import Animated, {interpolate, interpolateColor, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming} from 'react-native-reanimated';
+import Svg, {Path} from 'react-native-svg';
+import {E, GlassCard, Icon, PressScale, Sheen, Text, colors, fonts, ls, useToggle} from '@ui';
 import {pad2} from '../logic';
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 export function StayCard({image, name, city, available}) {
   return (
@@ -56,15 +60,41 @@ function QtyButton({label, plus, disabled, onPress}) {
   );
 }
 
+const QN_H = 34;
+
+/**
+ * `.qn .strip`: the numbers 00…top stacked in a 34-px window, rolled with the
+ * board's spring (transform .5s var(--spring)) to the current value.
+ */
+function Odometer({value, top}) {
+  const reduced = useReducedMotion();
+  const y = useSharedValue(-value * QN_H);
+  useEffect(() => {
+    y.value = reduced ? -value * QN_H : withTiming(-value * QN_H, {duration: 500, easing: E.spring});
+  }, [value, reduced, y]);
+  const strip = useAnimatedStyle(() => ({transform: [{translateY: y.value}]}));
+  const rows = [];
+  for (let i = 0; i <= top; i++) {
+    rows.push(
+      <Text key={i} style={styles.qn}>
+        {pad2(i)}
+      </Text>,
+    );
+  }
+  return (
+    <View style={styles.qwin} accessible accessibilityLabel={`${value} selected`}>
+      <Animated.View style={strip}>{rows}</Animated.View>
+    </View>
+  );
+}
+
 /** `.qty`. Taps on a disabled button still call `onPress` so the screen can explain the limit. */
-export function QtyStepper({value, atMin, atMax, onDec, onInc}) {
+export function QtyStepper({value, max = 9, atMin, atMax, onDec, onInc}) {
   return (
     <View style={styles.qty}>
       <QtyButton label="Fewer fracs" disabled={atMin} onPress={onDec} />
       <View style={styles.qmid} accessibilityLiveRegion="polite">
-        <Animated.View key={value} entering={FadeIn.duration(250)}>
-          <Text style={styles.qn}>{pad2(value)}</Text>
-        </Animated.View>
+        <Odometer value={value} top={Math.max(9, max, value)} />
         <Text style={styles.qsub}>selected</Text>
       </View>
       <QtyButton label="More fracs" plus disabled={atMax} onPress={onInc} />
@@ -97,8 +127,69 @@ export function SaveNote({children}) {
   );
 }
 
+/**
+ * `.box`: fills and pops to 1.08 (.35s spring) and the tick draws itself
+ * (stroke-dashoffset 20 → 0, .35s, .05s late).
+ */
 export function Checkbox({on}) {
-  return <View style={[styles.box, on && styles.boxOn]}>{on ? <Icon name="check" size={13} color={colors.onInk} /> : null}</View>;
+  const t = useToggle(on, {duration: 350, easing: E.spring});
+  const d = useToggle(on, {duration: 350, delay: 50, easing: E.ease}, {duration: 150});
+  const fillFrom = colors.whiteA(0);
+  const fillTo = colors.ink;
+  const lineFrom = colors.whiteA(0.55);
+  const lineTo = colors.white;
+  const box = useAnimatedStyle(() => ({
+    transform: [{scale: interpolate(t.value, [0, 1], [1, 1.08])}],
+    backgroundColor: interpolateColor(Math.min(1, t.value), [0, 1], [fillFrom, fillTo]),
+    borderColor: interpolateColor(Math.min(1, t.value), [0, 1], [lineFrom, lineTo]),
+  }));
+  // Hidden at 0: a round cap draws a dot even for a zero-length dash.
+  const tick = useAnimatedProps(() => ({strokeDashoffset: 20 * (1 - d.value), strokeOpacity: d.value > 0.01 ? 1 : 0}));
+  return (
+    <Animated.View style={[styles.box, box]}>
+      <Svg width={13} height={13} viewBox="0 0 24 24">
+        <AnimatedPath d="m5 12 5 5 9-10" fill="none" stroke={colors.onInk} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={[20, 20]} animatedProps={tick} />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/** `.chev`: turns 180° with the spring (.45s) and lightens while open. */
+export function Chevron({open}) {
+  const t = useToggle(open, {duration: 450, easing: E.spring});
+  const from = '#232327';
+  const to = colors.whiteA(0.12);
+  const st = useAnimatedStyle(() => ({
+    transform: [{rotate: `${t.value * 180}deg`}],
+    backgroundColor: interpolateColor(Math.min(1, Math.max(0, t.value)), [0, 1], [from, to]),
+  }));
+  return (
+    <Animated.View style={[styles.chev, st]}>
+      <Icon name="chevronDown" size={16} color={colors.white} />
+    </Animated.View>
+  );
+}
+
+function StepDot({on}) {
+  const w = useToggle(on, {duration: 400, easing: E.out});
+  const c = useToggle(on, {duration: 300, easing: E.ease});
+  const off = colors.whiteA(0.12);
+  const ink = colors.ink;
+  const st = useAnimatedStyle(() => ({
+    width: interpolate(w.value, [0, 1], [22, 34]),
+    backgroundColor: interpolateColor(c.value, [0, 1], [off, ink]),
+  }));
+  return <Animated.View style={[styles.dot, st]} />;
+}
+
+/** `.stepi`: the second bar grows (.4s out) and lights up on step 2. */
+export function StepDots({step}) {
+  return (
+    <View style={styles.stepi} accessible={false}>
+      <StepDot on />
+      <StepDot on={step === 2} />
+    </View>
+  );
 }
 
 /** `.pay`: full-width light button with the sweeping sheen; dimmed while `off`. */
@@ -157,7 +248,8 @@ const styles = StyleSheet.create({
   qbText: {fontFamily: fonts.bold, fontSize: 22, lineHeight: 26, color: colors.white, includeFontPadding: false},
   qbTextPlus: {color: colors.onInk},
   qmid: {alignItems: 'center'},
-  qn: {fontFamily: fonts.extrabold, fontSize: 28, lineHeight: 34, color: colors.white, includeFontPadding: false, textAlign: 'center'},
+  qwin: {height: QN_H, overflow: 'hidden'},
+  qn: {height: QN_H, fontFamily: fonts.extrabold, fontSize: 28, lineHeight: QN_H, color: colors.white, includeFontPadding: false, textAlign: 'center'},
   qsub: {fontFamily: fonts.regular, fontSize: 11, color: colors.muted},
   prow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10},
   plabel: {fontFamily: fonts.regular, fontSize: 13.5, color: colors.textMuted},
@@ -179,7 +271,9 @@ const styles = StyleSheet.create({
   },
   saveText: {flex: 1, fontFamily: fonts.semibold, fontSize: 12, color: colors.positiveBright},
   box: {width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: colors.whiteA(0.55), alignItems: 'center', justifyContent: 'center'},
-  boxOn: {backgroundColor: colors.ink, borderColor: colors.white},
+  chev: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#232327', borderWidth: 1, borderColor: colors.whiteA(0.1)},
+  stepi: {flexDirection: 'row', gap: 6},
+  dot: {height: 4, width: 22, borderRadius: 2, backgroundColor: colors.whiteA(0.12)},
   pay: {height: 54, borderRadius: 16, backgroundColor: colors.ink, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
   payOff: {opacity: 0.45},
   payRow: {flexDirection: 'row', alignItems: 'center', gap: 8},

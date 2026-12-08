@@ -10,16 +10,48 @@
 // the app today) and the "fees waived" state unless the backend sends an offer.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert, BackHandler, ScrollView, StatusBar, StyleSheet, View} from 'react-native';
-import Animated, {FadeInLeft, FadeInRight, FadeIn} from 'react-native-reanimated';
+import Animated, {FadeIn, withTiming} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import {useDispatch, useSelector} from 'react-redux';
-import {BackIcon, GlassCard, Icon, IconButton, PressScale, Text, colors, enterUp, fonts, useToast} from '@ui';
+import {BackIcon, E, GlassCard, IconButton, PressScale, Text, colors, enterUp, fonts, useToast} from '@ui';
 import {profileDetailsById} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {initiatePayment} from '../api';
 import {amountLabel, bookingQuote, feeNotes, fracValueLabel, isPayable, maxFracs, pad2, paymentErrorText, perBookingLimit, roundedLabel} from '../logic';
-import {Checkbox, PayButton, PriceRow, QtyStepper, SaveNote, StayCard, Tag, cap} from '../components/Parts';
+import {Checkbox, Chevron, PayButton, PriceRow, QtyStepper, SaveNote, StayCard, StepDots, Tag, cap} from '../components/Parts';
+
+// Board `.stg`: children rise 14 px over .8s, 100 ms apart from .05s.
+const rise = i => enterUp(i, {step: 100, delay: 50, duration: 800, dy: 14});
+
+// Board `.slideL` / `.slideR`: the step slides 40 px in from the side it came
+// from (.5s out). No slide on the first open (the board's anim starts empty).
+function slideIn(dx) {
+  return () => {
+    'worklet';
+    return {
+      initialValues: {opacity: 0, transform: [{translateX: dx}]},
+      animations: {
+        opacity: withTiming(1, {duration: 500, easing: E.out}),
+        transform: [{translateX: withTiming(0, {duration: 500, easing: E.out})}],
+      },
+    };
+  };
+}
+const SLIDE_L = slideIn(40);
+const SLIDE_R = slideIn(-40);
+
+// Board `.bd`: the breakdown drops 8 px into place (.45s out).
+function bdIn() {
+  'worklet';
+  return {
+    initialValues: {opacity: 0, transform: [{translateY: -8}]},
+    animations: {
+      opacity: withTiming(1, {duration: 450, easing: E.out}),
+      transform: [{translateY: withTiming(0, {duration: 450, easing: E.out})}],
+    },
+  };
+}
 
 function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -42,6 +74,7 @@ export function BookScreen() {
   const shown = ready ? Property : fromRoute || null;
 
   const [step, setStep] = useState(1);
+  const [slide, setSlide] = useState(null); // null on first open, then 'L' (to 2) or 'R' (to 1)
   const [count, setCount] = useState(1);
   const [agreed, setAgreed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -70,6 +103,7 @@ export function BookScreen() {
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         if (step === 2 && !busy) {
+          setSlide('R');
           setStep(1);
           return true;
         }
@@ -137,6 +171,7 @@ export function BookScreen() {
         return;
       }
       setOpen(false);
+      setSlide('L');
       setStep(2);
       return;
     }
@@ -148,6 +183,7 @@ export function BookScreen() {
       return;
     }
     if (step === 2) {
+      setSlide('R');
       setStep(1);
     } else {
       nav.goBack();
@@ -166,7 +202,7 @@ export function BookScreen() {
     <View style={[styles.root, {paddingTop: insets.top}]}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
       <ScrollView contentContainerStyle={[styles.content, {paddingBottom: 150 + insets.bottom}]} showsVerticalScrollIndicator={false}>
-        <Animated.View entering={enterUp(0)} style={styles.hdr}>
+        <Animated.View entering={rise(0)} style={styles.hdr}>
           <IconButton accessibilityLabel={step === 1 ? 'Back to property' : 'Back to frac selection'} onPress={back}>
             <BackIcon />
           </IconButton>
@@ -176,13 +212,10 @@ export function BookScreen() {
             </Text>
             <Text style={styles.stepNo}>Step {step} of 2</Text>
           </View>
-          <View style={styles.stepi}>
-            <View style={[styles.dot, styles.dotOn]} />
-            <View style={[styles.dot, step === 2 && styles.dotOn]} />
-          </View>
+          <StepDots step={step} />
         </Animated.View>
 
-        <Animated.View entering={enterUp(1)}>
+        <Animated.View entering={rise(1)}>
           <StayCard image={shown?.image?.Image1} name={shown?.name || ''} city={shown?.city} available={ready ? Property?.AvailableFractions : undefined} />
         </Animated.View>
 
@@ -191,7 +224,7 @@ export function BookScreen() {
             <Text style={styles.muted}>Loading prices…</Text>
           </Animated.View>
         ) : step === 1 ? (
-          <Animated.View key="s1" entering={FadeInLeft.duration(450)} style={styles.stack}>
+          <Animated.View key="s1" entering={slide === 'R' ? SLIDE_R : rise(2)} style={styles.stack}>
             <GlassCard radius={24} padding={16} style={styles.stack}>
               <View style={styles.tiles}>
                 <View style={styles.stile}>
@@ -212,7 +245,7 @@ export function BookScreen() {
                   <Text style={styles.muted}>{max > 0 ? `Max ${max}` : 'Sold out'}</Text>
                 </View>
                 <View style={styles.qtyWrap}>
-                  <QtyStepper value={count} atMin={count <= 1} atMax={count >= max} onDec={dec} onInc={inc} />
+                  <QtyStepper value={count} max={max} atMin={count <= 1} atMax={count >= max} onDec={dec} onInc={inc} />
                 </View>
               </View>
             </GlassCard>
@@ -228,13 +261,11 @@ export function BookScreen() {
                     <Text style={styles.pTotal}>{totalNow}</Text>
                     {totalWas ? <Text style={styles.strike}>{totalWas}</Text> : null}
                   </View>
-                  <View style={[styles.chev, open && styles.chevUp]}>
-                    <Icon name="chevronDown" size={16} color={colors.white} />
-                  </View>
+                  <Chevron open={open} />
                 </View>
               </PressScale>
               {open ? (
-                <Animated.View entering={FadeIn.duration(300)} style={styles.bd}>
+                <Animated.View entering={bdIn} style={styles.bd}>
                   <Text style={cap}>PRICE BREAKDOWN</Text>
                   <PriceRow label="Booking amount" note={`${count} × ${amountLabel(q.unit)}`} value={amountLabel(q.base)} />
                   <PriceRow
@@ -271,7 +302,7 @@ export function BookScreen() {
             </PressScale>
           </Animated.View>
         ) : (
-          <Animated.View key="s2" entering={FadeInRight.duration(450)} style={styles.stack}>
+          <Animated.View key="s2" entering={SLIDE_L} style={styles.stack}>
             <GlassCard radius={24}>
               <View style={styles.purHd}>
                 <Text style={cap}>YOUR PURCHASE</Text>
@@ -351,9 +382,6 @@ const styles = StyleSheet.create({
   hdr: {flexDirection: 'row', alignItems: 'center', gap: 12},
   title: {fontFamily: fonts.extrabold, fontSize: 19, color: colors.white},
   stepNo: {fontFamily: fonts.regular, fontSize: 11.5, color: colors.muted},
-  stepi: {flexDirection: 'row', gap: 6},
-  dot: {height: 4, width: 22, borderRadius: 2, backgroundColor: colors.whiteA(0.12)},
-  dotOn: {width: 34, backgroundColor: colors.ink},
   loading: {paddingVertical: 40, alignItems: 'center'},
   muted: {fontFamily: fonts.regular, fontSize: 11.5, color: colors.muted},
   tiles: {flexDirection: 'row', gap: 10},
@@ -372,8 +400,6 @@ const styles = StyleSheet.create({
   pTotal: {fontFamily: fonts.extrabold, fontSize: 19, lineHeight: 24, color: colors.white, includeFontPadding: false},
   pTotalBig: {fontFamily: fonts.extrabold, fontSize: 20, lineHeight: 25, color: colors.white, includeFontPadding: false},
   strike: {fontFamily: fonts.regular, fontSize: 12.5, color: '#7E7870', textDecorationLine: 'line-through'},
-  chev: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#232327', borderWidth: 1, borderColor: colors.whiteA(0.1)},
-  chevUp: {transform: [{rotate: '180deg'}], backgroundColor: colors.whiteA(0.12)},
   bd: {gap: 12, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, borderTopWidth: 1, borderTopColor: colors.hairline},
   chk: {flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.glassMid, borderWidth: 1, borderColor: colors.border},
   chkText: {flex: 1, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 19, color: colors.textMuted},

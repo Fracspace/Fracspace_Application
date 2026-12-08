@@ -148,3 +148,59 @@ describe('resultOf', () => {
     expect(r.count).toBe(1);
   });
 });
+
+describe('outcomeOf (result screen states from PaymentPage params)', () => {
+  const {outcomeOf, REFUND_NOTE, reservedLabel, supportMailto} = require('../src/features/book/logic');
+
+  test('success', () => {
+    expect(outcomeOf({success: true, message: 'Booking confirmed successfully.'})).toEqual({kind: 'success', reason: '', refundNote: '', canRetry: false});
+  });
+  test('paid but not recorded: no retry (would charge twice)', () => {
+    const o = outcomeOf({success: false, verifySuccess: true, message: 'Payment received but the booking could not be confirmed. Please contact support with your Transaction ID.'});
+    expect(o.kind).toBe('paid');
+    expect(o.canRetry).toBe(false);
+    expect(o.refundNote).toBe('');
+    expect(o.reason).toMatch(/contact support/);
+  });
+  test('paid with no message still explains', () => {
+    expect(outcomeOf({verifySuccess: true}).reason).toMatch(/Payment received/);
+  });
+  test('cancelled keeps the legacy text, retry allowed', () => {
+    expect(outcomeOf({message: 'Payment was cancelled.'})).toEqual({kind: 'cancelled', reason: 'Payment was cancelled.', refundNote: '', canRetry: true});
+  });
+  test('legacy failure splits off the refund sentence word for word', () => {
+    const o = outcomeOf({message: 'Payment failed. Any amount deducted will be refunded to the source account within 5-6 working days.'});
+    expect(o).toEqual({kind: 'failed', reason: 'Payment failed.', refundNote: REFUND_NOTE, canRetry: true});
+    expect(REFUND_NOTE).toBe('Any amount deducted will be refunded to the source account within 5-6 working days.');
+  });
+  test('other failures show their message and no refund sentence', () => {
+    const msg = 'We could not confirm your payment. If money was deducted, please contact support with your Transaction ID.';
+    expect(outcomeOf({message: msg})).toEqual({kind: 'failed', reason: msg, refundNote: '', canRetry: true});
+    expect(outcomeOf({}).reason).toBe('The booking was unsuccessful.');
+    expect(outcomeOf({message: '  '}).reason).toBe('The booking was unsuccessful.');
+  });
+  test('verifySuccess must be true, not truthy', () => {
+    expect(outcomeOf({verifySuccess: 'yes', message: 'x'}).kind).toBe('failed');
+  });
+  test('resultOf carries the outcome', () => {
+    const r = resultOf({success: false, verifySuccess: false, message: 'Payment was cancelled.'});
+    expect(r.kind).toBe('cancelled');
+    expect(r.canRetry).toBe(true);
+  });
+  test('reservedLabel', () => {
+    expect(reservedLabel(1)).toBe('01 frac reserved');
+    expect(reservedLabel('3')).toBe('03 fracs reserved');
+    expect(reservedLabel(undefined)).toBe('');
+    expect(reservedLabel(0)).toBe('');
+    expect(reservedLabel(1.5)).toBe('');
+  });
+  test('supportMailto carries the IDs and skips the missing ones', () => {
+    const url = supportMailto('support@fracspace.com', {name: 'Hilltop', txnId: 'fracspace1', bookingId: '', time: ''});
+    expect(url.startsWith('mailto:support@fracspace.com?subject=')).toBe(true);
+    const body = decodeURIComponent(url.split('&body=')[1]);
+    expect(body).toContain('Property: Hilltop');
+    expect(body).toContain('Transaction ID: fracspace1');
+    expect(body).not.toContain('Booking ID');
+    expect(decodeURIComponent(supportMailto('a@b.c', {name: '-'}).split('&body=')[1])).toBe('');
+  });
+});

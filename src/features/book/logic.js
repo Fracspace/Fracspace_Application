@@ -160,5 +160,67 @@ export function resultOf(params = {}) {
     tax,
     total: params.totalAmount,
     message: params.message || '',
+    ...outcomeOf(params, success),
   };
+}
+
+/** The refund sentence of the legacy failure message, kept word for word (owner, 8 Dec 2026). */
+export const REFUND_NOTE = 'Any amount deducted will be refunded to the source account within 5-6 working days.';
+const LEGACY_FAILED = `Payment failed. ${REFUND_NOTE}`;
+const LEGACY_CANCELLED = 'Payment was cancelled.';
+
+/**
+ * How the result screen reads PaymentPage's params:
+ *   success      booking confirmed;
+ *   paid         PayU says paid but the booking was not recorded: no Retry
+ *                (a second payment would charge twice), support only;
+ *   cancelled    the user closed the gateway;
+ *   failed       anything else, with the legacy refund sentence only where
+ *                the legacy message carried it.
+ * `reason` is PaymentPage's message (minus the refund sentence when split off).
+ */
+export function outcomeOf(params = {}, success = !!params.success) {
+  const message = String(params.message || '').trim();
+  if (success) {
+    return {kind: 'success', reason: '', refundNote: '', canRetry: false};
+  }
+  if (params.verifySuccess === true) {
+    return {kind: 'paid', reason: message || 'Payment received but the booking could not be confirmed. Please contact support with your Transaction ID.', refundNote: '', canRetry: false};
+  }
+  if (message === LEGACY_CANCELLED) {
+    return {kind: 'cancelled', reason: LEGACY_CANCELLED, refundNote: '', canRetry: true};
+  }
+  if (message === LEGACY_FAILED) {
+    return {kind: 'failed', reason: 'Payment failed.', refundNote: REFUND_NOTE, canRetry: true};
+  }
+  return {kind: 'failed', reason: message || 'The booking was unsuccessful.', refundNote: '', canRetry: true};
+}
+
+/** The pill at the top of the result screen, per outcome. */
+export const OUTCOME_BADGE = {
+  success: 'BOOKING AMOUNT PAID',
+  paid: 'BOOKING NOT CONFIRMED',
+  cancelled: 'PAYMENT CANCELLED',
+  failed: 'PAYMENT FAILED',
+};
+
+/** "01 frac reserved", "03 fracs reserved"; '' without a count. */
+export function reservedLabel(count) {
+  const n = Number(count);
+  if (!Number.isInteger(n) || n < 1) {
+    return '';
+  }
+  return `${pad2(n)} ${n === 1 ? 'frac' : 'fracs'} reserved`;
+}
+
+/** mailto: for Contact support, carrying the IDs support needs. */
+export function supportMailto(email, r = {}) {
+  const subject = `Frac booking payment${r.txnId ? ` · ${r.txnId}` : ''}`;
+  const lines = [
+    r.name && r.name !== '-' ? `Property: ${r.name}` : '',
+    r.txnId ? `Transaction ID: ${r.txnId}` : '',
+    r.bookingId ? `Booking ID: ${r.bookingId}` : '',
+    r.time ? `Time: ${r.time}` : '',
+  ].filter(Boolean);
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n') + (lines.length ? '\n\n' : ''))}`;
 }
