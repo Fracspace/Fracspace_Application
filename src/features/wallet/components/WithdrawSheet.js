@@ -214,9 +214,10 @@ function OtpStep({channel, onVerify, onResend, onBack, busy}) {
 
 /**
  * Props: phone, balance, win (withdrawalWindow), accounts,
- * onAccountAdded() (refetch), onDone() (refetch + show history).
+ * onAccountAdded() (refetch), onDone() (refetch + show history),
+ * onUnsure() (the withdrawal got no answer: refetch + show history).
  */
-export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, win, accounts, onAccountAdded, onDone}, ref) {
+export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, win, accounts, onAccountAdded, onDone, onUnsure}, ref) {
   const toast = useToast();
   const [step, setStep] = useState('amount');
   const [amount, setAmount] = useState('');
@@ -288,6 +289,13 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
       setDoneInfo({amount: Number(amount), to: `${acc.bank} ${acc.mask}`});
       setStep('done');
     } catch (e) {
+      if (e?.unsure) {
+        // It may have gone through: close, show the history, don't retry.
+        ref.current?.dismiss();
+        toast('We couldn’t confirm your withdrawal. Check your history before trying again.');
+        onUnsure?.();
+        return;
+      }
       toast(errorText(e));
       onFail?.();
     } finally {

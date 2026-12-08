@@ -7,6 +7,7 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {BackIcon, Button, GlassCard, Icon, IconButton, Pill, PressScale, Screen, Text, colors, fonts, radii, spacing, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
 import {fetchSaved, unsave} from '../api';
+import {useReconnect} from '@hooks/useReconnect';
 
 const ROSE = '#FF5A6E';
 const UNDO_MS = 3500;
@@ -116,6 +117,7 @@ export function SavedScreen() {
       load();
     }, [load]),
   );
+  useReconnect(load); // back online: reload what failed offline
 
   const commit = useCallback(
     id => {

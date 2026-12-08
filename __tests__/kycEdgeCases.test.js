@@ -38,7 +38,7 @@ jest.mock('../src/features/kyc/api', () => ({
 }));
 jest.mock('@react-navigation/native', () => {
   const React = require('react');
-  return {useNavigation: () => global.__nav, useFocusEffect: cb => React.useEffect(cb, [cb])};
+  return {useNavigation: () => global.__nav, useFocusEffect: cb => React.useEffect(cb, [cb]), NavigationContext: React.createContext(undefined)};
 });
 
 

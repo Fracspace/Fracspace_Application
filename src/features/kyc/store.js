@@ -6,6 +6,7 @@ import {AppState} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {AppContext} from '@legacy/index';
 import {getKyc} from './api';
+import {useReconnect} from '@hooks/useReconnect';
 
 // `owner` is the account the data belongs to, so after a logout / login as
 // someone else the screens never show the previous customer's steps.
@@ -84,6 +85,7 @@ export function useKyc({refreshOnFocus = true} = {}) {
       };
     }, [refreshOnFocus]),
   );
+  useReconnect(() => refreshOnFocus && refreshKyc());
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => {

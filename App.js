@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Linking, Alert, Platform, PermissionsAndroid, View, StatusBar, AppState } from 'react-native';
+import { StyleSheet, Linking, Alert, Platform, PermissionsAndroid, View, StatusBar, AppState, BackHandler } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { Provider } from 'react-redux';
 import messaging from '@react-native-firebase/messaging';
@@ -17,7 +17,6 @@ import { getAppVersionConfig } from './Screen/Services/versionService';
 import { compareVersions } from './Screen/utils/versionUtils';
 import { AppProvider } from './Screen/Context/AppContext';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import NetInfo from '@react-native-community/netinfo';
 import NoInternet from './Screen/components/NoInternet';
 import ErrorBoundary from './Screen/components/ErrorBoundary';
 import LaunchSplash from './Screen/components/LaunchSplash';
@@ -27,6 +26,9 @@ import { recoverOpenBookings, watchOpenBookings } from './Screen/Version2_O/Spec
 import './Screen/flags/flagStore'; // app flags: saved copy now, fresh copy in the background
 // New UI (Variant B): sheet + toast hosts, a pass-through while NEW_UI is off.
 import UIProviders from './src/app/UIProviders';
+import { NEW_UI } from './src/app/config';
+import { OfflineScreen } from './src/app/OfflineScreen';
+import { useOnline, recheck } from './src/services/net';
 
 // OTA updates: Stallion on both platforms.
 import * as Stallion from 'react-native-stallion';
@@ -152,7 +154,8 @@ const App = () => {
   const endLaunch = useCallback(() => setLaunchDone(true), []);
   const [updateConfig, setUpdateConfig] = useState(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
-  const [isConnected, setIsConnected] = useState(true);
+  // No internet (or a network without internet), after a 2 s grace period.
+  const isConnected = useOnline();
   const routeNameRef = useRef();
 
   const navigateWithAuthCheck = async (redirectData) => {
@@ -185,16 +188,15 @@ const App = () => {
     sendEvent();
   }, []);
 
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener(state => {
-      setIsConnected(state.isConnected !== false);
-    });
-    return () => unsubscribe();
-  }, []);
+  const checkConnection = () => recheck();
 
-  const checkConnection = () => {
-    NetInfo.fetch().then(state => setIsConnected(state.isConnected !== false));
-  };
+  // Old UI's offline overlay is a plain view: keep Android back from moving
+  // the screens hidden behind it. (The new one is a Modal and does this itself.)
+  useEffect(() => {
+    if (NEW_UI || isConnected) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [isConnected]);
 
   // A tapped push (or "View" on the in-app alert) opens the screen in its
   // `data` payload: same keys as AppsFlyer links, routed by tryNavigate below.
@@ -628,7 +630,7 @@ const App = () => {
                 </UIProviders>
               </NavigationContainer>
               </ErrorBoundary>
-              {!isConnected && (
+              {!NEW_UI && !isConnected && (
                 <View style={styles.offlineOverlay}>
                   <NoInternet onRetry={checkConnection} />
                 </View>
@@ -639,8 +641,9 @@ const App = () => {
       )}
       {launchDone ? null : <LaunchSplash ready={navReady} onDone={endLaunch} />}
       <Toast config={toastConfig} />
+      {NEW_UI ? <OfflineScreen visible={!isConnected && !showSplash} /> : null}
       <UpdatePopup
-        visible={showUpdateModal}
+        visible={showUpdateModal && isConnected}
         title={updateConfig?.title}
         message={updateConfig?.message}
         forceUpdate={updateConfig?.forceUpdate}

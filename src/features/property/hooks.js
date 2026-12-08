@@ -4,6 +4,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {useToast} from '@ui';
 import {refrerLink, trackEvent} from '@legacy/index';
 import {fetchProperty, fetchRates} from './api';
+import {useReconnect} from '@hooks/useReconnect';
 
 /**
  * One property. Shows the list item passed in the route params straight away
@@ -24,6 +25,7 @@ export function useProperty(id, initial) {
   useEffect(() => {
     load();
   }, [load]);
+  useReconnect(() => failed && load());
   return {raw, failed, reload: load};
 }
 

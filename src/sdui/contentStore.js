@@ -8,6 +8,7 @@
 import {AppState} from 'react-native';
 import {useSyncExternalStore} from 'react';
 import {request} from '@services/http/client';
+import {onReconnect} from '@services/net';
 import {readJSON, remove, writeJSON} from '@services/storage';
 
 const STALE_MS = 60 * 1000;
@@ -107,6 +108,8 @@ export function createContentStore({path, key, clean, fallback}) {
   }
 
   const get = () => s.data;
+
+  onReconnect(() => s.listeners.size && refresh()); // back online
 
   AppState.addEventListener('change', state => {
     if (state !== 'active') {

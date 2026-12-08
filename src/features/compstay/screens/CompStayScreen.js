@@ -17,6 +17,7 @@ import {compStayProperties} from '@features/profile';
 import {fetchStayRequests, requestCompStay} from '../api';
 import {canSubmit, guestsLabel, pickDay, shortDate} from '../logic';
 import {RangeCalendar} from '../components/RangeCalendar';
+import {useReconnect} from '@hooks/useReconnect';
 
 const initials = n =>
   String(n)
@@ -249,6 +250,7 @@ export function CompStayScreen() {
       .catch(() => {});
   }, []);
   useEffect(loadRequests, [loadRequests]);
+  useReconnect(loadRequests);
 
   const ok = canSubmit({property, ...range, guests});
   const sumTop = ok ? property.name : 'Pick your dates';

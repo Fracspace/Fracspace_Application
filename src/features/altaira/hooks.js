@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 import {labelProperty} from '@legacy/index';
+import {useReconnect} from '@hooks/useReconnect';
 
 /** The Altaira list from Redux (same thunk as the legacy LableProperty screen), fetched on mount. */
 export function useAltairaList() {
@@ -16,5 +17,6 @@ export function useAltairaList() {
   useEffect(() => {
     load();
   }, [load]);
+  useReconnect(() => failed && load());
   return {list: Array.isArray(list) ? list : [], failed, reload: load};
 }

@@ -1,5 +1,6 @@
 module.exports = {
   preset: 'react-native',
+  setupFiles: ['<rootDir>/jest/setup.js'],
   // Also transform the libraries whose jest mocks ship as ESM/TS (used by the
   // KYC screen tests): Reanimated, Worklets, Gorhom bottom sheet.
   transformIgnorePatterns: [

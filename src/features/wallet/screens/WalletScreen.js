@@ -13,6 +13,7 @@ import {LimitBanner} from '../components/LimitBanner';
 import {QuarterCard} from '../components/QuarterCard';
 import {WalletNote} from '../components/WalletNote';
 import {WithdrawSheet} from '../components/WithdrawSheet';
+import {useReconnect} from '@hooks/useReconnect';
 
 const TABS = [
   {key: 'payouts', label: 'Payouts'},
@@ -61,6 +62,7 @@ export function WalletScreen() {
       load();
     }, [load]),
   );
+  useReconnect(load); // back online: reload what failed offline
 
   const info = data?.info;
   const tx = useMemo(() => data?.transactions ?? [], [data]);
@@ -97,11 +99,12 @@ export function WalletScreen() {
       scrollProps={{refreshControl: <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}}>
       {!data && !error ? (
         <ActivityIndicator color={colors.text} style={styles.loading} />
+      ) : !data ? (
+        // Never loaded: no ₹0 balance or "No payouts yet", which would look like the money is gone.
+        <Empty title="Couldn’t load your wallet" text="Check your connection and try again." cta="Try again" onCta={onRefresh} />
       ) : (
         <>
           <BalanceHero balance={inr(balance)} lastQuarter={lastQuarterLabel(quarters)} onWithdraw={openWithdraw} withdrawDisabled={!info} />
-
-          {error && !data ? <Empty title="Couldn’t load your wallet" text="Pull down to try again." /> : null}
 
           {globalState?.walletNote ? <WalletNote message={globalState?.noteMessage} /> : null}
 
@@ -142,6 +145,10 @@ export function WalletScreen() {
         accounts={accounts}
         onAccountAdded={load}
         onDone={() => {
+          setTab('history');
+          load();
+        }}
+        onUnsure={() => {
           setTab('history');
           load();
         }}

@@ -34,7 +34,16 @@ export async function requestWithdrawal(amount, account) {
   if (account && !account.primary) {
     await post('/wallet/primary-account', {accountNumber: account.number});
   }
-  return post('/wallet/withdrawals', withdrawalBody(amount, account));
+  try {
+    return await post('/wallet/withdrawals', withdrawalBody(amount, account));
+  } catch (e) {
+    // No answer (timeout or the connection dropped): the server may still
+    // have made the withdrawal, so the app must not offer to send it again.
+    if (e?.status === 0) {
+      e.unsure = true;
+    }
+    throw e;
+  }
 }
 
 /** Sends the OTP that protects adding a bank account. `phone` only picks the channel. → 'sms' | 'email' */

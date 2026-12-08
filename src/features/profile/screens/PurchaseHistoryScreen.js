@@ -8,6 +8,7 @@ import {useSelector} from 'react-redux';
 import {Button, ConfirmDialog, GlassCard, Header, Icon, Pill, Screen, Text, colors, fonts, radii, spacing, useLoop, useToast} from '@ui';
 import {inr} from '@utils/money';
 import {cancelBooking, fetchBookings} from '../purchases';
+import {useReconnect} from '@hooks/useReconnect';
 
 const FILTERS = [
   ['all', 'All'],
@@ -179,6 +180,7 @@ export function PurchaseHistoryScreen() {
       load();
     }, [load]),
   );
+  useReconnect(load); // back online: reload what failed offline
 
   const list = cards ?? [];
   const counts = {total: list.length, done: list.filter(c => c.group === 'done').length, action: list.filter(c => c.group === 'action').length};

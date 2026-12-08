@@ -7,6 +7,7 @@ import {useSession} from '@hooks/useSession';
 import {timeAgo} from '@utils/time';
 import {fetchNotifications, groupLabel, markAllRead, markRead} from '../api';
 import {linkFor} from '../logic';
+import {useReconnect} from '@hooks/useReconnect';
 
 const CAT = {
   payout: {label: 'Payout', icon: 'cash', tint: 'pay'},
@@ -117,6 +118,7 @@ export function NotificationsScreen() {
       load();
     }, [load]),
   );
+  useReconnect(load); // back online: reload what failed offline
 
   const list = items ?? [];
   const unread = list.filter(n => n.unread);
