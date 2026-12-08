@@ -3,7 +3,7 @@ import {StyleSheet, View} from 'react-native';
 import {Icon, Text, colors, fonts} from '@ui';
 
 /**
- * Admin notice (GetCarousel noteForWallet → globalState.walletNote / noteMessage).
+ * Admin notice (getCarouselUi noteForWallet, loaded by the Wallet screen).
  * `**text**` is bold, like the old wallet. Not in the board; kept because the
  * team uses it for payout delays and bank holidays.
  */

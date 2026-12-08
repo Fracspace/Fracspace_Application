@@ -6,7 +6,8 @@
 //   POST /wallet/bank-accounts {bankDetails}
 //   POST /otp/phone/send|verify, /otp/email/send|verify (to the account's own phone / email)
 import {request} from '@services/http/client';
-import {otpChannel, walletInfoOf, walletTransactionsOf, withdrawalBody} from './logic';
+import {GetCarousel} from '@legacy/index';
+import {otpChannel, walletInfoOf, walletNoteOf, walletTransactionsOf, withdrawalBody} from './logic';
 
 const TIMEOUT_MS = 15000;
 const post = (path, body) => request('POST', `/users/me${path}`, {body, timeout: TIMEOUT_MS});
@@ -22,6 +23,16 @@ export async function fetchWallet() {
     request('GET', '/users/me/wallet/transactions', {timeout: TIMEOUT_MS}).then(walletTransactionsOf),
   ]);
   return {info, transactions: tx};
+}
+
+/**
+ * The admin's Wallet note (payout delays, bank holidays). Still read from the
+ * old getCarouselUi, which the new Home no longer calls; moves to the new API
+ * when the backend serves it there. → message or null.
+ */
+export async function fetchWalletNote() {
+  const res = await GetCarousel();
+  return walletNoteOf(res?.data?.data);
 }
 
 /**

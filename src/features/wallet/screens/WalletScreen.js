@@ -5,7 +5,7 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {Button, GlassCard, Header, Screen, SegmentedTabs, Text, colors, fonts, spacing, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
 import {inr} from '@utils/money';
-import {fetchWallet} from '../api';
+import {fetchWallet, fetchWalletNote} from '../api';
 import {accountsOf, groupHistory, lastQuarterLabel, limitMatters, quartersOf, withdrawCap, withdrawalWindow} from '../logic';
 import {BalanceHero} from '../components/BalanceHero';
 import {HistoryList} from '../components/HistoryList';
@@ -38,6 +38,7 @@ export function WalletScreen() {
   const toast = useToast();
   const sheet = useRef(null);
   const {email, globalState} = useSession();
+  const [note, setNote] = useState(null); // admin note; kept as-is if a refresh fails
   const phone = globalState?.userPhone || '';
   const [data, setData] = useState(null); // {info, transactions}
   const [error, setError] = useState(false);
@@ -49,6 +50,7 @@ export function WalletScreen() {
     if (!email) {
       return;
     }
+    fetchWalletNote().then(setNote, () => {});
     try {
       setData(await fetchWallet());
       setError(false);
@@ -106,7 +108,7 @@ export function WalletScreen() {
         <>
           <BalanceHero balance={inr(balance)} lastQuarter={lastQuarterLabel(quarters)} onWithdraw={openWithdraw} withdrawDisabled={!info} />
 
-          {globalState?.walletNote ? <WalletNote message={globalState?.noteMessage} /> : null}
+          {note ? <WalletNote message={note} /> : null}
 
           {limitMatters(balance, win) && <LimitBanner win={win} onEnd={onWindowEnd} />}
 

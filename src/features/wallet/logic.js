@@ -319,3 +319,10 @@ export function withdrawalDetailOf(t) {
     ],
   };
 }
+
+/** getCarouselUi data → the admin's Wallet note, or null when it is off or empty. */
+export function walletNoteOf(d) {
+  const n = d?.noteForWallet;
+  const msg = typeof n?.message === 'string' ? n.message.trim() : '';
+  return n?.isVisible === true && msg ? msg : null;
+}
