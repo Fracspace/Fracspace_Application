@@ -18,6 +18,7 @@ export {Header, BackIcon} from './patterns/Header';
 export {SectionHeader} from './patterns/SectionHeader';
 export {Sheet, InlineSheet} from './patterns/Sheet';
 export {SegmentedTabs} from './patterns/SegmentedTabs';
+export {Skeleton, Bone} from './patterns/Skeleton';
 export {Accordion} from './patterns/Accordion';
 export {RowGroup, Row} from './patterns/RowGroup';
 export {ToastProvider, useToast} from './patterns/Toast';

@@ -30,7 +30,12 @@ export function SegmentedTabs({options, value, onChange, size = 'md', style}) {
           <Pressable
             key={o.key}
             style={[styles.tab, sm && styles.tabSm]}
-            onPress={() => onChange(o.key)}
+            onPress={() => {
+              // Start the slide now, on the UI thread: the new tab's content
+              // renders on the JS thread right after and would delay it.
+              x.value = withTiming(options.indexOf(o), {duration: 550, easing: E.spring});
+              onChange(o.key);
+            }}
             accessibilityRole="tab"
             accessibilityState={{selected: on}}>
             <Text style={[styles.label, sm && styles.labelSm, {color: on ? colors.onInk : sm ? colors.muted : colors.navText}]} numberOfLines={1}>

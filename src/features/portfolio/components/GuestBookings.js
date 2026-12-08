@@ -1,12 +1,41 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, View} from 'react-native';
-import {GlassCard, Pill, SectionHeader, Text, colors, fonts, spacing} from '@ui';
+import {ScrollView, StyleSheet, View} from 'react-native';
+import {Bone, GlassCard, Pill, SectionHeader, Skeleton, Text, colors, fonts, spacing} from '@ui';
 import {inr} from '@utils/money';
 import {RentalData} from '@legacy/index';
 import {bookingsOf} from '../logic';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmt = d => (d ? `${d.getDate()} ${MONTHS[d.getMonth()]}` : '');
+
+/** The tab's shape while the bookings load: filter pills, heading, booking rows. */
+function LoadingRows() {
+  return (
+    <Skeleton accessibilityLabel="Loading guest bookings">
+      <View style={styles.filters}>
+        {[104, 64, 64].map((w, i) => (
+          <Bone key={i} style={[styles.skPill, {width: w}]} />
+        ))}
+      </View>
+      <View style={styles.section}>
+        <Bone style={styles.skTitle} />
+        <Bone style={styles.skSub} />
+        <GlassCard radius={22} inset>
+          {[0, 1, 2, 3].map(i => (
+            <View key={i} style={[styles.row, i > 0 && styles.divider]}>
+              <Bone style={styles.init} />
+              <View style={[styles.flex, styles.skLines]}>
+                <Bone style={styles.skName} />
+                <Bone style={styles.skDates} />
+              </View>
+              <Bone style={styles.skAmt} />
+            </View>
+          ))}
+        </GlassCard>
+      </View>
+    </Skeleton>
+  );
+}
 
 /** Guest bookings tab. Bookings exist only once the property is 100% complete. */
 export function GuestBookings({propertyId, complete}) {
@@ -47,7 +76,7 @@ export function GuestBookings({propertyId, complete}) {
   const sales = shown.reduce((s, b) => s + b.amount, 0);
 
   if (list === null) {
-    return <ActivityIndicator color={colors.text} style={styles.loading} />;
+    return <LoadingRows />;
   }
 
   return (
@@ -128,8 +157,14 @@ export function GuestBookings({propertyId, complete}) {
 const styles = StyleSheet.create({
   flex: {flex: 1, minWidth: 0},
   mt2: {marginTop: 2},
-  loading: {marginTop: 40},
-  filters: {gap: 8, paddingHorizontal: spacing.gutter, paddingTop: 16},
+  filters: {flexDirection: 'row', gap: 8, paddingHorizontal: spacing.gutter, paddingTop: 16},
+  skPill: {height: 32, borderRadius: 16},
+  skTitle: {width: 190, height: 20, marginBottom: 8},
+  skSub: {width: 120, height: 12, marginBottom: 16},
+  skLines: {gap: 8, paddingTop: 4},
+  skName: {width: '58%', height: 13},
+  skDates: {width: '82%', height: 10},
+  skAmt: {width: 64, height: 14, marginTop: 4},
   reset: {borderColor: 'rgba(255,120,110,0.4)'},
   section: {paddingHorizontal: spacing.gutter, paddingTop: 22},
   noPad: {paddingHorizontal: 0},
