@@ -1,5 +1,5 @@
 import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, StyleSheet, View} from 'react-native';
 import Animated, {FadeInRight} from 'react-native-reanimated';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {Button, GlassCard, Header, Screen, SegmentedTabs, Text, colors, fonts, spacing, useToast} from '@ui';
@@ -12,6 +12,7 @@ import {HistoryList} from '../components/HistoryList';
 import {LimitBanner} from '../components/LimitBanner';
 import {QuarterCard} from '../components/QuarterCard';
 import {WalletNote} from '../components/WalletNote';
+import {WalletSkeleton} from '../components/WalletSkeleton';
 import {WithdrawSheet} from '../components/WithdrawSheet';
 import {useReconnect} from '@hooks/useReconnect';
 
@@ -100,7 +101,7 @@ export function WalletScreen() {
       header={<Header title="Your Wallet" />}
       scrollProps={{refreshControl: <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}}>
       {!data && !error ? (
-        <ActivityIndicator color={colors.text} style={styles.loading} />
+        <WalletSkeleton />
       ) : !data ? (
         // Never loaded: no ₹0 balance or "No payouts yet", which would look like the money is gone.
         <Empty title="Couldn’t load your wallet" text="Check your connection and try again." cta="Try again" onCta={onRefresh} />
@@ -160,7 +161,6 @@ export function WalletScreen() {
 }
 
 const styles = StyleSheet.create({
-  loading: {marginTop: 80},
   tabs: {paddingHorizontal: spacing.gutter, paddingTop: 22},
   section: {paddingHorizontal: spacing.gutter, paddingTop: 16},
   quarters: {gap: 14},
