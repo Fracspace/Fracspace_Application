@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSession} from '@hooks/useSession';
 import {fetchPortfolio} from './api';
+import {useReconnect} from '@hooks/useReconnect';
 
 // One copy for every screen (Co-own, Investment, Passport), so opening a
 // property doesn't refetch or flash hidden figures in. Keyed by the user, so
@@ -49,5 +50,6 @@ export function usePortfolio() {
       }
     }, [key]),
   );
+  useReconnect(() => key && load(key));
   return key && state.key === key ? state.data : null;
 }

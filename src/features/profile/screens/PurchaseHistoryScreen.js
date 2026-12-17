@@ -10,6 +10,7 @@ import {inr} from '@utils/money';
 import {getUnpaidFracBookings} from '@features/book';
 import {cancelBooking, fetchBookings} from '../purchases';
 import {UnpaidFracs} from '../components/UnpaidFracs';
+import {useReconnect} from '@hooks/useReconnect';
 
 const FILTERS = [
   ['all', 'All'],
@@ -184,6 +185,7 @@ export function PurchaseHistoryScreen() {
       load();
     }, [load]),
   );
+  useReconnect(load); // back online: reload what failed offline
 
   const list = cards ?? [];
   const counts = {total: list.length, done: list.filter(c => c.group === 'done').length, action: list.filter(c => c.group === 'action').length};

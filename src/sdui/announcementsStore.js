@@ -7,6 +7,7 @@
 import {AppState} from 'react-native';
 import {useSyncExternalStore} from 'react';
 import {request} from '@services/http/client';
+import {onReconnect} from '@services/net';
 import {readJSON, remove, writeJSON} from '@services/storage';
 import {isNotPublished} from './notPublished';
 import {DEFAULT_ANNOUNCEMENTS} from './defaults';
@@ -109,6 +110,8 @@ const get = () => s.data;
 export function useAnnouncements() {
   return useSyncExternalStore(subscribe, get);
 }
+
+onReconnect(() => s.listeners.size && refresh()); // back online
 
 AppState.addEventListener('change', state => {
   if (state !== 'active') {

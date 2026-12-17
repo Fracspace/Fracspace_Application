@@ -11,5 +11,5 @@ export const HomeChrome = createContext({setHero: () => {}, topInset: 0, focused
 
 export const useHomeChrome = () => useContext(HomeChrome);
 
-/** Header height below the safe-area top (`.hdr`: 16 + 44 + 10). */
-export const HEADER_H = 70;
+/** Header height below the safe-area top (4 + 44 + 10; the board has 16 on top, trimmed 8 Dec 2026). */
+export const HEADER_H = 58;

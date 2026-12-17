@@ -8,6 +8,7 @@ import {useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
 import {fetchLikedIds, setSaved} from './api';
 import {propertyTarget, resolveAction} from './logic';
+import {useReconnect} from '@hooks/useReconnect';
 
 const EMPTY = [];
 const POSTCARD_IDS = POSTCARDS.map(p => p.id);
@@ -73,6 +74,9 @@ export function useHomeNav() {
 /** Fetches once on mount; `data` stays null on failure so the section can hide. */
 export function useOnce(load) {
   const [state, setState] = useState({data: null, failed: false});
+  const [tries, setTries] = useState(0);
+  // Failed offline: try once more when the connection comes back.
+  useReconnect(() => state.failed && setTries(t => t + 1));
   useEffect(() => {
     let alive = true;
     load()
@@ -82,7 +86,7 @@ export function useOnce(load) {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [tries]);
   return state;
 }
 

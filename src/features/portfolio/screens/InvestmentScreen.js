@@ -1,10 +1,11 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {Pressable, StatusBar, StyleSheet, View} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {InteractionManager, Pressable, StatusBar, StyleSheet, View} from 'react-native';
 import Animated, {
   Extrapolation,
   FadeIn,
   FadeInDown,
   interpolate,
+  useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
@@ -99,6 +100,13 @@ function docLabel(url) {
  * Ownership %, yield, earnings, payouts and current value come from
  * GET /users/me/portfolio; each is hidden while it is null or not loaded.
  */
+/** Props for a tab panel: only the shown one takes touches and is read by screen readers. */
+const panel = on => ({
+  pointerEvents: on ? 'auto' : 'none',
+  accessibilityElementsHidden: !on,
+  importantForAccessibility: on ? 'auto' : 'no-hide-descendants',
+});
+
 export function InvestmentScreen({route}) {
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
@@ -108,8 +116,36 @@ export function InvestmentScreen({route}) {
   const allRaw = useSelector(s => s.home?.AllProperties);
   const all = useMemo(() => allRaw || [], [allRaw]);
   const [tab, setTab] = useState('inv');
+  // Guest bookings is built (and its data fetched) in the background once the
+  // screen has opened, so tapping the tab only has to show it.
+  const [guestsReady, setGuestsReady] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const y = useSharedValue(0);
+  const scroller = useAnimatedRef();
+  const tabsTop = useRef(0);
+  const shown = useSharedValue(0); // 0 = Investment details, 1 = Guest bookings
+
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => setGuestsReady(true));
+    return () => task.cancel();
+  }, []);
+
+  const pickTab = useCallback(
+    k => {
+      // Crossfade on the UI thread, started before React re-renders.
+      shown.value = withTiming(k === 'guests' ? 1 : 0, {duration: 220});
+      // Scrolled past the tabs: bring them back to the top, so the shorter
+      // tab doesn't snap the page.
+      if (y.value > tabsTop.current) {
+        scroller.current?.scrollTo({y: tabsTop.current, animated: true});
+      }
+      setGuestsReady(true);
+      setTab(k);
+    },
+    [shown, y, scroller],
+  );
+  const invFade = useAnimatedStyle(() => ({opacity: 1 - shown.value}));
+  const guestsFade = useAnimatedStyle(() => ({opacity: shown.value}));
 
   const owned = useMemo(() => {
     const p = route?.params;
@@ -165,7 +201,7 @@ export function InvestmentScreen({route}) {
         {h.yieldPct != null ? <Pill label={`${pctLabel(h.yieldPct)} yield`} /> : null}
       </Animated.View>
 
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{paddingBottom: insets.bottom + 40}} showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{paddingBottom: insets.bottom + 40}} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           {h.image ? <Animated.Image entering={FadeIn.duration(900)} source={{uri: h.image}} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
           <LinearGradient colors={['rgba(17,17,19,0.45)', 'rgba(17,17,19,0)', 'rgba(17,17,19,0)', 'rgba(17,17,19,0.85)']} locations={[0, 0.24, 0.68, 1]} style={StyleSheet.absoluteFill} />
@@ -185,110 +221,118 @@ export function InvestmentScreen({route}) {
           ) : null}
         </Animated.View>
 
-        <View style={styles.tabs}>
-          <SegmentedTabs options={TABS} value={tab} onChange={setTab} />
+        <View style={styles.tabs} onLayout={e => (tabsTop.current = e.nativeEvent.layout.y)}>
+          <SegmentedTabs options={TABS} value={tab} onChange={pickTab} />
         </View>
 
-        {tab === 'guests' ? (
-          <GuestBookings propertyId={h.id} complete={h.status >= 100} />
-        ) : (
-          <Animated.View entering={FadeIn.duration(300)}>
-            <View style={styles.bento}>
-              <Tile label="Frac value" value={listing?.FC_Price ? priceLabel(listing.FC_Price) : '—'} />
-              {h.earned != null ? (
-                <Tile label="Earned so far" value={inr(h.earned)} note={earningsFinal ? null : 'Not final yet: some payouts aren’t matched to a property'} />
-              ) : (
-                <Tile label="Total invested" value={h.invested ? inr(h.invested) : '—'} />
-              )}
-            </View>
-
-            {owned.badRentalHistory && (
-              <PressScale to={0.97} onPress={() => nav.navigate('MonthlyInsight', {OwnedPropertyDetails: owned})} accessibilityRole="button" style={styles.pad16}>
-                <View style={styles.insight}>
-                  <LinearGradient colors={['rgba(255,120,110,0.1)', 'rgba(20,20,24,1)']} locations={[0, 0.7]} start={{x: 0, y: 0}} end={{x: 1, y: 0.3}} style={StyleSheet.absoluteFill} />
-                  <View style={styles.insightIcon}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                      <Path d="M3 7l6 6 4-4 8 8M21 12v5h-5" stroke={colors.negative} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
-                    </Svg>
-                  </View>
-                  <View style={styles.flex}>
-                    <Text style={styles.insightKicker}>PERFORMANCE INSIGHT</Text>
-                    <Text style={styles.insightTitle}>Below expectations this year</Text>
-                    <Text variant="caption" style={styles.mt2}>
-                      See your options — transfer to another property or exit.
-                    </Text>
-                  </View>
-                  <Text style={styles.insightArrow}>→</Text>
-                </View>
-              </PressScale>
-            )}
-
-            <View style={styles.section}>
-              <View style={styles.statusHead}>
-                <View>
-                  <SectionHeader title="Property status" kicker={null} style={styles.noPad} />
-                  <Text variant="small" color="muted" style={styles.statusSub}>
-                    {h.status >= 100 ? 'Completed · earning rent' : 'Under construction'}
-                  </Text>
-                </View>
-                <Text style={styles.pct}>{Math.round(h.status)}%</Text>
+        {/* Both tabs stay mounted: the hidden one is laid over, invisible and
+            untouchable, instead of display:none (which unmounts its native
+            views and rebuilds them on every switch). The shown one sets the height. */}
+        <View>
+          {guestsReady ? (
+            <Animated.View style={[tab === 'guests' ? null : styles.behind, guestsFade]} {...panel(tab === 'guests')}>
+              <GuestBookings propertyId={h.id} complete={h.status >= 100} />
+            </Animated.View>
+          ) : null}
+          <Animated.View style={[tab === 'inv' ? null : styles.behind, invFade]} {...panel(tab === 'inv')}>
+            <Animated.View entering={FadeIn.duration(300)}>
+              <View style={styles.bento}>
+                <Tile label="Frac value" value={listing?.FC_Price ? priceLabel(listing.FC_Price) : '—'} />
+                {h.earned != null ? (
+                  <Tile label="Earned so far" value={inr(h.earned)} note={earningsFinal ? null : 'Not final yet: some payouts aren’t matched to a property'} />
+                ) : (
+                  <Tile label="Total invested" value={h.invested ? inr(h.invested) : '—'} />
+                )}
               </View>
-              <StatusCard pct={h.status} />
-            </View>
 
-            {docs.length > 0 && (
-              <View style={styles.section}>
-                <SectionHeader title="Purchase documents" kicker={null} style={styles.noPad} />
-                <Text variant="small" color="muted" style={styles.statusSub}>
-                  For this property
-                </Text>
-                <GlassCard inset style={styles.mt12}>
-                  {docs.map((url, i) => {
-                    const [base, short] = docLabel(url);
-                    const same = docs.filter(u => docLabel(u)[0] === base);
-                    const title = same.length > 1 ? `${base} ${same.indexOf(url) + 1}` : base;
-                    return (
-                      <Pressable key={url} onPress={() => nav.navigate('DisplayDoc', {Link: url})} style={[styles.doc, i > 0 && styles.divider]} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
-                        <View style={styles.docIcon}>
-                          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                            <Path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5M9 13h6M9 17h4" stroke={colors.goldDeep} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-                          </Svg>
-                        </View>
-                        <View style={styles.flex}>
-                          <Text style={styles.docName}>{title}</Text>
-                          <Text variant="caption">{short} · PDF</Text>
-                        </View>
-                        <Icon name="chevronRight" size={16} color="#6B6B70" />
-                      </Pressable>
-                    );
-                  })}
-                </GlassCard>
-              </View>
-            )}
-
-            <View style={styles.sellWrap}>
-              <View style={styles.sell}>
-                <View style={styles.flex}>
-                  {showWorth ? (
-                    <>
-                      <Text variant="label">Your frac is worth</Text>
-                      <Text style={styles.worth} numberOfLines={1}>
-                        {inr(h.currentValue)}
+              {owned.badRentalHistory && (
+                <PressScale to={0.97} onPress={() => nav.navigate('MonthlyInsight', {OwnedPropertyDetails: owned})} accessibilityRole="button" style={styles.pad16}>
+                  <View style={styles.insight}>
+                    <LinearGradient colors={['rgba(255,120,110,0.1)', 'rgba(20,20,24,1)']} locations={[0, 0.7]} start={{x: 0, y: 0}} end={{x: 1, y: 0.3}} style={StyleSheet.absoluteFill} />
+                    <View style={styles.insightIcon}>
+                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                        <Path d="M3 7l6 6 4-4 8 8M21 12v5h-5" stroke={colors.negative} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
+                      </Svg>
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={styles.insightKicker}>PERFORMANCE INSIGHT</Text>
+                      <Text style={styles.insightTitle}>Below expectations this year</Text>
+                      <Text variant="caption" style={styles.mt2}>
+                        See your options — transfer to another property or exit.
                       </Text>
-                    </>
-                  ) : null}
-                  {sellLabel ? <Text style={styles.sellLabel}>{sellLabel}</Text> : null}
-                  {!pending && !eligible ? (
-                    <Text variant="caption" style={styles.mt2}>
-                      Your frac becomes eligible for resale after the lock-in period.
+                    </View>
+                    <Text style={styles.insightArrow}>→</Text>
+                  </View>
+                </PressScale>
+              )}
+
+              <View style={styles.section}>
+                <View style={styles.statusHead}>
+                  <View>
+                    <SectionHeader title="Property status" kicker={null} style={styles.noPad} />
+                    <Text variant="small" color="muted" style={styles.statusSub}>
+                      {h.status >= 100 ? 'Completed · earning rent' : 'Under construction'}
                     </Text>
-                  ) : null}
+                  </View>
+                  <Text style={styles.pct}>{Math.round(h.status)}%</Text>
                 </View>
-                <Button title="Sell frac →" disabled={!eligible || pending} onPress={() => setConfirm(true)} />
+                <StatusCard pct={h.status} />
               </View>
-            </View>
+
+              {docs.length > 0 && (
+                <View style={styles.section}>
+                  <SectionHeader title="Purchase documents" kicker={null} style={styles.noPad} />
+                  <Text variant="small" color="muted" style={styles.statusSub}>
+                    For this property
+                  </Text>
+                  <GlassCard inset style={styles.mt12}>
+                    {docs.map((url, i) => {
+                      const [base, short] = docLabel(url);
+                      const same = docs.filter(u => docLabel(u)[0] === base);
+                      const title = same.length > 1 ? `${base} ${same.indexOf(url) + 1}` : base;
+                      return (
+                        <Pressable key={url} onPress={() => nav.navigate('DisplayDoc', {Link: url})} style={[styles.doc, i > 0 && styles.divider]} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
+                          <View style={styles.docIcon}>
+                            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                              <Path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5M9 13h6M9 17h4" stroke={colors.goldDeep} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+                            </Svg>
+                          </View>
+                          <View style={styles.flex}>
+                            <Text style={styles.docName}>{title}</Text>
+                            <Text variant="caption">{short} · PDF</Text>
+                          </View>
+                          <Icon name="chevronRight" size={16} color="#6B6B70" />
+                        </Pressable>
+                      );
+                    })}
+                  </GlassCard>
+                </View>
+              )}
+
+              <View style={styles.sellWrap}>
+                <View style={styles.sell}>
+                  <View style={styles.flex}>
+                    {showWorth ? (
+                      <>
+                        <Text variant="label">Your frac is worth</Text>
+                        <Text style={styles.worth} numberOfLines={1}>
+                          {inr(h.currentValue)}
+                        </Text>
+                      </>
+                    ) : null}
+                    {sellLabel ? <Text style={styles.sellLabel}>{sellLabel}</Text> : null}
+                    {!pending && !eligible ? (
+                      <Text variant="caption" style={styles.mt2}>
+                        Your frac becomes eligible for resale after the lock-in period.
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Button title="Sell frac →" disabled={!eligible || pending} onPress={() => setConfirm(true)} />
+                </View>
+              </View>
+            </Animated.View>
           </Animated.View>
-        )}
+        </View>
       </Animated.ScrollView>
 
       <ConfirmDialog
@@ -341,6 +385,7 @@ const styles = StyleSheet.create({
   kicker: {fontFamily: fonts.extrabold, fontSize: 10.5, letterSpacing: 1.47, color: colors.ink},
   h1: {fontFamily: fonts.extrabold, fontSize: 28, lineHeight: 31, letterSpacing: -0.56, color: colors.white},
   tabs: {paddingTop: 18, paddingHorizontal: spacing.gutter},
+  behind: {position: 'absolute', top: 0, left: 0, right: 0},
   bento: {flexDirection: 'row', gap: 10, paddingTop: 16, paddingHorizontal: spacing.gutter},
   tile: {flex: 1, minHeight: 96, padding: 14, borderRadius: 22, justifyContent: 'space-between', backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
   tileVal: {fontFamily: fonts.extrabold, fontSize: 20, lineHeight: 26, color: colors.white, includeFontPadding: false},

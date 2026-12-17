@@ -16,7 +16,7 @@ import {ScrollView} from 'react-native-gesture-handler';
 import {Button, GlassCard, Icon, Pill, PressScale, Sheet, Text, colors, fonts, radii, useToast} from '@ui';
 import {inr} from '@utils/money';
 import {errorText, requestWithdrawal, sendAccountOtp, verifyAndAddAccount} from '../api';
-import {WITHDRAW_LIMIT, accountErrors, amountError, limitMatters, withdrawCap} from '../logic';
+import {accountErrors, amountError, withdrawCap} from '../logic';
 
 const QUICK = [5000, 10000, 15000];
 
@@ -109,9 +109,6 @@ function AmountStep({balance, win, amount, setAmount, onNext, onClose, input, sh
           <Pill key={q} label={inr(q)} selected={a === q} onPress={() => set(String(q))} />
         ))}
       </View>
-      <Text variant="caption" center style={[styles.limit, err && styles.bad]}>
-        {limitMatters(balance, win) ? `48-hr limit ${inr(WITHDRAW_LIMIT)} · ${inr(win.left)} left` : `Up to ${inr(WITHDRAW_LIMIT)} per 48 hours`}
-      </Text>
       {err ? (
         <Text style={styles.err} center>
           {err}
@@ -214,9 +211,10 @@ function OtpStep({channel, onVerify, onResend, onBack, busy}) {
 
 /**
  * Props: phone, balance, win (withdrawalWindow), accounts,
- * onAccountAdded() (refetch), onDone() (refetch + show history).
+ * onAccountAdded() (refetch), onDone() (refetch + show history),
+ * onUnsure() (the withdrawal got no answer: refetch + show history).
  */
-export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, win, accounts, onAccountAdded, onDone}, ref) {
+export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, win, accounts, onAccountAdded, onDone, onUnsure}, ref) {
   const toast = useToast();
   const [step, setStep] = useState('amount');
   const [amount, setAmount] = useState('');
@@ -288,6 +286,13 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
       setDoneInfo({amount: Number(amount), to: `${acc.bank} ${acc.mask}`});
       setStep('done');
     } catch (e) {
+      if (e?.unsure) {
+        // It may have gone through: close, show the history, don't retry.
+        ref.current?.dismiss();
+        toast('We couldn’t confirm your withdrawal. Check your history before trying again.');
+        onUnsure?.();
+        return;
+      }
       toast(errorText(e));
       onFail?.();
     } finally {
@@ -417,7 +422,7 @@ const styles = StyleSheet.create({
   bad: {color: colors.negative},
   quick: {flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 10},
   limit: {fontSize: 11, marginTop: 10},
-  err: {fontFamily: fonts.regular, fontSize: 12, color: colors.negative, marginTop: 6, textAlign: 'center'},
+  err: {fontFamily: fonts.regular, fontSize: 12, color: colors.negative, marginTop: 10, textAlign: 'center'},
   cta: {marginTop: 18},
   accLabel: {marginTop: 16, marginBottom: 10},
   accScroll: {maxHeight: 270, flexGrow: 0},

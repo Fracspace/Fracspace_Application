@@ -10,6 +10,7 @@ import {
   limitMatters,
   otpChannel,
   quarterEndKey,
+  walletNoteOf,
   quartersOf,
   withdrawCap,
   withdrawalDetailOf,
@@ -202,5 +203,15 @@ describe('quarter order (payouts list newest on top)', () => {
     const q = quartersOf(info);
     expect(q.map(x => x.name)).toEqual(['excess', "Mar-May'26", 'jun-aug’2025']);
     expect(lastQuarterLabel(q)).toBe('+₹15,123');
+  });
+});
+
+describe('walletNoteOf', () => {
+  it('returns the message only when the admin turned the note on', () => {
+    expect(walletNoteOf({noteForWallet: {isVisible: true, message: ' Payouts delayed **2 days** '}})).toBe('Payouts delayed **2 days**');
+    expect(walletNoteOf({noteForWallet: {isVisible: false, message: 'Hidden'}})).toBeNull();
+    expect(walletNoteOf({noteForWallet: {isVisible: true, message: '  '}})).toBeNull();
+    expect(walletNoteOf({})).toBeNull();
+    expect(walletNoteOf(undefined)).toBeNull();
   });
 });

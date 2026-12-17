@@ -22,7 +22,7 @@ export function HomeHeader({topInset = 0, scrollY, hasUnread = false}) {
     opacity: scrollY ? interpolate(scrollY.value, [260, 420], [0, 1], 'clamp') : 0,
   }));
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, {paddingTop: topInset + 16}]}>
+    <View pointerEvents="box-none" style={[styles.wrap, {paddingTop: topInset + 4}]}>
       <LinearGradient colors={FADE} locations={[0, 0.65, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <Animated.View style={[StyleSheet.absoluteFill, solid]} pointerEvents="none">
         <LinearGradient colors={SOLID} locations={[0, 0.7, 1]} style={StyleSheet.absoluteFill} />

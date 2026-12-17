@@ -1,7 +1,7 @@
 // Stay Detail (StayDetail.dc.html): hero gallery, suites, amenities, good to
 // know, nearby map, Reserve bar with the "Room held" sheet, policy sheet.
 import React, {forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
-import {Alert, BackHandler, Share, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Alert, BackHandler, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Animated, {
   runOnJS,
   useAnimatedReaction,
@@ -34,6 +34,7 @@ import {own} from '../api/openBookings';
 import {pendingFor} from '../api/recover';
 import {ErrorCard, Skeleton} from '../api/ui';
 import {trackEvent} from '../../../utils/analytics';
+import {shareLink, stayShare} from '../../../../src/services/share';
 
 const CARD = cssAngle(160);
 const clamp01 = v => {
@@ -298,15 +299,14 @@ export default function StayDetail({navigation, route}) {
     if (!stay) {
       return;
     }
-    const key = stay.slug || stay.id;
-    // The bare template, not a short link: a short link (e.g. oh6t4r97) carries
-    // its own deep_link_value from the AppsFlyer dashboard, which wins over ours.
-    const link = `https://fracspace.onelink.me/OVdL?deep_link_value=stay_detail&deep_link_sub1=${encodeURIComponent(key)}`;
-    const where = stay.address ? ` in ${stay.address}` : '';
+    // Always the bare OVdL template (src/services/share), never a dashboard
+    // short link like oh6t4r97: that one carries its own deep_link_value and
+    // preview, which win over ours.
+    const args = stayShare(stay);
     try {
-      const res = await Share.share({message: `Check out ${stay.name}${where} on Fracspace.\n\n${link}`});
-      if (res.action === Share.sharedAction) {
-        trackEvent('share_stay', {stay_id: String(key).slice(0, 100)});
+      const res = await shareLink(args);
+      if (res.shared) {
+        trackEvent('share_stay', {stay_id: args.id.slice(0, 100)});
       }
     } catch (e) {
       toast.current?.show("Couldn't open sharing. Please try again.");

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Image, Dimensions } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
 import Icon from 'react-native-vector-icons/Ionicons';
 
 
@@ -8,13 +7,18 @@ export default function NoInternet ({ onRetry }) {
   const [loading, setLoading] = useState(false);
   const { width, height } = Dimensions.get('window');
 
+  const [still, setStill] = useState(false);
+
+  // onRetry (App.js) checks again and hides this page when online.
   const handleRetry = async () => {
     setLoading(true);
-    const netInfo = await NetInfo.fetch();
+    setStill(false);
+    let ok = false;
+    try {
+      ok = await onRetry();
+    } catch (e) {}
     setLoading(false);
-    if (netInfo.isConnected) {
-      onRetry(); // Call the function passed from App.js
-    }
+    if (!ok) setStill(true);
   };
 
   return (
@@ -32,6 +36,7 @@ export default function NoInternet ({ onRetry }) {
             </View>
         }
       </TouchableOpacity>
+      {still ? <Text style={styles.still}>Still no connection</Text> : null}
     </View>
   );
 };
@@ -57,6 +62,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 8,
     marginTop:30
+  },
+  still: {
+    marginTop: 14,
+    fontSize: 12,
+    color: '#6B6B6B',
+    fontFamily: 'Poppins-Regular',
   },
   buttonText: {
     color: 'white',

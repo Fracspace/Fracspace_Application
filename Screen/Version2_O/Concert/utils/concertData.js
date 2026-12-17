@@ -89,8 +89,10 @@ export const CONCERT = {
   interestedCount: '4.8k',
   interestedNote: 'people already registered interest',
 
-  // Deep link used by the share sheet (wired later)
-  shareUrl: 'https://fracspace.onelink.me/OVdL/tqivtrv3',
+  // Not used for sharing any more: the share sheet builds its own OneLink
+  // with this concert's preview (src/services/share concertShare). The old
+  // dashboard link tqivtrv3 carried its own route and preview, which won.
+  shareUrl: null,
 };
 
 export default CONCERT;

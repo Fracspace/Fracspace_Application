@@ -1,18 +1,20 @@
 import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, StyleSheet, View} from 'react-native';
 import Animated, {FadeInRight} from 'react-native-reanimated';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {Button, GlassCard, Header, Screen, SegmentedTabs, Text, colors, fonts, spacing, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
 import {inr} from '@utils/money';
-import {fetchWallet} from '../api';
+import {fetchWallet, fetchWalletNote} from '../api';
 import {accountsOf, groupHistory, lastQuarterLabel, limitMatters, quartersOf, withdrawCap, withdrawalWindow} from '../logic';
 import {BalanceHero} from '../components/BalanceHero';
 import {HistoryList} from '../components/HistoryList';
 import {LimitBanner} from '../components/LimitBanner';
 import {QuarterCard} from '../components/QuarterCard';
 import {WalletNote} from '../components/WalletNote';
+import {WalletSkeleton} from '../components/WalletSkeleton';
 import {WithdrawSheet} from '../components/WithdrawSheet';
+import {useReconnect} from '@hooks/useReconnect';
 
 const TABS = [
   {key: 'payouts', label: 'Payouts'},
@@ -37,6 +39,7 @@ export function WalletScreen() {
   const toast = useToast();
   const sheet = useRef(null);
   const {email, globalState} = useSession();
+  const [note, setNote] = useState(null); // admin note; kept as-is if a refresh fails
   const phone = globalState?.userPhone || '';
   const [data, setData] = useState(null); // {info, transactions}
   const [error, setError] = useState(false);
@@ -48,6 +51,7 @@ export function WalletScreen() {
     if (!email) {
       return;
     }
+    fetchWalletNote().then(setNote, () => {});
     try {
       setData(await fetchWallet());
       setError(false);
@@ -61,6 +65,7 @@ export function WalletScreen() {
       load();
     }, [load]),
   );
+  useReconnect(load); // back online: reload what failed offline
 
   const info = data?.info;
   const tx = useMemo(() => data?.transactions ?? [], [data]);
@@ -96,14 +101,15 @@ export function WalletScreen() {
       header={<Header title="Your Wallet" />}
       scrollProps={{refreshControl: <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}}>
       {!data && !error ? (
-        <ActivityIndicator color={colors.text} style={styles.loading} />
+        <WalletSkeleton />
+      ) : !data ? (
+        // Never loaded: no ₹0 balance or "No payouts yet", which would look like the money is gone.
+        <Empty title="Couldn’t load your wallet" text="Check your connection and try again." cta="Try again" onCta={onRefresh} />
       ) : (
         <>
           <BalanceHero balance={inr(balance)} lastQuarter={lastQuarterLabel(quarters)} onWithdraw={openWithdraw} withdrawDisabled={!info} />
 
-          {error && !data ? <Empty title="Couldn’t load your wallet" text="Pull down to try again." /> : null}
-
-          {globalState?.walletNote ? <WalletNote message={globalState?.noteMessage} /> : null}
+          {note ? <WalletNote message={note} /> : null}
 
           {limitMatters(balance, win) && <LimitBanner win={win} onEnd={onWindowEnd} />}
 
@@ -145,13 +151,16 @@ export function WalletScreen() {
           setTab('history');
           load();
         }}
+        onUnsure={() => {
+          setTab('history');
+          load();
+        }}
       />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  loading: {marginTop: 80},
   tabs: {paddingHorizontal: spacing.gutter, paddingTop: 22},
   section: {paddingHorizontal: spacing.gutter, paddingTop: 16},
   quarters: {gap: 14},

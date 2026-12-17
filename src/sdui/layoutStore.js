@@ -5,6 +5,7 @@
 // 60 s, every refreshAfterSec while open, and when nextChangeAt is due.
 import {AppState} from 'react-native';
 import {request} from '@services/http/client';
+import {onReconnect} from '@services/net';
 import {readJSON, remove, writeJSON} from '@services/storage';
 import {isNotPublished} from './notPublished';
 import {DEFAULT_LAYOUTS} from './defaults';
@@ -117,6 +118,9 @@ export function subscribe(screen, fn) {
     }
   };
 }
+
+// Back online: refresh the layouts on screen (a failed fetch may have left the default).
+onReconnect(() => Object.keys(screens).forEach(screen => screens[screen].listeners.size && refresh(screen)));
 
 AppState.addEventListener('change', state => {
   Object.keys(screens).forEach(screen => {

@@ -6,7 +6,8 @@
 //   POST /wallet/bank-accounts {bankDetails}
 //   POST /otp/phone/send|verify, /otp/email/send|verify (to the account's own phone / email)
 import {request} from '@services/http/client';
-import {otpChannel, walletInfoOf, walletTransactionsOf, withdrawalBody} from './logic';
+import {GetCarousel} from '@legacy/index';
+import {otpChannel, walletInfoOf, walletNoteOf, walletTransactionsOf, withdrawalBody} from './logic';
 
 const TIMEOUT_MS = 15000;
 const post = (path, body) => request('POST', `/users/me${path}`, {body, timeout: TIMEOUT_MS});
@@ -25,6 +26,16 @@ export async function fetchWallet() {
 }
 
 /**
+ * The admin's Wallet note (payout delays, bank holidays). Still read from the
+ * old getCarouselUi, which the new Home no longer calls; moves to the new API
+ * when the backend serves it there. → message or null.
+ */
+export async function fetchWalletNote() {
+  const res = await GetCarousel();
+  return walletNoteOf(res?.data?.data);
+}
+
+/**
  * Request a withdrawal to `account`. A different selection is still made
  * primary first (legacy handleOldBankAccount), so the flow behaves as before;
  * `accountNumber` also names the account on the request, so the server pays
@@ -34,7 +45,16 @@ export async function requestWithdrawal(amount, account) {
   if (account && !account.primary) {
     await post('/wallet/primary-account', {accountNumber: account.number});
   }
-  return post('/wallet/withdrawals', withdrawalBody(amount, account));
+  try {
+    return await post('/wallet/withdrawals', withdrawalBody(amount, account));
+  } catch (e) {
+    // No answer (timeout or the connection dropped): the server may still
+    // have made the withdrawal, so the app must not offer to send it again.
+    if (e?.status === 0) {
+      e.unsure = true;
+    }
+    throw e;
+  }
 }
 
 /** Sends the OTP that protects adding a bank account. `phone` only picks the channel. → 'sms' | 'email' */

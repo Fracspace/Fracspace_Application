@@ -17,6 +17,9 @@ export {AppContext} from '../../Screen/Context/AppContext';
 
 // Portfolio (Owned.js / Dashboard.js).
 export {RentalData} from '../../Screen/Services/UserApi';
+
+// Wallet note (getCarouselUi noteForWallet), until the new API serves it.
+export {GetCarousel} from '../../Screen/Services/UserApi';
 export {fetchProperties} from '../../Screen/redux/reducer/homeReducer';
 
 // Exit (Dashboard.js / MonthlyInsight.js): the question list, and exit by SMS,

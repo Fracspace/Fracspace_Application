@@ -12,6 +12,7 @@ import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native'
 import {Button, ConfirmDialog, GlassCard, Header, Icon, Pill, PressScale, Screen, Text, colors, fonts, ls, useToast} from '@ui';
 import {cancelSiteVisit, fetchSiteVisits} from '../api';
 import {countsOf, directionsUrl, visitsOf} from '../logic';
+import {useReconnect} from '@hooks/useReconnect';
 
 const TABS = [
   ['all', 'All'],
@@ -124,6 +125,7 @@ export function SiteVisitsScreen() {
       load();
     }, [load]),
   );
+  useReconnect(load); // back online: reload what failed offline
 
   const visits = useMemo(() => visitsOf(raw || [], new Date(), exact), [raw, exact]);
   const counts = useMemo(() => countsOf(visits), [visits]);
