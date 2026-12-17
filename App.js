@@ -24,6 +24,8 @@ import LaunchSplash from './Screen/components/LaunchSplash';
 import { applyStatusBarForRoute } from './Screen/utils/statusBar';
 import { trackEvent, trackScreen } from './Screen/utils/analytics';
 import { recoverOpenBookings, watchOpenBookings } from './Screen/Version2_O/SpecialSection/api/recover';
+import { fracNewsText, recoverFracBookings } from './src/features/book';
+import { NEW_UI } from './src/app/config';
 import './Screen/flags/flagStore'; // app flags: saved copy now, fresh copy in the background
 // New UI (Variant B): sheet + toast hosts, a pass-through while NEW_UI is off.
 import UIProviders from './src/app/UIProviders';
@@ -278,7 +280,28 @@ const App = () => {
           },
         });
       });
-    const run = () => recoverOpenBookings().then(show).catch(() => {});
+    // In-app frac bookings (new UI): one that settled while the app was
+    // closed shows a banner that opens its result.
+    const showFrac = news =>
+      news.forEach(n => {
+        const [text1, text2] = fracNewsText(n.next, n.name);
+        Toast.show({
+          type: 'push',
+          position: 'top',
+          text1,
+          text2,
+          visibilityTime: 6000,
+          topOffset: 50,
+          onPress: () => {
+            Toast.hide();
+            openDeepLinkTarget({ screen: 'PaymentSummary', params: { inApp: true, booking: n.booking, next: n.next } });
+          },
+        });
+      });
+    const run = () => {
+      recoverOpenBookings().then(show).catch(() => {});
+      if (NEW_UI) recoverFracBookings().then(showFrac).catch(() => {});
+    };
     run();
     const stopWatch = watchOpenBookings(show);
     const sub = AppState.addEventListener('change', state => state === 'active' && run());

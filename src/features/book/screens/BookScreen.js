@@ -2,12 +2,16 @@
 // fracs and accepts the terms, step 2 reviews and goes to the payment page.
 // Answers the legacy `Book` route ({property, Id}).
 //
-// The money flow is the legacy one, unchanged: the property comes from the
-// same Redux thunk (getPropertyById), the amounts from logic.bookingQuote
-// (copied from Screen/Book.js), the payment starts with the same PayU call,
-// and the legacy PaymentPage (gateway, verify, record booking) takes over.
-// Not from the board, on purpose: "Pay with FS Wallet" (no wallet payment in
-// the app today) and the "fees waived" state unless the backend sends an offer.
+// Two ways to pay, chosen by GET /fractions/availability:
+//  - in-app (enabled): the server prices and holds the fracs, PayU's
+//    CheckoutPro opens over the app, and the server settles the payment
+//    (inApp.js). The amounts shown here are the estimate from
+//    logic.bookingQuote; if the server's price differs, the guest confirms it
+//    before PayU opens.
+//  - otherwise the legacy flow, unchanged: the same PayU call, then the legacy
+//    PaymentPage (gateway, verify, record booking).
+// Not from the board, on purpose: "Pay with FS Wallet" (a separate feature)
+// and the "fees waived" state unless the backend sends an offer.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert, BackHandler, ScrollView, StatusBar, StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, withTiming} from 'react-native-reanimated';
@@ -18,7 +22,24 @@ import {BackIcon, E, GlassCard, IconButton, PressScale, Text, colors, enterUp, f
 import {profileDetailsById} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {initiatePayment} from '../api';
-import {amountLabel, bookingQuote, feeNotes, fracValueLabel, isPayable, maxFracs, pad2, paymentErrorText, perBookingLimit, roundedLabel} from '../logic';
+import {checkout, getAvailability, payAgain, startBooking} from '../inApp';
+import {
+  amountLabel,
+  bookingQuote,
+  feeNotes,
+  fracValueLabel,
+  isComingSoon,
+  isPayable,
+  keepKeyAfter,
+  maxFracs,
+  newIdempotencyKey,
+  pad2,
+  payErrorOf,
+  paymentErrorText,
+  perBookingLimit,
+  priceChanged,
+  roundedLabel,
+} from '../logic';
 import {Checkbox, Chevron, PayButton, PriceRow, QtyStepper, SaveNote, StayCard, StepDots, Tag, cap} from '../components/Parts';
 
 // Board `.stg`: children rise 14 px over .8s, 100 ms apart from .05s.
@@ -80,10 +101,34 @@ export function BookScreen() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const paying = useRef(false);
+  // In-app booking for this account (null until known). A booking this screen
+  // started whose checkout didn't open (PayU down, price not confirmed) is
+  // paid again with /pay instead of holding more fracs.
+  const [avail, setAvail] = useState(null);
+  const availP = useRef(null);
+  const openBooking = useRef(null);
+  // The key of a start whose answer never arrived, kept for the next tap.
+  const startKey = useRef(null);
 
   useEffect(() => {
     dispatch(profileDetailsById({id: proId}));
   }, [dispatch, proId]);
+
+  useEffect(() => {
+    let live = true;
+    availP.current = getAvailability().then(a => {
+      live && setAvail(a);
+      return a;
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // No iOS swipe-back while a payment is starting or open.
+  useEffect(() => {
+    nav.setOptions({gestureEnabled: !busy});
+  }, [nav, busy]);
 
   const limit = perBookingLimit(ready ? Property : null);
   const max = ready ? maxFracs(Property?.AvailableFractions, limit) : 0;
@@ -95,7 +140,10 @@ export function BookScreen() {
 
   const q = bookingQuote(ready ? Property : null, count);
   const notes = feeNotes(ready ? Property : null);
-  const canPay = ready && max > 0 && isPayable(q);
+  // The server refuses in-app bookings for coming-soon properties; the old
+  // payment page never asked, so only the in-app flow stops here.
+  const comingSoon = ready && avail?.enabled === true && isComingSoon(Property);
+  const canPay = ready && max > 0 && isPayable(q) && !comingSoon;
   const fullFees = q.offer && q.offerFee + q.offerGst === 0;
 
   // Hardware back on the review step returns to step 1.
@@ -124,7 +172,107 @@ export function BookScreen() {
     }
   };
 
+  const confirmPrice = booking =>
+    new Promise(resolve => {
+      const amt = amountLabel(booking.quote.payable);
+      Alert.alert(
+        'Price updated',
+        `The total for ${count} ${count === 1 ? 'frac' : 'fracs'} is now ${amt}.`,
+        [
+          {text: 'Cancel', style: 'cancel', onPress: () => resolve(false)},
+          {text: `Pay ${amt}`, onPress: () => resolve(true)},
+        ],
+        {cancelable: true, onDismiss: () => resolve(false)},
+      );
+    });
+
+  const payError = e => {
+    const er = payErrorOf(e);
+    if (er.action === 'restart') {
+      openBooking.current = null;
+    }
+    if (er.action === 'legacy') {
+      openBooking.current = null;
+      setAvail(a => ({...(a || {}), enabled: false, test: false}));
+    }
+    if (er.action === 'coming_soon') {
+      openBooking.current = null;
+      startKey.current = null;
+    }
+    if (er.action === 'sold_out') {
+      openBooking.current = null;
+      if (er.fracsLeft > 0) {
+        setCount(c => Math.min(c, er.fracsLeft));
+      }
+      dispatch(profileDetailsById({id: proId}));
+    }
+    Alert.alert(er.title, er.message);
+  };
+
+  // In-app: start (or pay again) → confirm a changed price → CheckoutPro → result.
+  const payInApp = async () => {
+    const o = openBooking.current;
+    let start;
+    try {
+      if (o && o.count === count && (o.holdExpiresAt == null || o.holdExpiresAt > Date.now())) {
+        start = await payAgain(o.id);
+      } else {
+        if (startKey.current?.count !== count) {
+          startKey.current = {count, key: newIdempotencyKey()};
+        }
+        start = await startBooking({propertyId: Property._id, fracCount: count, idempotencyKey: startKey.current.key});
+        startKey.current = null;
+        // A repeated key can answer with the booking but no open checkout: pay it again.
+        if (start.booking?.id && !start.payment) {
+          start = await payAgain(start.booking.id);
+        }
+      }
+    } catch (e) {
+      if (!keepKeyAfter(e)) {
+        startKey.current = null;
+      }
+      payError(e);
+      return;
+    }
+    const {booking, payment} = start;
+    if (!booking?.id || !payment) {
+      Alert.alert('Payment couldn’t start', 'Please try again.');
+      return;
+    }
+    openBooking.current = {id: booking.id, count, holdExpiresAt: booking.holdExpiresAt};
+    if (priceChanged(q.payable, booking) && !(await confirmPrice(booking))) {
+      return; // the fracs stay held; the next tap pays this booking again
+    }
+    const st = await checkout(start, {property: Property});
+    openBooking.current = null;
+    nav.replace('PaymentSummary', {inApp: true, booking: st.booking, next: st.next, pollAfterMs: st.pollAfterMs, property: Property});
+  };
+
   const pay = async () => {
+    if (paying.current) {
+      return;
+    }
+    paying.current = true;
+    setBusy(true);
+    try {
+      let a = avail || (await availP.current);
+      if (a?.failed) {
+        // The check failed when Book opened (offline?): ask once more before falling back.
+        a = await getAvailability();
+        setAvail(a);
+      }
+      if (a?.enabled) {
+        await payInApp();
+        return;
+      }
+    } finally {
+      paying.current = false;
+      setBusy(false);
+    }
+    payLegacy();
+  };
+
+  const payLegacy = async () => {
     if (paying.current) {
       return;
     }
@@ -197,6 +345,9 @@ export function BookScreen() {
   const userName = user.userName || globalState?.userName || '';
   const fracValue = ready ? fracValueLabel(Property) : '';
   const off = step === 1 ? !agreed || !canPay : !canPay;
+  const inApp = avail?.enabled === true;
+  const testPay = inApp && avail?.test === true;
+  const payLabel = !inApp ? 'Continue to payment' : `Pay ${testPay ? '₹1' : amountLabel(q.payable)}`;
 
   return (
     <View style={[styles.root, {paddingTop: insets.top}]}>
@@ -242,7 +393,7 @@ export function BookScreen() {
               <View>
                 <View style={styles.howRow}>
                   <Text style={styles.how}>How many fracs?</Text>
-                  <Text style={styles.muted}>{max > 0 ? `Max ${max}` : 'Sold out'}</Text>
+                  <Text style={styles.muted}>{comingSoon ? 'Opening soon' : max > 0 ? `Max ${max}` : 'Sold out'}</Text>
                 </View>
                 <View style={styles.qtyWrap}>
                   <QtyStepper value={count} max={max} atMin={count <= 1} atMax={count >= max} onDec={dec} onInc={inc} />
@@ -309,6 +460,7 @@ export function BookScreen() {
               </View>
               <View style={styles.purTag}>
                 <Tag label={`${pad2(count)} × FRAC`} />
+                {testPay ? <Tag label="TEST BOOKING (₹1)" /> : null}
                 <Text style={[styles.muted, styles.purPer]}>{amountLabel(q.unit)} booking per frac</Text>
               </View>
               <View style={styles.purGrid}>
@@ -353,7 +505,15 @@ export function BookScreen() {
               </View>
             </GlassCard>
 
-            <Text style={[styles.muted, styles.payNote]}>You’ll be taken to a secure payment page to complete the payment.</Text>
+            <Text style={[styles.muted, styles.payNote]}>
+              {comingSoon
+                ? 'This property isn’t open for booking yet.'
+                : inApp
+                ? testPay
+                  ? 'Test account: PayU charges ₹1 for this booking.'
+                  : 'You’ll pay securely with PayU without leaving the app.'
+                : 'You’ll be taken to a secure payment page to complete the payment.'}
+            </Text>
           </Animated.View>
         )}
       </ScrollView>
@@ -368,7 +528,7 @@ export function BookScreen() {
             </View>
           ) : null}
         </View>
-        <PayButton label={step === 1 ? 'Review' : 'Continue to payment'} off={off} busy={busy} onPress={primary} />
+        <PayButton label={step === 1 ? 'Review' : payLabel} off={off} busy={busy} onPress={primary} />
       </View>
     </View>
   );

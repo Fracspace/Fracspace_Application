@@ -8,8 +8,12 @@ import {payuHash} from '../api/stays';
 
 const ENDS = ['onPaymentSuccess', 'onPaymentFailure', 'onPaymentCancel', 'onError'];
 
-/** Resolves to `{event, ...sdkData}` once the checkout closes; never rejects. */
-export function openPayU(payment) {
+/**
+ * Resolves to `{event, ...sdkData}` once the checkout closes; never rejects.
+ * `signHash` signs each hash the SDK asks for (default: the Stays endpoint;
+ * frac bookings pass their own).
+ */
+export function openPayU(payment, {signHash = payuHash} = {}) {
   return new Promise(resolve => {
     if (!PayUBizSdk) {
       // The installed app was built before the SDK was added.
@@ -33,7 +37,7 @@ export function openPayU(payment) {
         if (__DEV__) {
           console.log('[payu] generateHash', hashName, `hashType=${hashType}`, `fields=${Object.keys(e)}`);
         }
-        payuHash({attemptId: payment.attemptId, hashName, hashString, hashType, postSalt})
+        signHash({attemptId: payment.attemptId, hashName, hashString, hashType, postSalt})
           .then(r => {
             if (!r?.hash) {
               throw new Error('No hash in the response');

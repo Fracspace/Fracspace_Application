@@ -42,6 +42,8 @@ export {refrerLink} from '../../Screen/redux/reducer/propertyReducer';
 // page and its verify/record steps stay legacy; the new screens only start
 // the payment and show the result.
 export {PaymentPayU} from '../../Screen/Services/UserApi';
+// In-app PayU CheckoutPro (the Stays helper; frac bookings pass their own hash signer).
+export {openPayU} from '../../Screen/Version2_O/SpecialSection/StayReview/payu';
 export {profileDetailsById, labelProperty} from '../../Screen/redux/reducer/propertyReducer';
 export {trackPurchase, trackPaymentFailed} from '../../Screen/utils/analytics';
 

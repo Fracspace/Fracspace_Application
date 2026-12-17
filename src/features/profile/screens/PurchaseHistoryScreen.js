@@ -7,7 +7,9 @@ import {useFocusEffect} from '@react-navigation/native';
 import {useSelector} from 'react-redux';
 import {Button, ConfirmDialog, GlassCard, Header, Icon, Pill, Screen, Text, colors, fonts, radii, spacing, useLoop, useToast} from '@ui';
 import {inr} from '@utils/money';
+import {getUnpaidFracBookings} from '@features/book';
 import {cancelBooking, fetchBookings} from '../purchases';
+import {UnpaidFracs} from '../components/UnpaidFracs';
 
 const FILTERS = [
   ['all', 'All'],
@@ -163,8 +165,11 @@ export function PurchaseHistoryScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [toCancel, setToCancel] = useState(null);
   const [cancelling, setCancelling] = useState(false);
+  // In-app frac bookings not paid yet (this list only has confirmed ones).
+  const [unpaid, setUnpaid] = useState([]);
 
   const load = useCallback(async () => {
+    getUnpaidFracBookings().then(setUnpaid);
     try {
       setCards(await fetchBookings());
       setError(false);
@@ -209,6 +214,9 @@ export function PurchaseHistoryScreen() {
         <ActivityIndicator color={colors.text} style={styles.loading} />
       ) : list.length === 0 ? (
         <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}>
+          <View style={styles.unpaidOnly}>
+            <UnpaidFracs items={unpaid} />
+          </View>
           <GlassCard style={styles.emptyAll}>
             <Text style={styles.emptyTitle}>{error ? 'Couldn’t load your bookings' : 'No bookings yet'}</Text>
             <Text variant="caption" center>
@@ -247,6 +255,9 @@ export function PurchaseHistoryScreen() {
                   </View>
                 ))}
               </Animated.View>
+              <View style={styles.unpaid}>
+                <UnpaidFracs items={unpaid} />
+              </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 {FILTERS.map(([k, l]) => (
                   <Pill key={k} label={l} selected={filter === k} onPress={() => setFilter(k)} />
@@ -291,6 +302,8 @@ const styles = StyleSheet.create({
   sumVal: {fontFamily: fonts.extrabold, fontSize: 20, color: colors.white},
   sumWarn: {color: colors.negative},
   sumLabel: {fontSize: 11, marginTop: 2},
+  unpaid: {paddingHorizontal: spacing.gutter},
+  unpaidOnly: {paddingHorizontal: spacing.gutter},
   chips: {gap: 8, paddingHorizontal: spacing.gutter, paddingTop: 16},
   bkh: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.hairline},
   thumb: {width: 48, height: 48, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.bgRaised},
