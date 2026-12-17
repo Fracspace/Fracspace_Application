@@ -122,10 +122,7 @@ export default function TermsAndCondition() {
               <Text style={{ color: '#1E2135', fontSize: 14, fontFamily: "Poppins-Regular" }}>
                 I/We acknowledge that I/we will become a FRAC Owner of FRACSPACE
                 only upon the full realization of the entire amount and the two
-                installments of the chosen Payment Plan. This entitles me/us to the
-                benefits of FRACSPACE Ownership, including a 6% BROI (Bank Rate of
-                Interest) until property possession and a guaranteed rental yield of
-                10% per annum.
+                installments of the chosen Payment Plan.
               </Text>
             </View>
 
@@ -133,13 +130,21 @@ export default function TermsAndCondition() {
               style={{
                 flexDirection: 'row',
                 justifyContent: 'flex-start',
-                width: '100%'
+                padding: 5,
               }}>
               <Icon name="dot-single" size={32} color="#1E2135" />
               <Text style={{ color: '#1E2135', fontSize: 14, fontFamily: "Poppins-Regular" }}>
-                I/We acknowledge that I/We the Fractional Owner of FRACSPACE may
-                choose to exit this agreement at any time with a 60 day notice
-                period.
+                I/We acknowledge that where a property or investment opportunity
+                is subject to a lock-in period, the applicable duration and
+                conditions shall be specified in the relevant transaction
+                documents. I/We may initiate an exit request after completion of
+                the applicable lock-in period, subject to a notice period of 90
+                business days. Upon submission of my/our formal exit request, the
+                calculation and accrual of any further returns, payouts or rental
+                income attributable to my/our investment shall cease from the date
+                of receipt of the exit request. No further returns or payouts shall
+                be calculated or accrued beyond this date. The exit settlement
+                shall be completed within the stipulated 90-business-day timeline.
               </Text>
             </View>
             <View
