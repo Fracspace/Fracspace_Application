@@ -197,8 +197,6 @@ export default function TermsAndCondition() {
                 maintenance. Hence, I/we recognize that Fracspace will deduct 30%
                 from the generated rentals for the property maintenance,
                 distributing the remaining 70% among the property shareholders.
-                Importantly, this maintenance cost will not impact the guaranteed
-                10% return on the investment amount.
               </Text>
             </View>
           </View>
