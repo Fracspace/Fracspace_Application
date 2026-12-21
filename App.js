@@ -32,6 +32,7 @@ import { NEW_UI } from './src/app/config';
 import { NEW_UI_ROUTES } from './src/app/screens';
 import { OfflineScreen } from './src/app/OfflineScreen';
 import { useOnline, recheck } from './src/services/net';
+import { noteLinkOpen, setLaunchBlock } from './src/services/launch';
 
 // OTA updates: Stallion on both platforms.
 import * as Stallion from 'react-native-stallion';
@@ -155,8 +156,11 @@ const App = () => {
   const [navReady, setNavReady] = useState(false);
   const [launchDone, setLaunchDone] = useState(SHOW_SPLASH_VIDEO);
   const endLaunch = useCallback(() => setLaunchDone(true), []);
+  // The Home popup waits for the splash and never shows over the update popup.
+  useEffect(() => setLaunchBlock('splash', !launchDone || showSplash), [launchDone, showSplash]);
   const [updateConfig, setUpdateConfig] = useState(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  useEffect(() => setLaunchBlock('update', showUpdateModal), [showUpdateModal]);
   // No internet (or a network without internet), after a 2 s grace period.
   const isConnected = useOnline();
   const routeNameRef = useRef();
@@ -340,6 +344,7 @@ const App = () => {
   const tryNavigate = (data, source = 'unknown') => {
     console.log(`[${source}] Deep link received:`, data);
     if (!data?.deep_link_value) return;
+    noteLinkOpen(source); // no Home popup on a link or push launch
     let redirectData = null;
     if (data.deep_link_value === 'property' || data.deep_link_value === 'property_share') {
       redirectData = {
@@ -510,6 +515,7 @@ const App = () => {
       if (url.includes('property/')) {
         const match = url.match(/property\/([^\/]+)\/([^\/\?]+)/);
         if (match) {
+          noteLinkOpen('url'); // no Home popup on a link launch
           const [, id, referralCode] = match;
           const redirectData = {
             screen: 'Property',

@@ -20,6 +20,12 @@ export function withTimeout(promise, ms = TIMEOUT_MS) {
 /** Unread notifications for the bell dot (token; {count}). */
 export const fetchUnreadCount = () => request('GET', '/notifications/unread-count', {timeout: 5000});
 
+/**
+ * The Home popup (GET /app/popups?screen=home; token when signed in). An
+ * unpublished list answers 200 with `popups: []`.
+ */
+export const fetchPopups = () => request('GET', '/app/popups', {params: {screen: 'home'}, timeout: 8000});
+
 /** "Stay with us" tiles come from the Stays home feed. */
 export const fetchStaysHome = () => request('GET', '/stays/home', {timeout: TIMEOUT_MS});
 

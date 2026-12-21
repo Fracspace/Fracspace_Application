@@ -9,7 +9,9 @@ import {fetchNotifications} from '@features/notifications';
 import {useSession} from '@hooks/useSession';
 import {HomeHeader} from '../components/HomeHeader';
 import {HEADER_H, HomeChrome} from '../components/HomeChrome';
-import {useProperties} from '../hooks';
+import {useHomeNav, useProperties} from '../hooks';
+import {HomePopup} from '../components/HomePopup';
+import {useHomePopup} from '../popupHooks';
 import {fetchUnreadCount} from '../api';
 import {unreadOf} from '../logic';
 import {pressStore, storiesStore} from '../stores';
@@ -86,6 +88,8 @@ export function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const {refresh: refreshProperties} = useProperties();
   const hasUnread = useHasUnread(focused);
+  const popup = useHomePopup(focused);
+  const {go} = useHomeNav();
 
   const onScroll = useAnimatedScrollHandler(e => {
     scrollY.value = e.contentOffset.y;
@@ -132,6 +136,7 @@ export function HomeScreen() {
         </HomeChrome.Provider>
       </LoopGate>
       <HomeHeader topInset={insets.top} scrollY={scrollY} hasUnread={hasUnread} />
+      <HomePopup popup={popup.popup} onClose={popup.close} onAction={go} />
     </View>
   );
 }
