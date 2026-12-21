@@ -53,10 +53,23 @@ export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss,
   // underneath can't see it. Without these, Android back navigated the screen
   // and the sheet stayed open on top of the next one.
   const navigation = useContext(NavigationContext);
+  // True from present() until onDismiss. @gorhom 5.2.14: dismiss() on a sheet
+  // that isn't shown leaves it "dismissing" for good, and it then ignores
+  // present() (Withdraw did nothing after every other visit to Wallet). So a
+  // sheet that isn't shown is never dismissed.
+  const shown = useRef(false);
+  const dismissIfShown = (...a) => {
+    if (shown.current) {
+      modal.current?.dismiss(...a);
+    }
+  };
 
   useImperativeHandle(ref, () => ({
-    present: (...a) => modal.current?.present(...a),
-    dismiss: (...a) => modal.current?.dismiss(...a),
+    present: (...a) => {
+      shown.current = true;
+      modal.current?.present(...a);
+    },
+    dismiss: dismissIfShown,
     close: (...a) => modal.current?.close(...a),
     expand: (...a) => modal.current?.expand(...a),
     snapToIndex: (...a) => modal.current?.snapToIndex(...a),
@@ -69,7 +82,7 @@ export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss,
     }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (dismissible) {
-        modal.current?.dismiss();
+        dismissIfShown();
       }
       return true;
     });
@@ -77,7 +90,15 @@ export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss,
   }, [open, dismissible]);
 
   // Leaving the screen (tab switch, push, back) takes its sheet with it.
-  useEffect(() => navigation?.addListener?.('blur', () => modal.current?.dismiss()), [navigation]);
+  useEffect(
+    () =>
+      navigation?.addListener?.('blur', () => {
+        if (shown.current) {
+          modal.current?.dismiss();
+        }
+      }),
+    [navigation],
+  );
 
   return (
     <BottomSheetModal
@@ -93,6 +114,7 @@ export const Sheet = forwardRef(function Sheet({children, snapPoints, onDismiss,
       topInset={insets.top + 12}
       backdropComponent={backdrop}
       onDismiss={() => {
+        shown.current = false;
         setOpen(false);
         onDismiss?.();
       }}
