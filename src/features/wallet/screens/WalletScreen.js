@@ -51,7 +51,8 @@ export function WalletScreen() {
     if (!email) {
       return;
     }
-    fetchWalletNote().then(setNote, () => {});
+    // Hidden on failure: a stale note (e.g. a past bank holiday) shouldn't linger.
+    fetchWalletNote().then(setNote, () => setNote(null));
     try {
       setData(await fetchWallet());
       setError(false);

@@ -207,11 +207,30 @@ describe('quarter order (payouts list newest on top)', () => {
 });
 
 describe('walletNoteOf', () => {
-  it('returns the message only when the admin turned the note on', () => {
-    expect(walletNoteOf({noteForWallet: {isVisible: true, message: ' Payouts delayed **2 days** '}})).toBe('Payouts delayed **2 days**');
-    expect(walletNoteOf({noteForWallet: {isVisible: false, message: 'Hidden'}})).toBeNull();
-    expect(walletNoteOf({noteForWallet: {isVisible: true, message: '  '}})).toBeNull();
+  // Live GET /app/notes?screen=wallet answer (21 Dec 2026), already unwrapped.
+  const LIVE = {
+    screen: 'wallet',
+    visible: false,
+    message: 'Please note that all payout requests raised after **5:00 PM on Thursday, 3 September 2026, will be processed on Monday, 7 September 2026**, due to the Bank Holidays.',
+    updatedAt: '2026-08-05T06:37:59.605Z',
+    refreshAfterSec: 300,
+    serverTime: '2026-12-21T08:40:25.853Z',
+  };
+  it('returns the message only when the note is visible', () => {
+    expect(walletNoteOf(LIVE)).toBeNull();
+    expect(walletNoteOf({...LIVE, visible: true})).toBe(LIVE.message);
+    expect(walletNoteOf({visible: true, message: ' Payouts delayed **2 days** '})).toBe('Payouts delayed **2 days**');
+  });
+  it('hides empty, missing or odd answers', () => {
+    expect(walletNoteOf({visible: true, message: '  '})).toBeNull();
+    expect(walletNoteOf({visible: true, message: null})).toBeNull();
+    expect(walletNoteOf({visible: 'true', message: 'x'})).toBeNull();
+    expect(walletNoteOf({message: 'x'})).toBeNull();
     expect(walletNoteOf({})).toBeNull();
+    expect(walletNoteOf(null)).toBeNull();
     expect(walletNoteOf(undefined)).toBeNull();
+  });
+  it('the old getCarouselUi shape no longer shows a note', () => {
+    expect(walletNoteOf({noteForWallet: {isVisible: true, message: 'Old'}})).toBeNull();
   });
 });

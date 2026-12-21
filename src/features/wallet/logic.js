@@ -320,9 +320,12 @@ export function withdrawalDetailOf(t) {
   };
 }
 
-/** getCarouselUi data → the admin's Wallet note, or null when it is off or empty. */
+/**
+ * GET /app/notes?screen=wallet data ({screen, visible, message, updatedAt,
+ * refreshAfterSec, serverTime}) → the note's message, or null when it is off
+ * or empty. The message may hold **bold** (WalletNote draws it).
+ */
 export function walletNoteOf(d) {
-  const n = d?.noteForWallet;
-  const msg = typeof n?.message === 'string' ? n.message.trim() : '';
-  return n?.isVisible === true && msg ? msg : null;
+  const msg = typeof d?.message === 'string' ? d.message.trim() : '';
+  return d?.visible === true && msg ? msg : null;
 }
