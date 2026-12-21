@@ -20,10 +20,10 @@ export {RentalData} from '../../Screen/Services/UserApi';
 
 export {fetchProperties} from '../../Screen/redux/reducer/homeReducer';
 
-// Exit (Dashboard.js / MonthlyInsight.js): the question list, and exit by SMS,
-// which has no token version yet. Everything else in exit, transfer, wallet,
-// saved, notifications and purchase history uses /users/me token calls.
-export {GetFeedbackFormForExit, SendConfirmationOTP, VerifyOtpAndStoreMessage} from '../../Screen/Services/UserApi';
+// Exit (Dashboard.js / MonthlyInsight.js): the question list. Everything else
+// in exit, transfer, wallet, saved, notifications and purchase history uses
+// /users/me token calls.
+export {GetFeedbackFormForExit} from '../../Screen/Services/UserApi';
 // Purchase history card rules.
 export {
   BOOKING_STAGE,

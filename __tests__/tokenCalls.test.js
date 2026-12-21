@@ -7,8 +7,6 @@ jest.mock('../src/legacy/index', () => ({
   ...require('../Screen/constants/bookingEnums'),
   trackLead: jest.fn(),
   GetFeedbackFormForExit: jest.fn(),
-  SendConfirmationOTP: jest.fn(),
-  VerifyOtpAndStoreMessage: jest.fn(),
   PropertyDetailsById: jest.fn(),
   UploadEnquiry: jest.fn(),
 }));
@@ -17,7 +15,7 @@ jest.mock('@features/home', () => ({withTimeout: p => p}));
 jest.mock('@features/portfolio', () => jest.requireActual('../src/features/portfolio/logic'));
 
 import {request} from '@services/http/client';
-import {SendConfirmationOTP, VerifyOtpAndStoreMessage, trackLead} from '../src/legacy/index';
+import {trackLead} from '../src/legacy/index';
 import {savedOf} from '../src/features/saved/logic';
 import {fetchSaved, unsave} from '../src/features/saved/api';
 import {likedIdsOf} from '../src/features/home/logic';
@@ -25,7 +23,7 @@ import {fetchLikedIds, setSaved} from '../src/features/home/api';
 import {walletInfoOf, walletTransactionsOf} from '../src/features/wallet/logic';
 import {fetchWallet, requestWithdrawal, sendAccountOtp, verifyAndAddAccount} from '../src/features/wallet/api';
 import {transferBody} from '../src/features/portfolio/logic';
-import {sendExitOtp, sendTransferOtp, submitExitFeedback, verifyAndTransfer, verifyExit} from '../src/features/portfolio/ownershipApi';
+import {errorText, sendExitOtp, sendTransferOtp, submitExitFeedback, verifyAndTransfer, verifyExit} from '../src/features/portfolio/ownershipApi';
 import {profileOf} from '../src/features/profile/logic';
 import {applyPhoto, fetchProfile, uploadProfilePhoto} from '../src/features/profile/account';
 import {bookingsOf, cancelBooking, fetchBookings} from '../src/features/profile/purchases';
@@ -167,19 +165,44 @@ describe('exit and transfer', () => {
     ]);
   });
 
-  it('exit by email uses the token OTP calls; exit by SMS keeps the old phone-number pair', async () => {
-    SendConfirmationOTP.mockResolvedValue({data: {success: true}});
-    VerifyOtpAndStoreMessage.mockResolvedValue({data: {success: true}});
-    expect(await sendExitOtp({phone: '+1555', propertyName: 'P'})).toBe('email');
-    await verifyExit({phone: '+1555', otp: '1', propertyName: 'P', message: 'bye'});
+  it('exit by email uses the token email OTP calls', async () => {
+    expect(await sendExitOtp({phone: '+1555', propertyId: 'p1', propertyName: 'P'})).toBe('email');
+    await verifyExit({phone: '+1555', otp: '1', propertyId: 'p1', propertyName: 'P', message: 'bye'});
     expect(request.mock.calls.map(c => [c[1], c[2].body])).toEqual([
       ['/users/me/otp/email/send', {propertyName: 'P'}],
       ['/users/me/otp/email/verify', {otp: '1', message: 'bye', isExit: true, propertyName: 'P'}],
     ]);
-    expect(await sendExitOtp({phone: IN, propertyName: 'P'})).toBe('sms');
-    await verifyExit({phone: IN, otp: '2', propertyName: 'P', message: 'bye'});
-    expect(JSON.parse(SendConfirmationOTP.mock.calls[0][0])).toEqual({propertyName: 'P', phoneNumber: IN});
-    expect(JSON.parse(VerifyOtpAndStoreMessage.mock.calls[0][0])).toEqual({phoneNumber: IN, otp: '2', message: 'bye', isExit: true, propertyName: 'P'});
+  });
+
+  it('exit by SMS uses /users/me/exit/otp with the property id, no phone or email', async () => {
+    expect(await sendExitOtp({phone: IN, propertyId: 'p1', propertyName: 'P'})).toBe('sms');
+    await verifyExit({phone: IN, otp: '123456', propertyId: 'p1', propertyName: 'P', message: 'Moving · Neutral'});
+    expect(request.mock.calls).toEqual([
+      ['POST', '/users/me/exit/otp/send', {body: {propertyId: 'p1'}, timeout: 15000}],
+      ['POST', '/users/me/exit/otp/verify', {body: {propertyId: 'p1', otp: '123456', message: 'Moving · Neutral'}, timeout: 15000}],
+    ]);
+  });
+
+  it('exit by SMS falls back to the property name when there is no id', async () => {
+    await sendExitOtp({phone: IN, propertyId: undefined, propertyName: 'HILLTOP BY FRACSPACE'});
+    await verifyExit({phone: IN, otp: '1', propertyId: null, propertyName: 'HILLTOP BY FRACSPACE', message: 'Exit'});
+    expect(request.mock.calls.map(c => c[2].body)).toEqual([
+      {propertyName: 'HILLTOP BY FRACSPACE'},
+      {propertyName: 'HILLTOP BY FRACSPACE', otp: '1', message: 'Exit'},
+    ]);
+  });
+
+  it.each([
+    ['send', 404, 'You don’t own a share in this property'],
+    ['send', 400, 'Add a phone number to your account first'],
+    ['verify', 400, 'Invalid OTP'],
+    ['verify', 400, 'OTP has expired'],
+  ])('exit %s passes the server error through (%i %s)', async (step, status, msg) => {
+    // The client throws ApiError(status, server message); the screen toasts errorText(e).
+    request.mockRejectedValueOnce(Object.assign(new Error(msg), {status}));
+    const e = await (step === 'send' ? sendExitOtp({phone: IN, propertyId: 'p1'}) : verifyExit({phone: IN, otp: '1', propertyId: 'p1', message: 'x'})).catch(x => x);
+    expect(e).toBeInstanceOf(Error);
+    expect(errorText(e, 'Incorrect code')).toBe(msg);
   });
 
   it('transfer: OTP to the own phone or email, verify, then POST /users/me/transfers', async () => {
