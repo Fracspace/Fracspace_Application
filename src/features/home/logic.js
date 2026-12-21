@@ -194,15 +194,19 @@ const httpsUrl = v => (typeof v === 'string' && /^https:\/\//.test(v.trim()) ? v
 const text = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
 
 /**
- * The list in a content response: the spec's bare array, or the same array
- * under the endpoint's own name ({stories: […]} / {press: […]}). Anything
- * else is unusable (null), so the store keeps what it has.
+ * The list in a content response: the spec's bare array, the same array
+ * under the endpoint's own name ({stories: […]} / {press: […]}), or under
+ * `items`, which is what the backend publishes (21 Dec 2026). Anything else
+ * is unusable (null), so the store keeps what it has.
  */
 export function listIn(data, name) {
   if (Array.isArray(data)) {
     return data;
   }
-  return Array.isArray(data?.[name]) ? data[name] : null;
+  if (Array.isArray(data?.[name])) {
+    return data[name];
+  }
+  return Array.isArray(data?.items) ? data.items : null;
 }
 
 /** 135 → "2:15"; missing or not positive → ''. */

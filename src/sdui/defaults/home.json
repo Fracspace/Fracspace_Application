@@ -13,7 +13,7 @@
     },
     {"id": "home.stays", "type": "stays", "state": "live", "order": 40, "props": {"title": "Stay with us", "limit": 3}},
     {"id": "home.postcards", "type": "postcards", "state": "live", "order": 60, "props": {"variant": "list", "limit": 3}},
-    {"id": "home.stories", "type": "stories", "state": "live", "order": 70, "props": {"limit": 3}},
+    {"id": "home.stories", "type": "stories", "state": "live", "order": 70, "props": {"limit": 6}},
     {"id": "home.press", "type": "press", "state": "live", "order": 80, "props": {}},
     {"id": "home.outro", "type": "outro", "state": "live", "order": 90, "props": {"scene": "city"}}
   ]

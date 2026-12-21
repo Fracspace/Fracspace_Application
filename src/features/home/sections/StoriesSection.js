@@ -4,7 +4,7 @@
 // show when the backend sends them.
 // Props: limit (1–6), title.
 import React, {useEffect, useState} from 'react';
-import {Image, Pressable, StyleSheet, View} from 'react-native';
+import {Image, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
 import Video from 'react-native-video';
@@ -89,11 +89,16 @@ export function StoriesSection({props, state}) {
     <View>
       <SectionHead title={title} accent="stories" />
       <Reveal style={styles.pad}>
-        <View style={styles.sav}>
+        {/* Up to 6 faces: the row scrolls sideways, edge to edge, when they don't fit. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.savScroll}
+          contentContainerStyle={styles.sav}>
           {stories.map((s, k) => (
             <Avatar key={s.id} story={s} on={s.id === cur.id} onPress={() => setPick(k)} />
           ))}
-        </View>
+        </ScrollView>
         <ViewportGate>
           <Player key={cur.id} story={cur} />
         </ViewportGate>
@@ -104,7 +109,9 @@ export function StoriesSection({props, state}) {
 
 const styles = StyleSheet.create({
   pad: {paddingHorizontal: spacing.gutter},
-  sav: {flexDirection: 'row', gap: 16, marginBottom: 14},
+  savScroll: {marginHorizontal: -spacing.gutter, marginBottom: 14},
+  // paddingVertical leaves room for the picked ring's 1.06 scale.
+  sav: {flexDirection: 'row', gap: 16, paddingHorizontal: spacing.gutter, paddingVertical: 3},
   sa: {alignItems: 'center', gap: 6, maxWidth: 96},
   ring: {width: 62, height: 62, borderRadius: 31, padding: 3, backgroundColor: 'rgba(255,255,255,0.12)'},
   ringOn: {transform: [{scale: 1.06}]},

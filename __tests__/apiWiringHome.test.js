@@ -41,11 +41,15 @@ describe('GET /app/stories', () => {
   test('an empty published list stays empty (the section hides)', () => {
     expect(cleanStories([])).toEqual([]);
   });
-  test('a list under the endpoint name is read too; anything else is unusable', () => {
+  test('a list under the endpoint name or `items` is read too; anything else is unusable', () => {
     expect(cleanStories({version: 3, stories: [story]})).toHaveLength(1);
+    // What the backend publishes (21 Dec 2026).
+    expect(cleanStories({version: 1, items: [story], refreshAfterSec: 300})).toHaveLength(1);
+    expect(listIn({items: [], stories: [story]}, 'stories')).toEqual([story]);
+    expect(listIn({items: []}, 'stories')).toEqual([]);
     expect(cleanStories({version: 3})).toBeNull();
+    expect(cleanStories({items: 'x'})).toBeNull();
     expect(cleanStories(null)).toBeNull();
-    expect(listIn({items: []}, 'stories')).toBeNull();
   });
   test('durationLabel', () => {
     expect(durationLabel(59)).toBe('0:59');
