@@ -15,7 +15,7 @@ import {ConfirmDialog, Icon, PressScale, Row, RowGroup, Screen, Text, colors, fo
 import {refrerLink, useAccountActions} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {KYC_FLOW_ENABLED} from '@features/kyc';
-import {applyProfile, errorText, fetchProfile, uploadProfilePhoto} from '../account';
+import {applyPhoto, applyProfile, errorText, fetchProfile, uploadProfilePhoto} from '../account';
 import {compStayProperties, docRoute, documentsOf, profileDraftOf, referralShareText} from '../logic';
 import {updateProfile} from '../api';
 import {EditCard} from '../components/EditCard';
@@ -119,8 +119,9 @@ export function ProfileScreen() {
       setPhoto(asset.uri);
       setUploading(true);
       try {
-        const message = await uploadProfilePhoto(asset);
-        setGlobalState(prev => ({...prev, userProfile: asset.uri}));
+        const {message, url} = await uploadProfilePhoto(asset);
+        setPhoto(url || asset.uri);
+        setGlobalState(applyPhoto(url || asset.uri));
         toast(message);
       } catch (e) {
         setPhoto(before);

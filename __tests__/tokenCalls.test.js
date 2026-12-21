@@ -27,7 +27,7 @@ import {fetchWallet, requestWithdrawal, sendAccountOtp, verifyAndAddAccount} fro
 import {transferBody} from '../src/features/portfolio/logic';
 import {sendExitOtp, sendTransferOtp, submitExitFeedback, verifyAndTransfer, verifyExit} from '../src/features/portfolio/ownershipApi';
 import {profileOf} from '../src/features/profile/logic';
-import {fetchProfile, uploadProfilePhoto} from '../src/features/profile/account';
+import {applyPhoto, fetchProfile, uploadProfilePhoto} from '../src/features/profile/account';
 import {bookingsOf, cancelBooking, fetchBookings} from '../src/features/profile/purchases';
 import {siteVisitBody} from '../src/features/property/logic';
 import {requestSiteVisit} from '../src/features/property/api';
@@ -232,13 +232,31 @@ describe('profile', () => {
         this._parts.push([k, v]);
       }
     };
-    request.mockResolvedValueOnce({success: true, message: 'Updated'});
-    expect(await uploadProfilePhoto({uri: 'file://a.jpg', type: 'image/jpeg', fileName: 'a.jpg'})).toBe('Updated');
+    request.mockResolvedValueOnce({success: true, message: 'Profile picture uploaded successfully', profilePic: 'https://cdn/x/p1.jpg'});
+    expect(await uploadProfilePhoto({uri: 'file://a.jpg', type: 'image/jpeg', fileName: 'a.jpg'})).toEqual({
+      message: 'Profile picture uploaded successfully',
+      url: 'https://cdn/x/p1.jpg',
+    });
     const [m, p, o] = request.mock.calls[0];
     expect([m, p, o.headers]).toEqual(['POST', '/users/me/profile/photo', {'Content-Type': 'multipart/form-data'}]);
+    // One part only: the file in `profile`, no email (the token names the account).
     expect(o.body._parts).toEqual([['profile', {uri: 'file://a.jpg', type: 'image/jpeg', name: 'a.jpg'}]]);
     request.mockResolvedValueOnce({url: 'x'});
-    expect(await uploadProfilePhoto({uri: 'u'})).toBe('Profile photo updated');
+    expect(await uploadProfilePhoto({uri: 'file://b.png'})).toEqual({message: 'Profile photo updated', url: null});
+    expect(request.mock.calls[1][2].body._parts[0][1]).toEqual({uri: 'file://b.png', type: 'image/png', name: 'profile.png'});
+  });
+
+  it('refuses HEIC and > 10 MB before calling the server', async () => {
+    await expect(uploadProfilePhoto({uri: 'file://a.heic', type: 'image/heic', fileName: 'a.heic'})).rejects.toThrow('The photo must be a JPEG or PNG');
+    await expect(uploadProfilePhoto({uri: 'file://a.jpg', type: 'image/jpeg', fileSize: 10 * 1024 * 1024 + 1})).rejects.toThrow('The photo is too big: 10 MB at most');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('applyPhoto puts the new URL everywhere the screens read the photo', () => {
+    expect(applyPhoto('https://cdn/p2.jpg')({userProfile: 'old', userDetails: {email: 'a', profilePicture: 'old'}})).toEqual({
+      userProfile: 'https://cdn/p2.jpg',
+      userDetails: {email: 'a', profilePicture: 'https://cdn/p2.jpg'},
+    });
   });
 });
 

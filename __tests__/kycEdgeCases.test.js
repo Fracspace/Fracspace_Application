@@ -35,7 +35,18 @@ jest.mock('../src/features/kyc/api', () => ({
   startDigilocker: jest.fn(),
   syncDigilocker: jest.fn(),
   verifyBank: jest.fn(),
+  getKycPhoto: jest.fn(() => Promise.resolve(null)),
 }));
+jest.mock('@features/profile', () => {
+  const logic = jest.requireActual('../src/features/profile/logic');
+  return {
+    PHOTO_CAMERA: logic.PHOTO_CAMERA,
+    PHOTO_LIBRARY: logic.PHOTO_LIBRARY,
+    uploadProfilePhoto: jest.fn(),
+    errorText: e => e?.message || 'Something went wrong',
+    applyPhoto: url => prev => ({...prev, userProfile: url, userDetails: {...prev?.userDetails, profilePicture: url}}),
+  };
+});
 jest.mock('@react-navigation/native', () => {
   const React = require('react');
   return {useNavigation: () => global.__nav, useFocusEffect: cb => React.useEffect(cb, [cb]), NavigationContext: React.createContext(undefined)};
@@ -50,7 +61,11 @@ import {ApiError} from '../Screen/Version2_O/SpecialSection/api/client';
 import * as api from '../src/features/kyc/api';
 import {checkError, setKyc, useKyc} from '../src/features/kyc/store';
 import {continueLabel} from '../src/features/kyc/labels';
-import {blockedBy, ifscIssue, nextStep, panIssue, trustLine} from '../src/features/kyc/logic';
+import {blockedBy, ifscIssue, kycPhotoOf, nextStep, panIssue, photoState, trustLine} from '../src/features/kyc/logic';
+import {uploadProfilePhoto} from '@features/profile';
+import {PhotoStep} from '../src/features/kyc/components/PhotoStep';
+import {launchImageLibrary} from 'react-native-image-picker';
+import {Alert} from 'react-native';
 import {KycScreen} from '../src/features/kyc/screens/KycScreen';
 import {PanStep} from '../src/features/kyc/components/PanStep';
 import {BankStep} from '../src/features/kyc/components/BankStep';
@@ -623,5 +638,68 @@ describe('Result', () => {
     act(() => setKyc(kycOf({status: 'verified', canRunChecks: false, identity: {name: 'ANANYA RAO', panMasked: 'XXXXXX234D'}})));
     expect(texts(tree)).toContain('Thank you, Ananya, for your patience');
     expect(texts(tree)).toContain('XXXXXX234D');
+  });
+});
+
+// ---------- Photo (GET /users/me/kyc-photo + the profile photo upload) ----------
+describe('Photo', () => {
+  const url = 'https://cdn.fracspace.com/profile/p1.jpg';
+
+  it('kycPhotoOf / photoState: the server decides; the profile photo stands in without it', () => {
+    expect(kycPhotoOf({required: true, done: true, url, uploadWith: 'POST /api/v1/users/me/profile/photo'})).toEqual({required: true, done: true, url});
+    expect(kycPhotoOf({required: true})).toBeNull();
+    expect(kycPhotoOf({required: false, done: false, url: 'https://x/defaultProfile/a.png'})).toEqual({required: false, done: false, url: null});
+    const gs = {userProfile: url};
+    expect(photoState(null, gs)).toEqual({required: true, done: true, url});
+    expect(photoState(null, {})).toEqual({required: true, done: false, url: null});
+    expect(photoState({required: true, done: false, url: null}, gs)).toEqual({required: true, done: false, url: null});
+  });
+
+  it('server says done: the card is done and counts', async () => {
+    api.getKyc.mockResolvedValue(kycOf());
+    api.getKycPhoto.mockResolvedValueOnce({required: true, done: true, url});
+    const {tree} = mount(<KycScreen />);
+    await flush();
+    expect(api.getKycPhoto).toHaveBeenCalled();
+    expect(texts(tree)).toContain('1 of 4 verified');
+    expect(texts(tree)).toContain('Photo uploaded');
+  });
+
+  it('photo not required: no card, not counted', async () => {
+    api.getKyc.mockResolvedValue(kycOf());
+    api.getKycPhoto.mockResolvedValueOnce({required: false, done: false, url: null});
+    const {tree} = mount(<KycScreen />);
+    await flush();
+    expect(texts(tree)).toContain('0 of 3 verified');
+    expect(texts(tree)).not.toContain('Passport size photo');
+  });
+
+  it('uploads through the token route and shows the new photo everywhere', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((t, m, opts) => opts?.[1]?.onPress());
+    launchImageLibrary.mockImplementation((opts, cb) => cb({assets: [{uri: 'file://a.jpg', type: 'image/jpeg', fileName: 'a.jpg'}]}));
+    uploadProfilePhoto.mockResolvedValue({message: 'Profile picture uploaded successfully', url});
+    const onUploaded = jest.fn();
+    const {tree, ctx} = mount(<PhotoStep current={null} onUploaded={onUploaded} />);
+    await press(tree, 'Upload photo');
+    await flush();
+    expect(launchImageLibrary.mock.calls[0][0]).toMatchObject({assetRepresentationMode: 'compatible'});
+    expect(uploadProfilePhoto).toHaveBeenCalledWith({uri: 'file://a.jpg', type: 'image/jpeg', fileName: 'a.jpg'});
+    expect(onUploaded).toHaveBeenCalledWith(url);
+    const update = ctx.setGlobalState.mock.calls[0][0];
+    expect(update({userDetails: {email: 'a'}})).toMatchObject({userProfile: url, userDetails: {profilePicture: url}});
+    alert.mockRestore();
+  });
+
+  it('a refused photo shows the server message as it is', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((t, m, opts) => opts?.[1]?.onPress());
+    launchImageLibrary.mockImplementation((opts, cb) => cb({assets: [{uri: 'file://a.png', type: 'image/png'}]}));
+    uploadProfilePhoto.mockRejectedValue(new Error('The photo is too big: 10 MB at most'));
+    const onUploaded = jest.fn();
+    const {tree} = mount(<PhotoStep current={null} onUploaded={onUploaded} />);
+    await press(tree, 'Upload photo');
+    await flush();
+    expect(alert).toHaveBeenLastCalledWith('Photo not saved', 'The photo is too big: 10 MB at most');
+    expect(onUploaded).not.toHaveBeenCalled();
+    alert.mockRestore();
   });
 });

@@ -138,6 +138,28 @@ const isPlaceholder = url => !url || /\/defaultProfile\//.test(url);
 export const ownPhoto = gs =>
   [gs?.userProfile, gs?.userDetails?.profilePicture].find(u => typeof u === 'string' && !isPlaceholder(u)) || null;
 
+/** GET /users/me/kyc-photo → {required, done, url}, or null when the answer isn't usable. */
+export function kycPhotoOf(d) {
+  if (!d || typeof d !== 'object' || typeof d.done !== 'boolean') {
+    return null;
+  }
+  const url = typeof d.url === 'string' && d.url && !isPlaceholder(d.url) ? d.url : null;
+  return {required: d.required !== false, done: d.done, url};
+}
+
+/**
+ * What the photo card shows. The server's kyc-photo answer when we have one
+ * (it is the backend's own rule for "done"); until then, or if that call
+ * fails, the profile photo already in the session.
+ */
+export function photoState(server, gs) {
+  if (server) {
+    return {required: server.required, done: server.done, url: server.url || (server.done ? ownPhoto(gs) : null)};
+  }
+  const url = ownPhoto(gs);
+  return {required: true, done: !!url, url};
+}
+
 export const firstName = n => {
   const w = (n || '').trim().split(/\s+/)[0];
   return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : '';

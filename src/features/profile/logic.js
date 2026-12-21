@@ -179,3 +179,55 @@ export function profileOf(d) {
   const u = d && typeof d === 'object' && !Array.isArray(d) ? (d.user && typeof d.user === 'object' ? d.user : d) : null;
   return u && (u._id || u.email || u.userName) ? u : null;
 }
+
+// ---- Profile / KYC photo (POST /users/me/profile/photo) ----
+// The backend takes one JPEG or PNG, 10 MB at most, in the field `profile`.
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Picker options for every photo upload: quality 0.2 (the old Profile's) and
+ * maxWidth/Height so a camera photo stays well under the limit. The picker
+ * re-encodes to JPEG whenever it resizes or compresses, and iOS library picks
+ * ask for a compatible (JPEG) copy instead of the original HEIC.
+ */
+export const PHOTO_PICKER = {
+  storageOptions: {skipBackup: true, path: 'images'},
+  mediaType: 'photo',
+  selectionLimit: 1,
+  quality: 0.2,
+  maxWidth: 1600,
+  maxHeight: 1600,
+};
+export const PHOTO_LIBRARY = {...PHOTO_PICKER, assetRepresentationMode: 'compatible'};
+export const PHOTO_CAMERA = {...PHOTO_PICKER, saveToPhotos: false};
+
+const EXT_TYPE = {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png'};
+const extOf = s => (/\.([a-z0-9]+)(?:[?#].*)?$/i.exec(s || '') || [])[1]?.toLowerCase();
+
+/**
+ * A picked asset → {file} ready for FormData, or {error} to show before any
+ * upload (same wording as the server's 400s). Type comes from the picker,
+ * else from the file name / uri extension.
+ */
+export function photoFile(asset) {
+  if (!asset?.uri) {
+    return {error: 'Choose a photo to upload'};
+  }
+  const ext = extOf(asset.fileName) || extOf(asset.uri);
+  const type = (asset.type || EXT_TYPE[ext] || '').toLowerCase().replace('image/jpg', 'image/jpeg');
+  if (type !== 'image/jpeg' && type !== 'image/png') {
+    return {error: 'The photo must be a JPEG or PNG'};
+  }
+  if (asset.fileSize > PHOTO_MAX_BYTES) {
+    return {error: 'The photo is too big: 10 MB at most'};
+  }
+  const want = type === 'image/png' ? 'png' : 'jpg';
+  const name = asset.fileName && EXT_TYPE[ext] === type ? asset.fileName : `profile.${want}`;
+  return {file: {uri: asset.uri, type, name}};
+}
+
+/** POST /users/me/profile/photo's answer → {message, url}. `profilePic` sits at the top level. */
+export function photoUploadOf(res) {
+  const url = typeof res?.profilePic === 'string' && res.profilePic ? res.profilePic : null;
+  return {message: (typeof res?.message === 'string' && res.message) || 'Profile photo updated', url};
+}

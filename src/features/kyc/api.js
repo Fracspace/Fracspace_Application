@@ -41,6 +41,14 @@ export const verifyBank = (accountNumber, ifsc) =>
     ? mock.bank(accountNumber, ifsc)
     : request('POST', '/kyc/bank', {body: {accountNumber, ifsc}, timeout: 30000});
 
+/**
+ * The KYC photo step's state: GET /users/me/kyc-photo → {required, done, url,
+ * uploadWith}. The upload itself is the profile photo's
+ * (POST /users/me/profile/photo, features/profile). Mock: null, so the screen
+ * falls back to the profile photo it already has.
+ */
+export const getKycPhoto = () => (mocked() ? Promise.resolve(null) : request('GET', '/users/me/kyc-photo', {timeout: 10000}));
+
 // ---------------------------------------------------------------------------
 // Mock backend, shaped like docs/kyc-api.md. Inputs that drive each outcome:
 //   PAN    ending in Z → failed · ending in R → needs_review · else passed

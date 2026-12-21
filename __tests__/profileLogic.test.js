@@ -1,4 +1,14 @@
-import {compStayProperties, docRoute, documentsOf, initialsOf, isPDF, referralShareText} from '../src/features/profile/logic';
+import {
+  PHOTO_LIBRARY,
+  compStayProperties,
+  docRoute,
+  documentsOf,
+  initialsOf,
+  isPDF,
+  photoFile,
+  photoUploadOf,
+  referralShareText,
+} from '../src/features/profile/logic';
 
 describe('profile logic', () => {
   it('initials', () => {
@@ -60,5 +70,31 @@ describe('profile logic', () => {
     expect(referralShareText({referralCode: 'AB12', shareLinkBase: 'https://fs.link/r'})).toBe('Invest smarter with Fracspace 🚀\nJoin using my link:\nhttps://fs.link/r?code=AB12');
     expect(referralShareText({referralCode: 'AB12'})).toBe('Invest smarter with Fracspace 🚀\nJoin using my code: AB12');
     expect(referralShareText({})).toBe('');
+  });
+});
+
+describe('profile photo upload', () => {
+  it('photoFile: JPEG/PNG only, 10 MB at most, type from the picker or the extension', () => {
+    expect(photoFile({uri: 'file://a.jpg', type: 'image/jpeg', fileName: 'a.jpg', fileSize: 2e6})).toEqual({file: {uri: 'file://a.jpg', type: 'image/jpeg', name: 'a.jpg'}});
+    expect(photoFile({uri: 'file://x/IMG_1.PNG'}).file).toEqual({uri: 'file://x/IMG_1.PNG', type: 'image/png', name: 'profile.png'});
+    expect(photoFile({uri: 'file://a', type: 'image/jpg'}).file.type).toBe('image/jpeg');
+    // A HEIC name on a JPEG copy (iOS "compatible") gets a .jpg name.
+    expect(photoFile({uri: 'file://a.jpg', type: 'image/jpeg', fileName: 'IMG_1.HEIC'}).file.name).toBe('profile.jpg');
+    expect(photoFile({uri: 'file://a.heic', type: 'image/heic'})).toEqual({error: 'The photo must be a JPEG or PNG'});
+    expect(photoFile({uri: 'file://a.webp'})).toEqual({error: 'The photo must be a JPEG or PNG'});
+    expect(photoFile({uri: 'file://a.jpg', type: 'image/jpeg', fileSize: 10 * 1024 * 1024 + 1})).toEqual({error: 'The photo is too big: 10 MB at most'});
+    expect(photoFile(null)).toEqual({error: 'Choose a photo to upload'});
+  });
+
+  it('library picks ask iOS for a JPEG copy and are resized', () => {
+    expect(PHOTO_LIBRARY).toMatchObject({mediaType: 'photo', assetRepresentationMode: 'compatible', maxWidth: 1600, maxHeight: 1600});
+  });
+
+  it('photoUploadOf reads profilePic from the top level', () => {
+    expect(photoUploadOf({success: true, message: 'Profile picture uploaded successfully', profilePic: 'https://cdn/p.jpg'})).toEqual({
+      message: 'Profile picture uploaded successfully',
+      url: 'https://cdn/p.jpg',
+    });
+    expect(photoUploadOf({data: {profilePic: 'x'}})).toEqual({message: 'Profile photo updated', url: null});
   });
 });

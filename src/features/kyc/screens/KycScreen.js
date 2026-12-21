@@ -18,12 +18,13 @@ import LinearGradient from 'react-native-linear-gradient';
 import {Header, Icon, Text, colors, fonts, ls, spacing, useToast} from '@ui';
 import {AppContext} from '@legacy/index';
 import {isDone, isStepLocked, useKyc} from '../store';
-import {bankDetailLines, blockedBy, isFailed, isFinished, isOpen, maskedValue, nextStep, ownPhoto, requiredSteps, trustLine} from '../logic';
+import {bankDetailLines, blockedBy, isFailed, isFinished, isOpen, maskedValue, nextStep, requiredSteps, trustLine} from '../logic';
 import {K, KyButton, DoneBox, Note, StepCard} from '../components/parts';
 import {PanStep} from '../components/PanStep';
 import {AadhaarStep} from '../components/AadhaarStep';
 import {BankStep} from '../components/BankStep';
 import {PhotoStep} from '../components/PhotoStep';
+import {useKycPhoto} from '../hooks';
 import {KycHero} from '../components/KycHero';
 import {ResultPanel, contactSupport} from '../components/ResultPanel';
 
@@ -133,7 +134,11 @@ export function KycScreen({tab = false}) {
     }
   }, []);
 
-  const photo = ownPhoto(globalState);
+  // The photo step: GET /users/me/kyc-photo, else the profile photo on file.
+  const kycPhoto = useKycPhoto();
+  // required: false (the server doesn't want one) hides the card and its count.
+  const photoNeeded = kycPhoto.required;
+  const photo = photoNeeded && kycPhoto.done;
   const bottomGap = tab ? tabBarTop(insets) : insets.bottom + 12;
 
   const header = tab ? <View style={st.topGap} /> : <Header back />;
@@ -164,7 +169,7 @@ export function KycScreen({tab = false}) {
   const steps = requiredSteps(kyc);
   const passed = steps.filter(x => isDone(x.status)).length;
   const doneN = passed + (photo ? 1 : 0);
-  const total = steps.length + 1;
+  const total = steps.length + (photoNeeded ? 1 : 0);
   const next = nextStep(kyc);
   const paused = kyc.canRunChecks === false && !finished;
   const off = kyc.available === false;
@@ -176,7 +181,7 @@ export function KycScreen({tab = false}) {
     toast(TOAST[type][status === 'needs_review' ? 1 : 0]);
     if (!isFinished(k)) {
       const n = nextStep(k);
-      n ? reveal(n.type) : setOpen(photo ? null : 'photo');
+      n ? reveal(n.type) : setOpen(photo || !photoNeeded ? null : 'photo');
     }
   };
   const onOff = () => setOpen(null);
@@ -244,7 +249,7 @@ export function KycScreen({tab = false}) {
         open={open === 'photo'}
         done={!!photo}
         onToggle={() => setOpen(open === 'photo' ? null : 'photo')}>
-        <PhotoStep />
+        <PhotoStep current={kycPhoto.url} onUploaded={kycPhoto.uploaded} />
       </StepCard>
     </View>
   );
@@ -275,7 +280,7 @@ export function KycScreen({tab = false}) {
         ) : finished ? (
           <View style={[st.body, st.result]}>
             <ResultPanel kyc={kyc} userName={globalState?.userName} accountVerified={!!globalState?.userDetails?.verification} />
-            {kyc.status !== 'rejected' ? photoCard : null}
+            {kyc.status !== 'rejected' && photoNeeded ? photoCard : null}
           </View>
         ) : (
           <>
@@ -303,7 +308,7 @@ export function KycScreen({tab = false}) {
               </View>
               <View style={st.cards} onLayout={e => (ys.current.$cards = e.nativeEvent.layout.y)}>
                 {steps.map(card)}
-                {photoCard}
+                {photoNeeded ? photoCard : null}
               </View>
               {paused ? (
                 <Note icon="clock" tone="warn" style={st.gapT}>

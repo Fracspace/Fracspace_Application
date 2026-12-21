@@ -1,16 +1,10 @@
-// "Profile photo" sheet: camera or gallery, with the old Profile's picker
-// options (JPEG on iOS, quality 0.2). Hosted by the global Sheet host.
+// "Profile photo" sheet: camera or gallery, with the shared picker options
+// (JPEG/PNG, quality 0.2, ≤ 1600 px; see PHOTO_PICKER). Hosted by the global Sheet host.
 import React, {forwardRef, useImperativeHandle, useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
 import * as ImagePicker from 'react-native-image-picker';
 import {Icon, PressScale, Sheet, Text, colors, fonts} from '@ui';
-
-const OPTIONS = {
-  storageOptions: {skipBackup: true, path: 'images'},
-  mediaType: 'photo',
-  selectionLimit: 1,
-  quality: 0.2,
-};
+import {PHOTO_CAMERA, PHOTO_LIBRARY} from '../logic';
 
 function Choice({icon, label, onPress}) {
   return (
@@ -35,9 +29,9 @@ export const PhotoSheet = forwardRef(function PhotoSheet({onPicked}, ref) {
       onPicked(asset);
     }
   };
-  const camera = () => ImagePicker.launchCamera(OPTIONS, handle);
-  // Ask iOS for a JPEG rather than the original HEIC.
-  const gallery = () => ImagePicker.launchImageLibrary({...OPTIONS, assetRepresentationMode: 'compatible'}, handle);
+  const camera = () => ImagePicker.launchCamera(PHOTO_CAMERA, handle);
+  // PHOTO_LIBRARY asks iOS for a JPEG rather than the original HEIC.
+  const gallery = () => ImagePicker.launchImageLibrary(PHOTO_LIBRARY, handle);
 
   return (
     <Sheet ref={sheet}>

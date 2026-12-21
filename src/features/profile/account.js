@@ -5,7 +5,7 @@
 // (useAccountActions) so they behave exactly as before.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {request} from '@services/http/client';
-import {profileOf} from './logic';
+import {photoFile, photoUploadOf, profileOf} from './logic';
 
 /** The signed-in user's record. → {user, email, token} for applyProfile. */
 export async function fetchProfile() {
@@ -28,13 +28,28 @@ export const applyProfile = ({user, email, token}) => prev => ({
   userProfile: user?.profilePicture,
 });
 
-/** New profile photo (multipart, same field as the old Profile). Resolves the message to show. */
+/**
+ * New profile photo, filed under the login token's account (no email).
+ * Checks type and size first (throws Error with the server's wording).
+ * Resolves {message, url}: `url` is the new photo (a fresh URL each upload).
+ */
 export async function uploadProfilePhoto(asset) {
+  const {file, error} = photoFile(asset);
+  if (error) {
+    throw new Error(error);
+  }
   const form = new FormData();
-  form.append('profile', {uri: asset.uri, type: asset.type, name: asset.fileName});
+  form.append('profile', file);
   const res = await request('POST', '/users/me/profile/photo', {body: form, timeout: 30000, headers: {'Content-Type': 'multipart/form-data'}});
-  return (typeof res?.message === 'string' && res.message) || 'Profile photo updated';
+  return photoUploadOf(res);
 }
+
+/** The globalState update after an upload: every screen reads the new photo. */
+export const applyPhoto = url => prev => ({
+  ...prev,
+  userProfile: url,
+  userDetails: prev?.userDetails ? {...prev.userDetails, profilePicture: url} : prev?.userDetails,
+});
 
 /** ApiError / axios error → the message the old screen alerted. */
 export function errorText(error) {

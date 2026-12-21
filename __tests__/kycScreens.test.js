@@ -25,6 +25,16 @@ jest.mock('@legacy/index', () => ({
   AppContext: jest.requireActual('../Screen/Context/AppContext').AppContext,
   ProfilePic: jest.fn(),
 }));
+jest.mock('@features/profile', () => {
+  const logic = jest.requireActual('../src/features/profile/logic');
+  return {
+    PHOTO_CAMERA: logic.PHOTO_CAMERA,
+    PHOTO_LIBRARY: logic.PHOTO_LIBRARY,
+    uploadProfilePhoto: jest.fn(),
+    errorText: e => e?.message || 'Something went wrong',
+    applyPhoto: url => prev => ({...prev, userProfile: url, userDetails: {...prev?.userDetails, profilePicture: url}}),
+  };
+});
 jest.mock('@react-navigation/native', () => {
   const React = require('react');
   return {useNavigation: () => global.__nav, useFocusEffect: cb => React.useEffect(cb, [cb]), NavigationContext: React.createContext(undefined)};
