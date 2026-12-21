@@ -2,11 +2,11 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
 import Animated, {FadeInDown, LinearTransition} from 'react-native-reanimated';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import {GlassCard, Header, Icon, PressScale, Screen, Text, colors, fonts, radii, spacing, useToast} from '@ui';
+import {ConfirmDialog, GlassCard, Header, Icon, PressScale, Screen, Text, colors, fonts, radii, spacing, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
 import {timeAgo} from '@utils/time';
-import {fetchNotifications, groupLabel, markAllRead, markRead} from '../api';
-import {linkFor} from '../logic';
+import {deleteNotification, deleteReadNotifications, fetchNotifications, groupLabel, markAllRead, markRead} from '../api';
+import {linkFor, withRestored} from '../logic';
 import {useReconnect} from '@hooks/useReconnect';
 
 const CAT = {
@@ -62,7 +62,7 @@ function useOpenNotification() {
   };
 }
 
-function Item({n, onOpen, first}) {
+function Item({n, onOpen, onDelete, first}) {
   const c = CAT[n.category];
   return (
     <Animated.View
@@ -85,13 +85,21 @@ function Item({n, onOpen, first}) {
           <Text style={styles.cat}>{c.label}</Text>
         </View>
       </Pressable>
+      {/* `.nfx`: delete for this user only. */}
+      <Pressable onPress={() => onDelete(n)} accessibilityRole="button" accessibilityLabel="Delete notification" hitSlop={4} style={({pressed}) => [styles.del, pressed && styles.delOn]}>
+        {({pressed}) => <Icon name="trash" size={16} color={pressed ? '#FF8A7E' : '#7E7E84'} />}
+      </Pressable>
     </Animated.View>
   );
 }
 
 /**
- * Notifications: filter chips, Today / Earlier groups, read all. No delete:
- * the backend's delete removes a notification for every user (7 Dec 2026).
+ * Notifications: filter chips, Today / Earlier groups, read all, delete one
+ * and "Delete all read" (board `.nfx` / `.nfclr`; the bulk delete asks
+ * first). Deletes hide the
+ * notification for this user only (21 Dec 2026). Rows go at once and come
+ * back with a toast if the call fails. The Home bell re-checks the unread
+ * count when Home is focused again.
  */
 export function NotificationsScreen() {
   const toast = useToast();
@@ -101,6 +109,7 @@ export function NotificationsScreen() {
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState('all');
+  const [askClear, setAskClear] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -155,6 +164,34 @@ export function NotificationsScreen() {
     });
   };
 
+  const onDelete = n => {
+    setItems(prev => prev.filter(x => x.id !== n.id));
+    deleteNotification(n.id)
+      .then(() => toast('Notification deleted'))
+      .catch(() => {
+        setItems(prev => withRestored(prev, [n]));
+        toast('Couldn’t delete. Try again.');
+      });
+  };
+
+  const clearRead = () => {
+    setAskClear(false);
+    const gone = read;
+    if (!gone.length) {
+      return;
+    }
+    setItems(prev => prev.filter(n => n.unread));
+    deleteReadNotifications()
+      .then(() => {
+        toast('Read notifications deleted');
+        load();
+      })
+      .catch(() => {
+        setItems(prev => withRestored(prev, gone));
+        toast('Couldn’t delete. Try again.');
+      });
+  };
+
   const onRefresh = async () => {
     setRefreshing(true);
     await load();
@@ -204,7 +241,7 @@ export function NotificationsScreen() {
               </Text>
               <GlassCard radius={20} inset>
                 {ns.map((n, i) => (
-                  <Item key={n.id} n={n} first={i === 0} onOpen={onOpen} />
+                  <Item key={n.id} n={n} first={i === 0} onOpen={onOpen} onDelete={onDelete} />
                 ))}
               </GlassCard>
             </View>
@@ -220,8 +257,29 @@ export function NotificationsScreen() {
             </GlassCard>
           )}
 
+          {read.length > 0 && (
+            <View style={styles.clrWrap}>
+              <PressScale to={0.95} onPress={() => setAskClear(true)} accessibilityRole="button">
+                {/* `.nfclr` */}
+                <View style={styles.clr}>
+                  <Icon name="trash" size={16} color="#A2A2A2" />
+                  <Text style={styles.clrText}>Delete all read</Text>
+                </View>
+              </PressScale>
+            </View>
+          )}
         </ScrollView>
       )}
+      <ConfirmDialog
+        visible={askClear}
+        icon={<Icon name="trash" size={22} color="#FF8A7E" />}
+        title="Delete all read notifications?"
+        message="This removes them from your list. You can’t undo this."
+        cancelLabel="Cancel"
+        confirmLabel="Delete"
+        onCancel={() => setAskClear(false)}
+        onConfirm={clearRead}
+      />
     </Screen>
   );
 }
@@ -277,6 +335,11 @@ const styles = StyleSheet.create({
   time: {fontFamily: fonts.regular, fontSize: 11, color: '#8E8E93'},
   body: {fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, color: colors.label, marginTop: 3},
   cat: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: 1, color: '#7E7E84', marginTop: 6, textTransform: 'uppercase'},
+  del: {width: 44, alignItems: 'center', justifyContent: 'center'},
+  delOn: {backgroundColor: 'rgba(255,120,110,0.06)'},
+  clrWrap: {alignItems: 'center', paddingTop: 18, paddingHorizontal: spacing.gutter},
+  clr: {flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, paddingHorizontal: 16, borderRadius: radii.pill, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)'},
+  clrText: {fontFamily: fonts.bold, fontSize: 12.5, color: '#A2A2A2'},
   empty: {marginHorizontal: spacing.gutter, marginTop: 40, paddingVertical: 34, paddingHorizontal: 20, alignItems: 'center', gap: 6},
   emptyIcon: {width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(159,180,255,0.1)', marginBottom: 6},
   emptyTitle: {fontFamily: fonts.bold, fontSize: 15, color: colors.white},

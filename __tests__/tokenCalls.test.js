@@ -30,8 +30,8 @@ import {bookingsOf, cancelBooking, fetchBookings} from '../src/features/profile/
 import {siteVisitBody} from '../src/features/property/logic';
 import {requestSiteVisit} from '../src/features/property/api';
 import {requestCompStay} from '../src/features/compstay/api';
-import {linkFor, notificationOf, notificationsOf} from '../src/features/notifications/logic';
-import {fetchNotifications, markAllRead, markRead} from '../src/features/notifications/api';
+import {categoryOf, linkFor, notificationOf, notificationsOf, withRestored} from '../src/features/notifications/logic';
+import {deleteNotification, deleteReadNotifications, fetchNotifications, markAllRead, markRead} from '../src/features/notifications/api';
 import {toVisit} from '../src/features/visits/logic';
 
 const NOW = Date.now();
@@ -392,6 +392,30 @@ describe('notifications', () => {
     expect(notificationOf({_id: 'old', date: daysBack(0)}).id).toBe('old');
   });
 
+  it('uses the server category when it is one of the four', () => {
+    expect(notificationOf(item({category: 'offer'})).category).toBe('offer');
+    expect(notificationOf(item({relatedTo: 'newsletter', category: 'payout'})).category).toBe('payout');
+    expect(categoryOf({category: ' Booking '})).toBe('booking');
+    expect(categoryOf({category: 'update', relatedTo: 'Wallet'})).toBe('update');
+  });
+
+  it('guesses from relatedTo only when category is missing or unknown', () => {
+    expect(categoryOf({relatedTo: 'Wallet'})).toBe('payout');
+    expect(categoryOf({relatedTo: 'finance', category: null})).toBe('payout');
+    expect(categoryOf({relatedTo: 'Concert tickets', category: 'news'})).toBe('booking');
+    expect(categoryOf({relatedTo: 'stay booking'})).toBe('booking');
+    expect(categoryOf({relatedTo: 'Promo'})).toBe('offer');
+    expect(categoryOf({relatedTo: 'appUpdate', category: ''})).toBe('update');
+    expect(categoryOf(null)).toBe('update');
+  });
+
+  it('puts deleted rows back newest first, without duplicates', () => {
+    const [b, a, old] = notificationsOf({notifications: [item({id: 'a', date: daysBack(3)}), item({id: 'b', date: daysBack(1)}), item({id: 'old', date: daysBack(60)})]});
+    expect(withRestored([b], [old, a]).map(n => n.id)).toEqual(['b', 'a', 'old']);
+    expect(withRestored([b, a], [a]).map(n => n.id)).toEqual(['b', 'a']);
+    expect(withRestored(null, [a, null]).map(n => n.id)).toEqual(['a']);
+  });
+
   it('lists everything newest first (no 45-day window, undated last) and hides Abode updates unless both are owned', () => {
     const data = {
       notifications: [
@@ -429,6 +453,28 @@ describe('notifications', () => {
       ['GET', '/users/me/notifications'],
       ['POST', '/users/me/notifications/n%201/read'],
       ['POST', '/users/me/notifications/read-all'],
+    ]);
+  });
+
+  it('DELETE one for this user (404 = already gone) and DELETE all read', async () => {
+    request.mockReset();
+    request
+      .mockResolvedValueOnce({id: 'n 1', deleted: true})
+      .mockRejectedValueOnce(Object.assign(new Error('Notification not found'), {status: 404}))
+      .mockRejectedValueOnce(Object.assign(new Error('Server error'), {status: 500}))
+      .mockResolvedValueOnce({deleted: 3})
+      .mockResolvedValueOnce({});
+    await expect(deleteNotification('n 1')).resolves.toBe(true);
+    await expect(deleteNotification('gone')).resolves.toBe(true);
+    await expect(deleteNotification('n2')).rejects.toThrow('Server error');
+    await expect(deleteReadNotifications()).resolves.toBe(3);
+    await expect(deleteReadNotifications()).resolves.toBeNull();
+    expect(request.mock.calls.map(c => [c[0], c[1]])).toEqual([
+      ['DELETE', '/users/me/notifications/n%201'],
+      ['DELETE', '/users/me/notifications/gone'],
+      ['DELETE', '/users/me/notifications/n2'],
+      ['DELETE', '/users/me/notifications/read'],
+      ['DELETE', '/users/me/notifications/read'],
     ]);
   });
 });

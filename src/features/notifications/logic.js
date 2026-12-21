@@ -2,21 +2,34 @@
 //
 // GET /users/me/notifications (7 Dec 2026) →
 //   {notifications: [{id, title, description, logo, buttonText, buttonLink,
-//     sourceLink, relatedTo, date, expiresAt, read, readAt}], unread}
+//     sourceLink, relatedTo, category, date, expiresAt, read, readAt}], unread}
 // newest first. `read` is this user's own read state; `unread` equals the
 // unread-count endpoint. buttonLink is the Android link, sourceLink the iOS one.
-// relatedTo is free text (no fixed category list yet).
+// relatedTo is free text. `category` (backend, 21 Dec 2026) is one of payout |
+// booking | update | offer on every item; notifications created without one
+// get it from relatedTo on the server. Deleted notifications (per user) are
+// left out of the list and the counts.
 import {toDate} from '@utils/time';
 
 const ABODES = ['FRACSPACE ABODE-I', 'FRACSPACE ABODE-II'];
 
-/** Map the backend's free-text `relatedTo` to the board's 4 categories (best effort). */
+export const CATEGORIES = ['payout', 'booking', 'update', 'offer'];
+
+/**
+ * The board's category: the server's `category` when it is one of the four,
+ * else a guess from the free-text `relatedTo` (kept for a missing or unknown
+ * value, using the server's own rules plus the old Wallet one).
+ */
 export function categoryOf(n) {
+  const c = typeof n?.category === 'string' ? n.category.trim().toLowerCase() : '';
+  if (CATEGORIES.includes(c)) {
+    return c;
+  }
   const r = String(n?.relatedTo || '');
-  if (r === 'Wallet') {
+  if (r === 'Wallet' || /^finance$/i.test(r)) {
     return 'payout';
   }
-  if (/book|stay/i.test(r)) {
+  if (/book|stay|concert/i.test(r)) {
     return 'booking';
   }
   if (/offer|promo|discount/i.test(r)) {
@@ -24,6 +37,8 @@ export function categoryOf(n) {
   }
   return 'update'; // appUpdate, newsletter, Stories, property updates, inAppNav
 }
+
+const newestFirst = (a, b) => (b.at ? b.at.getTime() : -Infinity) - (a.at ? a.at.getTime() : -Infinity);
 
 const str = v => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
@@ -60,7 +75,7 @@ export function notificationsOf(data, ownedProperties = []) {
     .filter(n => n && typeof n === 'object' && (ownsBoth || !ABODES.includes(n.relatedTo)))
     .map(notificationOf)
     .filter(Boolean)
-    .sort((a, b) => (b.at ? b.at.getTime() : -Infinity) - (a.at ? a.at.getTime() : -Infinity));
+    .sort(newestFirst);
 }
 
 /**
@@ -77,4 +92,10 @@ export function linkFor(raw, os) {
     return own;
   }
   return own || (os === 'ios' ? android : ios);
+}
+
+/** Puts rows back after a failed delete: no duplicates, newest first again. */
+export function withRestored(list, rows) {
+  const have = new Set((list || []).map(n => n.id));
+  return [...(list || []), ...(rows || []).filter(n => n && !have.has(n.id))].sort(newestFirst);
 }
