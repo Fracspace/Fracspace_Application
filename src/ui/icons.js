@@ -52,6 +52,10 @@ const ICONS = {
   share: {w: 1.8, s: [{type: 'circle', cx: 18, cy: 5, r: 2.5}, {type: 'circle', cx: 6, cy: 12, r: 2.5}, {type: 'circle', cx: 18, cy: 19, r: 2.5}, P('m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4')]},
   camera: {w: 1.8, s: [P('M4 8h3l2-3h6l2 3h3v11H4Z'), {type: 'circle', cx: 12, cy: 13, r: 3.5}]},
   image: {w: 1.8, s: [{type: 'rect', x: 3.5, y: 4.5, width: 17, height: 15, rx: 3}, {type: 'circle', cx: 9, cy: 10, r: 1.8}, P('m4 17 5-4.5 4 3.5 3-2.5 4 3.5')]},
+  // ProfileV2BCopy .lpx / ListPropertyV2B
+  homeAdd: {w: 1.8, s: [P('M3 11.5 12 4l9 7.5'), P('M5.5 10v9.5h13V10'), P('M12 12.5v5M9.5 15h5')]},
+  upload: {w: 2, s: [P('M12 16V4M7 9l5-5 5 5'), P('M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3')]},
+  video: {w: 1.8, s: [{type: 'rect', x: 3, y: 6, width: 13, height: 12, rx: 2.5}, P('m16 10.5 5-3v9l-5-3Z')]},
   navigate: {w: 1.8, s: [P('M3 11 21 3l-8 18-2-8Z')]},
   user: {w: 1.8, s: [{type: 'circle', cx: 12, cy: 8, r: 4}, P('M4 21a8 8 0 0 1 16 0')]},
   fingerprint: {w: 1.8, s: [P('M7 11a5 5 0 0 1 10 0v2a14 14 0 0 1-1.5 6.5'), P('M12 11v2a17 17 0 0 1-2 8'), P('M4 9.5a8.5 8.5 0 0 1 16 0M4.2 14a20 20 0 0 0 .3-3')]},

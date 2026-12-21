@@ -23,6 +23,7 @@ import {Identity} from '../components/Identity';
 import {CompStayCard} from '../components/CompStayCard';
 import {InviteCard} from '../components/InviteCard';
 import {HelpCard} from '../components/HelpCard';
+import {ListPropertyCard} from '../components/ListPropertyCard';
 import {PhotoSheet} from '../components/PhotoSheet';
 
 const INSTAGRAM = 'https://www.instagram.com/fracspace?igsh=MXhtdWZpeDV5MWI3eA==';
@@ -190,6 +191,10 @@ export function ProfileScreen() {
           <InviteCard code={referral.referralCode} onShare={shareInvite} />
         </View>
       ) : null}
+
+      <View style={styles.secTight}>
+        <ListPropertyCard onPress={go('ListProperty')} />
+      </View>
 
       <Section title="Account">
         <RowGroup>
