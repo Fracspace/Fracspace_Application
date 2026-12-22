@@ -4,9 +4,10 @@
 // Account through the shared legacy hook. The board's edit form saves name and
 // address through PUT /users/me/profile (tracker row 24); phone and email are
 // read-only there because they need verification first. The avatar changes
-// the photo.
+// the photo. The body between the header and Help / Log out follows the
+// backend's Profile layout (components/ProfileBody, sections/).
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Alert, Linking, Platform, Share, StyleSheet, View} from 'react-native';
+import {Alert, Share, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useDispatch, useSelector} from 'react-redux';
 import DeviceInfo from 'react-native-device-info';
@@ -14,24 +15,14 @@ import messaging from '@react-native-firebase/messaging';
 import {ConfirmDialog, Icon, PressScale, Row, RowGroup, Screen, Text, colors, fonts, useToast} from '@ui';
 import {refrerLink, useAccountActions} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
-import {KYC_FLOW_ENABLED} from '@features/kyc';
 import {applyPhoto, applyProfile, errorText, fetchProfile, uploadProfilePhoto} from '../account';
 import {compStayProperties, docRoute, documentsOf, profileDraftOf, referralShareText} from '../logic';
 import {updateProfile} from '../api';
 import {EditCard} from '../components/EditCard';
 import {Identity} from '../components/Identity';
-import {CompStayCard} from '../components/CompStayCard';
-import {InviteCard} from '../components/InviteCard';
 import {HelpCard} from '../components/HelpCard';
-import {ListPropertyCard} from '../components/ListPropertyCard';
+import {ProfileBody} from '../components/ProfileBody';
 import {PhotoSheet} from '../components/PhotoSheet';
-
-const INSTAGRAM = 'https://www.instagram.com/fracspace?igsh=MXhtdWZpeDV5MWI3eA==';
-const WA_CHANNEL = 'https://whatsapp.com/channel/0029VaoLalvGzzKMazD5eC0r';
-const STORE =
-  Platform.OS === 'ios' ? 'https://apps.apple.com/in/app/fracspace/id6498551006' : 'https://play.google.com/store/apps/details?id=com.fracspace';
-
-const open = url => Linking.openURL(url).catch(() => {});
 
 function Section({title, children}) {
   return (
@@ -97,7 +88,6 @@ export function ProfileScreen() {
   const docs = useMemo(() => documentsOf(user), [user]);
   const stays = useMemo(() => compStayProperties(user?.ownedProperties), [user?.ownedProperties]);
   const shownPhoto = (photo ?? globalState?.userProfile ?? user?.profilePicture) || null;
-  const go = (name, params) => () => nav.navigate(name, params);
 
   const openDoc = doc => {
     const r = docRoute(doc);
@@ -158,6 +148,9 @@ export function ProfileScreen() {
     }
   };
 
+  // What the server-ordered sections (../sections) draw from.
+  const body = {user, docs, docsOpen, onDocuments, openDoc, stays, referral, shareInvite, go: (name, params) => nav.navigate(name, params)};
+
   return (
     <Screen scroll>
       <Identity
@@ -181,74 +174,7 @@ export function ProfileScreen() {
         />
       ) : null}
 
-      {stays.length ? (
-        <View style={styles.first}>
-          <CompStayCard onBook={go('Enquire')} />
-        </View>
-      ) : null}
-
-      {referral?.referralCode ? (
-        <View style={styles.secTight}>
-          <InviteCard code={referral.referralCode} onShare={shareInvite} />
-        </View>
-      ) : null}
-
-      <View style={styles.secTight}>
-        <ListPropertyCard onPress={go('ListProperty')} />
-      </View>
-
-      <Section title="Account">
-        <RowGroup>
-          {docs ? (
-            <Row
-              icon="document"
-              title="Documents"
-              onPress={onDocuments}
-              accessibilityState={docs.mode === 'list' ? {expanded: docsOpen} : undefined}
-              right={docs.mode === 'list' ? <Icon name="chevronDown" size={16} color="#7E7E84" /> : <Icon name="chevronRight" size={16} color="#6B6B70" />}
-            />
-          ) : null}
-          {docs?.mode === 'list' && docsOpen ? (
-            <View style={styles.docs}>
-              {docs.docs.map(d => (
-                <PressScale key={d.key} to={0.98} disabled={!d.url} onPress={() => openDoc(d)} accessibilityRole="button" style={styles.doc}>
-                  <Text style={styles.docT}>{d.label}</Text>
-                  {d.url ? (
-                    <View style={styles.ver}>
-                      <Text style={styles.verT}>Verified</Text>
-                    </View>
-                  ) : (
-                    <Text variant="caption">Not uploaded</Text>
-                  )}
-                </PressScale>
-              ))}
-            </View>
-          ) : null}
-          {/* New e-KYC (KYC_FLOW_ENABLED): not on the board, which only shows the Verified chip. */}
-          {KYC_FLOW_ENABLED && !user?.verification ? <Row icon="shield" title="Verify your identity" chevron onPress={go('Kyc')} /> : null}
-          <Row icon="clock" title="Purchase history" chevron onPress={go('BookingHistory')} />
-          <Row icon="pin" title="Site visit history" chevron onPress={go('SiteHistory')} />
-          <Row icon="heart" title="Saved properties" chevron onPress={go('Like')} />
-          <Row icon="bell" title="Notifications" chevron onPress={go('NotificationsScreen')} />
-        </RowGroup>
-      </Section>
-
-      <Section title="Stay connected">
-        <RowGroup>
-          <Row icon="chat" title="Chat with us" chevron onPress={go('Chat')} />
-          <Row icon="instagram" title="Follow us on Instagram" chevron onPress={() => open(INSTAGRAM)} />
-          <Row icon="whatsappFull" title="Join our WhatsApp channel" chevron onPress={() => open(WA_CHANNEL)} />
-          <Row icon="star" title="Rate our app" chevron onPress={() => open(STORE)} />
-        </RowGroup>
-      </Section>
-
-      <Section title="Fracspace">
-        <RowGroup>
-          <Row icon="shield" title="Policies" chevron onPress={go('Policies')} />
-          <Row icon="lock" title="Privacy & data" chevron onPress={go('PrivacyData')} />
-          <Row icon="info" title="About Fracspace" chevron onPress={go('Aboutus')} />
-        </RowGroup>
-      </Section>
+      <ProfileBody value={body} />
 
       <Section>
         <HelpCard />
@@ -295,15 +221,7 @@ export function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  first: {paddingHorizontal: 20, paddingTop: 22},
-  secTight: {paddingHorizontal: 20, paddingTop: 14},
   sec: {paddingHorizontal: 20, paddingTop: 34},
-  shead: {marginBottom: 14},
-  docs: {paddingLeft: 64, paddingRight: 14, paddingBottom: 8},
-  doc: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10},
-  docT: {fontFamily: fonts.semibold, fontSize: 13.5, color: colors.text},
-  ver: {height: 22, paddingHorizontal: 8, borderRadius: 999, justifyContent: 'center', backgroundColor: 'rgba(126,214,165,0.1)', borderWidth: 1, borderColor: 'rgba(126,214,165,0.3)'},
-  verT: {fontFamily: fonts.bold, fontSize: 10, color: colors.positive},
   del: {flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, padding: 14, borderRadius: 18, backgroundColor: 'rgba(255,120,110,0.06)', borderWidth: 1, borderColor: 'rgba(255,120,110,0.35)'},
   delIc: {width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,120,110,0.14)'},
   delT: {flex: 1, fontFamily: fonts.bold, fontSize: 14, color: colors.white},

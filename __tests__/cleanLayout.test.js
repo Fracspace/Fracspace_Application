@@ -32,3 +32,13 @@ describe('clean (layout)', () => {
     expect(clean({sections: [{id: 'n', type: 'brand_new', state: 'live', order: 1}]}, 'home').sections).toHaveLength(1);
   });
 });
+
+describe('clean (layout) list name', () => {
+  it('reads `items`, the name the backend publishes under (21 Dec doc)', () => {
+    const out = clean({version: 2, items: [{id: 'profile.about', type: 'about', state: 'live', order: 1}]}, 'profile');
+    expect(out).toEqual({screen: 'profile', version: 2, sections: [{id: 'profile.about', type: 'about', state: 'live', order: 1, props: {}}]});
+  });
+  it('still reads `sections` (bundled defaults)', () => {
+    expect(clean({sections: [{id: 'a', type: 'press', state: 'live', order: 1}]}, 'home').sections).toHaveLength(1);
+  });
+});

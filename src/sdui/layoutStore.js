@@ -9,7 +9,7 @@ import {onReconnect} from '@services/net';
 import {readJSON, remove, writeJSON} from '@services/storage';
 import {isNotPublished} from './notPublished';
 import {DEFAULT_LAYOUTS} from './defaults';
-import {clean} from './cleanLayout';
+import {clean, sectionList} from './cleanLayout';
 
 export {clean};
 
@@ -56,7 +56,7 @@ export function refresh(screen) {
     e.inflight = request('GET', '/app/layout', {params: {screen}, timeout: 5000})
       .then(d => {
         // An empty or broken response keeps what we have.
-        if (!Array.isArray(d?.sections)) {
+        if (!sectionList(d)) {
           throw new Error('bad layout');
         }
         const next = clean(d, screen);

@@ -2,11 +2,24 @@
 const STATES = ['live', 'coming_soon', 'hidden'];
 
 /**
+ * The section list in a layout response: `items`, the name the backend
+ * publishes under (21 Dec 2026 doc: data = {version, items, refreshAfterSec,
+ * serverTime}), or `sections` (the original spec and the bundled defaults).
+ * Anything else → null.
+ */
+export function sectionList(raw) {
+  if (Array.isArray(raw?.items)) {
+    return raw.items;
+  }
+  return Array.isArray(raw?.sections) ? raw.sections : null;
+}
+
+/**
  * Keep only well-formed sections, sorted by order. Unknown types are kept
  * here (the renderer skips them) so the analytics can still see them.
  */
 export function clean(raw, screen) {
-  const list = Array.isArray(raw?.sections) ? raw.sections : [];
+  const list = sectionList(raw) || [];
   const seen = new Set();
   const sections = list
     .filter(s => s && typeof s.id === 'string' && typeof s.type === 'string' && STATES.includes(s.state))

@@ -60,7 +60,8 @@ function Scene() {
   );
 }
 
-export function CompStayCard({onBook}) {
+/** `label` replaces the "Complimentary stays" kicker (layout props.title). */
+export function CompStayCard({label, onBook}) {
   return (
     <View style={styles.cmx}>
       <Scene />
@@ -73,7 +74,7 @@ export function CompStayCard({onBook}) {
         pointerEvents="none"
       />
       <View style={styles.c}>
-        <Text style={styles.k}>Complimentary stays</Text>
+        <Text style={styles.k}>{label || 'Complimentary stays'}</Text>
         <Text style={styles.t}>Stay at the homes{'\n'}you co-own</Text>
         <PressScale to={0.94} onPress={onBook} accessibilityRole="button" style={styles.btn}>
           <Text style={styles.bt}>Book stay →</Text>

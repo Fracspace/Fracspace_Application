@@ -7,7 +7,8 @@ import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import {GlassCard, Icon, PressScale, Text, colors, fonts, ls} from '@ui';
 
-export function InviteCard({code, onShare}) {
+/** `title` replaces "Invite friends to Fracspace" (layout props.title). */
+export function InviteCard({title, code, onShare}) {
   return (
     <GlassCard radius={22} padding={16} inset>
       <View style={styles.top}>
@@ -15,7 +16,7 @@ export function InviteCard({code, onShare}) {
           <Icon name="gift" size={20} color="#A7A7A7" />
         </View>
         <View style={styles.flex}>
-          <Text style={styles.t}>Invite friends to Fracspace</Text>
+          <Text style={styles.t}>{title || 'Invite friends to Fracspace'}</Text>
           <Text variant="caption" style={styles.s}>
             Share your code with friends who’d like to co-own
           </Text>
