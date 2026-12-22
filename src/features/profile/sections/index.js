@@ -7,9 +7,10 @@ import {registerSections} from '@sdui';
 import {Button, GlassCard, Icon, Pill, PressScale, Row, RowGroup, Text, colors, fonts, spacing} from '@ui';
 import {useHomeNav} from '@features/home';
 import {KYC_FLOW_ENABLED} from '@features/kyc';
-import {announcementOf, connectRows, titleOf} from '../layout';
+import {announcementOf, rowsFor, titleOf} from '../layout';
 import {CompStayCard} from '../components/CompStayCard';
 import {InviteCard} from '../components/InviteCard';
+import {ListPropertyCard} from '../components/ListPropertyCard';
 
 export const ProfileContext = createContext(null);
 const useProfile = () => useContext(ProfileContext);
@@ -24,12 +25,25 @@ const CONNECT = {
   whatsapp: {icon: 'whatsappFull', label: 'Join our WhatsApp channel', url: 'https://whatsapp.com/channel/0029VaoLalvGzzKMazD5eC0r'},
   rate: {icon: 'star', label: 'Rate our app', url: STORE},
 };
-const CONNECT_ORDER = ['chat', 'instagram', 'whatsapp', 'rate'];
+// Built-in Account and Fracspace rows: label and screen per kind.
+const ACCOUNT = {
+  documents: {icon: 'document', label: 'Documents'},
+  purchases: {icon: 'clock', label: 'Purchase history', route: 'BookingHistory'},
+  siteVisits: {icon: 'pin', label: 'Site visit history', route: 'SiteHistory'},
+  saved: {icon: 'heart', label: 'Saved properties', route: 'Like'},
+  notifications: {icon: 'bell', label: 'Notifications', route: 'NotificationsScreen'},
+};
+const ABOUT = {
+  policies: {icon: 'shield', label: 'Policies', route: 'Policies'},
+  privacyData: {icon: 'lock', label: 'Privacy & data', route: 'PrivacyData'},
+  aboutFracspace: {icon: 'info', label: 'About Fracspace', route: 'Aboutus'},
+};
 
 // Built-in names, used for headings and for the coming-soon teaser.
 export const BUILT_IN_TITLE = {
   compStays: 'Complimentary stays',
   referral: 'Invite friends to Fracspace',
+  listProperty: 'List a Property with Fracspace',
   account: 'Account',
   connect: 'Stay connected',
   about: 'Fracspace',
@@ -93,47 +107,83 @@ function ReferralSection({props, state, onTap}) {
   );
 }
 
-function AccountSection({props, state}) {
+/**
+ * The `documents` row keeps the old rules: verified → Documents (expands to
+ * the documents, or opens the only one); not verified with the new e-KYC on →
+ * "Verify your identity" (the KYC state, so the built-in label); else nothing.
+ */
+function DocumentsRow({label, onTap}) {
   const {user, docs, docsOpen, onDocuments, openDoc, go} = useProfile();
-  return (
-    teaser('account', props, state) || (
+  if (docs) {
+    return (
       <View>
-        <Heading>{titleOf(props) || BUILT_IN_TITLE.account}</Heading>
-        <RowGroup>
-          {docs ? (
-            <Row
-              icon="document"
-              title="Documents"
-              onPress={onDocuments}
-              accessibilityState={docs.mode === 'list' ? {expanded: docsOpen} : undefined}
-              right={docs.mode === 'list' ? <Icon name="chevronDown" size={16} color="#7E7E84" /> : <Icon name="chevronRight" size={16} color="#6B6B70" />}
-            />
-          ) : null}
-          {docs?.mode === 'list' && docsOpen ? (
-            <View style={styles.docs}>
-              {docs.docs.map(d => (
-                <PressScale key={d.key} to={0.98} disabled={!d.url} onPress={() => openDoc(d)} accessibilityRole="button" style={styles.doc}>
-                  <Text style={styles.docT}>{d.label}</Text>
-                  {d.url ? (
-                    <View style={styles.ver}>
-                      <Text style={styles.verT}>Verified</Text>
-                    </View>
-                  ) : (
-                    <Text variant="caption">Not uploaded</Text>
-                  )}
-                </PressScale>
-              ))}
-            </View>
-          ) : null}
-          {/* New e-KYC (KYC_FLOW_ENABLED): not on the board, which only shows the Verified chip. */}
-          {KYC_FLOW_ENABLED && !user?.verification ? <Row icon="shield" title="Verify your identity" chevron onPress={() => go('Kyc')} /> : null}
-          <Row icon="clock" title="Purchase history" chevron onPress={() => go('BookingHistory')} />
-          <Row icon="pin" title="Site visit history" chevron onPress={() => go('SiteHistory')} />
-          <Row icon="heart" title="Saved properties" chevron onPress={() => go('Like')} />
-          <Row icon="bell" title="Notifications" chevron onPress={() => go('NotificationsScreen')} />
-        </RowGroup>
+        <Row
+          icon="document"
+          title={label || ACCOUNT.documents.label}
+          onPress={() => {
+            onTap?.('documents');
+            onDocuments();
+          }}
+          accessibilityState={docs.mode === 'list' ? {expanded: docsOpen} : undefined}
+          right={docs.mode === 'list' ? <Icon name="chevronDown" size={16} color="#7E7E84" /> : <Icon name="chevronRight" size={16} color="#6B6B70" />}
+        />
+        {docs.mode === 'list' && docsOpen ? (
+          <View style={styles.docs}>
+            {docs.docs.map(d => (
+              <PressScale key={d.key} to={0.98} disabled={!d.url} onPress={() => openDoc(d)} accessibilityRole="button" style={styles.doc}>
+                <Text style={styles.docT}>{d.label}</Text>
+                {d.url ? (
+                  <View style={styles.ver}>
+                    <Text style={styles.verT}>Verified</Text>
+                  </View>
+                ) : (
+                  <Text variant="caption">Not uploaded</Text>
+                )}
+              </PressScale>
+            ))}
+          </View>
+        ) : null}
       </View>
-    )
+    );
+  }
+  // New e-KYC (KYC_FLOW_ENABLED): not on the board, which only shows the Verified chip.
+  if (KYC_FLOW_ENABLED && !user?.verification) {
+    return <Row icon="shield" title="Verify your identity" chevron onPress={() => go('Kyc')} />;
+  }
+  return null;
+}
+
+/** True when the `documents` row draws something for this user. */
+export const documentsShown = ({docs, user}) => !!docs || (KYC_FLOW_ENABLED && !user?.verification);
+
+function AccountSection({props, state, onTap}) {
+  const ctx = useProfile();
+  if (state === 'coming_soon') {
+    return teaser('account', props, state);
+  }
+  const rows = rowsFor('account', props).filter(r => r.kind !== 'documents' || documentsShown(ctx));
+  return (
+    <View>
+      <Heading>{titleOf(props) || BUILT_IN_TITLE.account}</Heading>
+      <RowGroup>
+        {rows.map(r =>
+          r.kind === 'documents' ? (
+            <DocumentsRow key={r.kind} label={r.label} onTap={onTap} />
+          ) : (
+            <Row
+              key={r.kind}
+              icon={ACCOUNT[r.kind].icon}
+              title={r.label || ACCOUNT[r.kind].label}
+              chevron
+              onPress={() => {
+                onTap?.(r.kind);
+                ctx.go(ACCOUNT[r.kind].route);
+              }}
+            />
+          ),
+        )}
+      </RowGroup>
+    </View>
   );
 }
 
@@ -142,12 +192,11 @@ function ConnectSection({props, state, onTap}) {
   if (state === 'coming_soon') {
     return teaser('connect', props, state);
   }
-  const rows = connectRows(props) || CONNECT_ORDER.map(kind => ({kind, label: null, url: null}));
   return (
     <View>
       <Heading>{titleOf(props) || BUILT_IN_TITLE.connect}</Heading>
       <RowGroup>
-        {rows.map(r => {
+        {rowsFor('connect', props).map(r => {
           const b = CONNECT[r.kind];
           const press = () => {
             onTap?.(r.kind);
@@ -164,18 +213,43 @@ function ConnectSection({props, state, onTap}) {
   );
 }
 
-function AboutSection({props, state}) {
+function AboutSection({props, state, onTap}) {
+  const {go} = useProfile();
+  if (state === 'coming_soon') {
+    return teaser('about', props, state);
+  }
+  return (
+    <View>
+      <Heading>{titleOf(props) || BUILT_IN_TITLE.about}</Heading>
+      <RowGroup>
+        {rowsFor('about', props).map(r => (
+          <Row
+            key={r.kind}
+            icon={ABOUT[r.kind].icon}
+            title={r.label || ABOUT[r.kind].label}
+            chevron
+            onPress={() => {
+              onTap?.(r.kind);
+              go(ABOUT[r.kind].route);
+            }}
+          />
+        ))}
+      </RowGroup>
+    </View>
+  );
+}
+
+/** List a Property card (layout type `listProperty`). */
+function ListPropertySection({state, props, onTap}) {
   const {go} = useProfile();
   return (
-    teaser('about', props, state) || (
-      <View>
-        <Heading>{titleOf(props) || BUILT_IN_TITLE.about}</Heading>
-        <RowGroup>
-          <Row icon="shield" title="Policies" chevron onPress={() => go('Policies')} />
-          <Row icon="lock" title="Privacy & data" chevron onPress={() => go('PrivacyData')} />
-          <Row icon="info" title="About Fracspace" chevron onPress={() => go('Aboutus')} />
-        </RowGroup>
-      </View>
+    teaser('listProperty', props, state) || (
+      <ListPropertyCard
+        onPress={() => {
+          onTap?.('open');
+          go('ListProperty');
+        }}
+      />
     )
   );
 }
@@ -219,6 +293,7 @@ function AnnouncementSection({props, state, onTap}) {
 registerSections('profile', {
   compStays: CompStaysSection,
   referral: ReferralSection,
+  listProperty: ListPropertySection,
   account: AccountSection,
   connect: ConnectSection,
   about: AboutSection,

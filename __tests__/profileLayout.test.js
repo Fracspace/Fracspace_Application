@@ -1,14 +1,15 @@
-import {allowedUrl, announcementOf, bodyPlan, connectRows, profileSections, titleOf} from '../src/features/profile/layout';
+import {ROW_KINDS, allowedUrl, announcementOf, bodyPlan, isPublished, profileSections, rowsFor, rowsOf, titleOf} from '../src/features/profile/layout';
 import {clean} from '../src/sdui/cleanLayout';
 import profileDefault from '../src/sdui/defaults/profile.json';
 
 const FALLBACK = clean(profileDefault, 'profile');
 const types = list => list.map(s => s.type);
-const layout = items => clean({version: 4, items}, 'profile');
+const layout = (items, version = 4) => clean({version, items}, 'profile');
 
 describe('profile layout: sections', () => {
-  it('bundled order is compStays, referral, account, connect, about', () => {
-    expect(types(profileSections(undefined, FALLBACK))).toEqual(['compStays', 'referral', 'account', 'connect', 'about']);
+  it('bundled order is compStays, referral, listProperty, account, connect, about', () => {
+    expect(types(profileSections(undefined, FALLBACK))).toEqual(['compStays', 'referral', 'listProperty', 'account', 'connect', 'about']);
+    expect(isPublished(FALLBACK)).toBe(false);
   });
 
   it('follows the server order, skips unknown types, hidden and duplicate types', () => {
@@ -30,11 +31,28 @@ describe('profile layout: sections', () => {
     ]);
   });
 
-  it('falls back to the bundled order for an empty, unusable or missing layout', () => {
-    expect(types(profileSections(layout([]), FALLBACK))).toEqual(types(FALLBACK.sections));
-    expect(types(profileSections(layout([{id: 'x', type: 'mystery', state: 'live', order: 1}]), FALLBACK))).toEqual(types(FALLBACK.sections));
-    expect(types(profileSections(clean({items: 'nope'}, 'profile'), FALLBACK))).toEqual(types(FALLBACK.sections));
+  it('bundled order only until something is published (version 0 / missing layout)', () => {
     expect(types(profileSections(null, FALLBACK))).toEqual(types(FALLBACK.sections));
+    expect(types(profileSections(layout([{id: 'profile.about', type: 'about', state: 'live', order: 1}], 0), FALLBACK))).toEqual(types(FALLBACK.sections));
+  });
+
+  it('a published layout is the whole body: no built-in extras, even when nothing in it is usable', () => {
+    expect(types(profileSections(layout([{id: 'profile.about', type: 'about', state: 'live', order: 1}]), FALLBACK))).toEqual(['about']);
+    expect(profileSections(layout([]), FALLBACK)).toEqual([]);
+    expect(profileSections(layout([{id: 'x', type: 'mystery', state: 'live', order: 1}]), FALLBACK)).toEqual([]);
+  });
+
+  it('a row section whose items leave no rows is hidden; coming_soon keeps its teaser', () => {
+    const out = profileSections(
+      layout([
+        {id: 'profile.account', type: 'account', state: 'live', order: 1, props: {items: []}},
+        {id: 'profile.connect', type: 'connect', state: 'live', order: 2, props: {items: [{kind: 'fax'}]}},
+        {id: 'profile.about', type: 'about', state: 'coming_soon', order: 3, props: {items: []}},
+        {id: 'profile.listProperty', type: 'listProperty', state: 'live', order: 4},
+      ]),
+      FALLBACK,
+    );
+    expect(out.map(s => s.id)).toEqual(['profile.about', 'profile.listProperty']);
   });
 
   it('keeps announcements only when image and title are usable; several are allowed', () => {
@@ -70,32 +88,70 @@ describe('profile layout: props', () => {
     );
   });
 
-  it('connect items: order given, each kind once, chat without url, bad urls dropped', () => {
+  it('rows: exactly the listed kinds, in order, each once, unknown skipped', () => {
     expect(
-      connectRows({
+      rowsOf('account', {
         items: [
-          {kind: 'rate', label: 'Rate us'},
-          {kind: 'chat', url: 'https://fracspace.com/chat'},
-          {kind: 'fax'},
-          {kind: 'instagram', url: 'https://evil.com'},
-          {kind: 'rate', label: 'Again'},
-          {kind: 'whatsapp', url: 'https://wa.me/919880626111'},
+          {kind: 'saved', label: 'Saved'},
+          {kind: 'documents', label: 'Documents'},
+          {kind: 'wallet', label: 'Wallet'},
+          {kind: 'saved', label: 'Again'},
           null,
+          'purchases',
         ],
       }),
     ).toEqual([
-      {kind: 'rate', label: 'Rate us', url: null},
-      {kind: 'chat', label: null, url: null},
-      {kind: 'instagram', label: null, url: null},
-      {kind: 'whatsapp', label: null, url: 'https://wa.me/919880626111'},
+      {kind: 'saved', label: 'Saved', url: null},
+      {kind: 'documents', label: 'Documents', url: null},
     ]);
   });
 
-  it('connect without usable items → built-in rows (null)', () => {
-    expect(connectRows({})).toBeNull();
-    expect(connectRows({items: []})).toBeNull();
-    expect(connectRows({items: [{kind: 'fax'}]})).toBeNull();
-    expect(connectRows({items: 'chat'})).toBeNull();
+  it('rows: missing items → built-in rows; empty or nothing usable → none', () => {
+    expect(rowsOf('account', {})).toBeNull();
+    expect(rowsOf('about', {items: 'policies'})).toBeNull();
+    expect(rowsFor('account', {}).map(r => r.kind)).toEqual(ROW_KINDS.account);
+    expect(rowsFor('about', undefined).map(r => r.kind)).toEqual(['policies', 'privacyData', 'aboutFracspace']);
+    expect(rowsOf('connect', {items: []})).toEqual([]);
+    expect(rowsOf('connect', {items: [{kind: 'fax'}]})).toEqual([]);
+    expect(rowsOf('compStays', {items: [{kind: 'x'}]})).toBeNull();
+  });
+
+  it('rows: backend label wins; empty or over 40 characters → built-in (null)', () => {
+    const r = rowsOf('about', {items: [{kind: 'policies', label: '  Our   policies '}, {kind: 'privacyData', label: 'x'.repeat(41)}, {kind: 'aboutFracspace', label: ''}]});
+    expect(r.map(x => x.label)).toEqual(['Our policies', null, null]);
+  });
+
+  it('connect urls: allowlist only, never on chat; account/about rows take no url', () => {
+    expect(
+      rowsOf('connect', {
+        items: [
+          {kind: 'chat', url: 'https://fracspace.com/chat'},
+          {kind: 'instagram', url: 'https://evil.com'},
+          {kind: 'whatsapp', url: 'https://wa.me/919880626111'},
+        ],
+      }).map(x => x.url),
+    ).toEqual([null, null, 'https://wa.me/919880626111']);
+    expect(rowsOf('account', {items: [{kind: 'saved', url: 'https://fracspace.com'}]})[0].url).toBeNull();
+  });
+
+  it('the live apitest layout (version 6) draws all its rows with its labels', () => {
+    const account = {items: [{kind: 'documents', label: 'Documents'}, {kind: 'purchases', label: 'Purchase History'}, {kind: 'siteVisits', label: 'Site Visits'}, {kind: 'saved', label: 'Saved'}, {kind: 'notifications', label: 'Notifications'}]};
+    const connect = {
+      items: [
+        {kind: 'chat', label: 'Chat with us'},
+        {kind: 'instagram', label: 'Follow us on Instagram', url: 'https://www.instagram.com/fracspace?igsh=MXhtdWZpeDV5MWI3eA=='},
+        {kind: 'whatsapp', label: 'Join our WhatsApp Channel', url: 'https://whatsapp.com/channel/0029VaoLalvGzzKMazD5eC0r'},
+        {kind: 'rate', label: 'Rate our app'},
+      ],
+    };
+    expect(rowsFor('account', account).map(r => r.label)).toEqual(['Documents', 'Purchase History', 'Site Visits', 'Saved', 'Notifications']);
+    expect(rowsFor('connect', connect).map(r => [r.kind, r.label, !!r.url])).toEqual([
+      ['chat', 'Chat with us', false],
+      ['instagram', 'Follow us on Instagram', true],
+      ['whatsapp', 'Join our WhatsApp Channel', true],
+      ['rate', 'Rate our app', false],
+    ]);
+    expect(rowsFor('about', {}).length).toBe(3);
   });
 
   it('announcement props', () => {
@@ -115,35 +171,33 @@ describe('profile layout: props', () => {
 describe('profile layout: body plan', () => {
   const S = (type, state = 'live') => ({id: `profile.${type}`, type, state});
 
-  it('bundled order: List a Property under the invite card, cards close together', () => {
+  it('bundled order: cards close together, lists spaced', () => {
     const plan = bodyPlan(FALLBACK.sections, {compStays: true, referral: true});
     expect(plan.map(p => [p.key, p.gap])).toEqual([
       ['profile.compStays', 'first'],
       ['profile.referral', 'tight'],
-      ['listProperty', 'tight'],
+      ['profile.listProperty', 'tight'],
       ['profile.account', 'gap'],
       ['profile.connect', 'gap'],
       ['profile.about', 'gap'],
     ]);
   });
 
-  it('leaves out compStays / referral when the user has none, List a Property keeps its slot', () => {
-    const plan = bodyPlan(FALLBACK.sections, {compStays: false, referral: false});
+  it('leaves out sections with nothing for this user', () => {
+    const plan = bodyPlan(FALLBACK.sections, {compStays: false, referral: false, account: false});
     expect(plan.map(p => [p.key, p.gap])).toEqual([
-      ['listProperty', 'first'],
-      ['profile.account', 'gap'],
+      ['profile.listProperty', 'first'],
       ['profile.connect', 'gap'],
       ['profile.about', 'gap'],
     ]);
   });
 
-  it('no referral in the layout → List a Property ends the body; coming-soon cards are spaced like lists', () => {
+  it('no extras: only what the layout lists; coming-soon cards spaced like lists', () => {
     const plan = bodyPlan([S('announcement'), S('compStays', 'coming_soon'), S('about')], {compStays: true});
     expect(plan.map(p => [p.key, p.gap])).toEqual([
       ['profile.announcement', 'first'],
       ['profile.compStays', 'gap'],
       ['profile.about', 'gap'],
-      ['listProperty', 'gap'],
     ]);
   });
 });

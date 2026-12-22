@@ -4,6 +4,7 @@
   "sections": [
     {"id": "profile.compStays", "type": "compStays", "state": "live", "order": 10, "props": {}},
     {"id": "profile.referral", "type": "referral", "state": "live", "order": 20, "props": {}},
+    {"id": "profile.listProperty", "type": "listProperty", "state": "live", "order": 25, "props": {}},
     {"id": "profile.account", "type": "account", "state": "live", "order": 30, "props": {}},
     {"id": "profile.connect", "type": "connect", "state": "live", "order": 40, "props": {}},
     {"id": "profile.about", "type": "about", "state": "live", "order": 50, "props": {}}

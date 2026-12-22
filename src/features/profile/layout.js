@@ -3,10 +3,16 @@
 // hidden and malformed sections dropped); this checks each Profile section's
 // props. No React here.
 //
-// Section types: compStays, referral, account, connect, about, announcement.
-// The header and Log out / Delete account are fixed in the app.
+// Section types: compStays, referral, listProperty, account, connect, about,
+// announcement. The header, Help & support and Log out / Delete account are
+// fixed in the app.
+//
+// Once a layout is published (version > 0) it is the whole body: a section it
+// doesn't list is not shown. The bundled order (sdui/defaults/profile.json,
+// version 0) is only used before that: 404 not_published, or a failed fetch
+// with nothing saved.
 
-export const PROFILE_TYPES = ['compStays', 'referral', 'account', 'connect', 'about', 'announcement'];
+export const PROFILE_TYPES = ['compStays', 'referral', 'listProperty', 'account', 'connect', 'about', 'announcement'];
 
 const str = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
 
@@ -30,24 +36,43 @@ const https = v => {
   return /^https:\/\/\S+$/i.test(u) ? u : null;
 };
 
-const KINDS = ['chat', 'instagram', 'whatsapp', 'rate'];
+// Row kinds per section, in the built-in order. `items` rows are drawn from these only.
+export const ROW_KINDS = {
+  account: ['documents', 'purchases', 'siteVisits', 'saved', 'notifications'],
+  connect: ['chat', 'instagram', 'whatsapp', 'rate'],
+  about: ['policies', 'privacyData', 'aboutFracspace'],
+};
+
+export const ROW_LABEL_MAX = 40;
 
 /**
- * `connect.items` → [{kind, label, url}] (label/url null = built-in).
- * Each kind once, in the order given; unknown kinds skipped; `chat` never
- * takes a url; a url off the allowlist is ignored. Missing, empty or unusable
- * `items` → null (the built-in rows).
+ * A section's `props.items` → [{kind, label, url}] (label/url null = built-in).
+ *   - no `items` (missing / not an array) → null: the built-in rows;
+ *   - otherwise exactly the listed rows, in order: unknown kinds skipped, each
+ *     kind once; an empty result ([]) hides the section.
+ * Labels: trimmed, 1–40 characters, else the built-in label. Only `connect`
+ * rows other than `chat` take a url, and only on the allowlist.
  */
-export function connectRows(props) {
-  if (!Array.isArray(props?.items)) {
+export function rowsOf(type, props) {
+  const kinds = ROW_KINDS[type];
+  if (!kinds || !Array.isArray(props?.items)) {
     return null;
   }
   const seen = new Set();
-  const rows = props.items
-    .filter(it => it && typeof it === 'object' && KINDS.includes(it.kind) && !seen.has(it.kind) && seen.add(it.kind))
-    .map(it => ({kind: it.kind, label: str(it.label) || null, url: it.kind === 'chat' ? null : allowedUrl(it.url)}));
-  return rows.length ? rows : null;
+  return props.items
+    .filter(it => it && typeof it === 'object' && kinds.includes(it.kind) && !seen.has(it.kind) && seen.add(it.kind))
+    .map(it => {
+      const label = str(it.label);
+      return {
+        kind: it.kind,
+        label: label && label.length <= ROW_LABEL_MAX ? label : null,
+        url: type === 'connect' && it.kind !== 'chat' ? allowedUrl(it.url) : null,
+      };
+    });
 }
+
+/** Rows to draw: the `items` rows, or every built-in kind when `items` is absent. */
+export const rowsFor = (type, props) => rowsOf(type, props) ?? ROW_KINDS[type].map(kind => ({kind, label: null, url: null}));
 
 /** `announcement` props → {image, title, text, cta} or null when image or title is missing/invalid. */
 export function announcementOf(props) {
@@ -62,11 +87,15 @@ export function announcementOf(props) {
   return {image, title, text: text && text.length <= 140 ? text : null, cta: label && action ? {label, action} : null};
 }
 
+/** A layout the backend published (the bundled default is version 0). */
+export const isPublished = layout => Number(layout?.version) > 0;
+
 /**
- * The Profile body: the layout's sections of known types, each once (by
- * type, except announcements), with an announcement kept only if its props
- * are usable. Nothing usable (not published, fetch failed, empty or broken
- * layout) → the bundled order in `fallback`.
+ * The Profile body: sections of known types, each once (by type, except
+ * announcements). An announcement needs usable props; a row section whose
+ * `items` leave no rows is hidden. A published layout is used as it is, even
+ * when nothing in it is usable; otherwise (not published yet, or a failed
+ * fetch with nothing saved) the bundled order in `fallback`.
  */
 export function profileSections(layout, fallback) {
   const pick = list => {
@@ -78,38 +107,25 @@ export function profileSections(layout, fallback) {
       if (s.type === 'announcement') {
         return !!announcementOf(s.props);
       }
+      if (s.state !== 'coming_soon' && rowsOf(s.type, s.props)?.length === 0) {
+        return false;
+      }
       return seen.has(s.type) ? false : seen.add(s.type);
     });
   };
-  const own = pick(layout?.sections);
-  return own.length ? own : pick(fallback?.sections);
+  return isPublished(layout) ? pick(layout.sections) : pick(fallback?.sections);
 }
 
-const CARDS = new Set(['compStays', 'referral', 'announcement']);
-const isCard = e => (e.section ? CARDS.has(e.section.type) && e.section.state !== 'coming_soon' : true);
+const CARDS = new Set(['compStays', 'referral', 'listProperty', 'announcement']);
+const isCard = s => CARDS.has(s.type) && s.state !== 'coming_soon';
 
 /**
- * What the body draws, in order: [{key, section, gap}] (section null = the
- * List a Property card). `visible[type] === false` leaves a section out
- * (compStays without stays, referral without a code). List a Property is not
- * a layout type: it follows the referral slot, as in the bundled order, or
- * ends the body when the layout has no referral. gap: 'first' for the first
- * entry, 'tight' between two cards, 'gap' otherwise.
+ * What the body draws, in order: [{key, section, gap}].
+ * `visible[type] === false` leaves a section out (compStays without stays,
+ * referral without a code, account with no row to draw). gap: 'first' for the
+ * first entry, 'tight' between two cards, 'gap' otherwise.
  */
 export function bodyPlan(sections, visible = {}) {
-  const out = [];
-  let placed = false;
-  (sections || []).forEach(s => {
-    if (visible[s.type] !== false) {
-      out.push({key: s.id, section: s});
-    }
-    if (s.type === 'referral' && !placed) {
-      out.push({key: 'listProperty', section: null});
-      placed = true;
-    }
-  });
-  if (!placed) {
-    out.push({key: 'listProperty', section: null});
-  }
-  return out.map((e, i) => ({...e, gap: i === 0 ? 'first' : isCard(e) && isCard(out[i - 1]) ? 'tight' : 'gap'}));
+  const out = (sections || []).filter(s => visible[s.type] !== false).map(s => ({key: s.id, section: s}));
+  return out.map((e, i) => ({...e, gap: i === 0 ? 'first' : isCard(e.section) && isCard(out[i - 1].section) ? 'tight' : 'gap'}));
 }
