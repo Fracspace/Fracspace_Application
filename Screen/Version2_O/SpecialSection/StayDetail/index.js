@@ -1,6 +1,6 @@
 // Stay Detail (StayDetail.dc.html): hero gallery, suites, amenities, good to
 // know, nearby map, Reserve bar with the "Room held" sheet, policy sheet.
-import React, {forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
+import React, {forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useReducer, useRef, useState} from 'react';
 import {Alert, BackHandler, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Animated, {
   runOnJS,
@@ -24,11 +24,26 @@ import GoodToKnow from './GoodToKnow';
 import Nearby from './Nearby';
 import BookingBar from './BookingBar';
 import PolicySheet from './PolicySheet';
+import TripPicker, {useDatePicker} from './TripPicker';
+import Calendar from '../StayReview/Calendar';
+import {
+  bookingReducer,
+  capNote,
+  datesParams,
+  holdInput,
+  initialBooking,
+  priceNote,
+  priceState,
+  reserveAttempts,
+  reservePrompt,
+  sameDates,
+  sameParty,
+} from './trip';
 import {markTap, useFirstFrame, useJsFps, useRenderCount} from '../perf';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {inr} from './data';
-import {defaultDates, short} from '../StayReview/data';
-import {createHold, day, money, releaseBooking, roomsFor, stayTotal, useStayDetail} from '../api/stays';
+import {short} from '../StayReview/data';
+import {createHold, day, money, releaseBooking, stayTotal, useStayDetail, ymd} from '../api/stays';
 import {errText, serverNow, USE_MOCK} from '../api/client';
 import {own} from '../api/openBookings';
 import {pendingFor} from '../api/recover';
@@ -108,12 +123,6 @@ const Toast = forwardRef(function Toast({top}, ref) {
 
 /** The scrolling page; memoised so the Reserve bar and sheets don't re-render it. */
 const ABOUT_LINES = 4;
-/** The search's dates, unless they have passed since (then tomorrow, one night). */
-const tripDates = trip =>
-  trip?.checkIn && day(trip.checkIn) >= defaultDates().cin
-    ? {cin: day(trip.checkIn), cout: day(trip.checkOut)}
-    : defaultDates();
-
 const guests = b => {
   const n = (b.adults || 1) + (b.children || 0);
   return `${n} guest${n > 1 ? 's' : ''}${b.rooms > 1 ? ` · ${b.rooms} rooms` : ''}`;
@@ -153,7 +162,7 @@ function About({text}) {
   );
 }
 
-const Page = memo(function Page({scrollY, contentRef, height, stage, stay, suite, top, barBottom, onBack, onShare, onPickSuite, onOpenPolicy}) {
+const Page = memo(function Page({scrollY, contentRef, height, stage, stay, suite, cur, dates, party, priceHint, top, barBottom, onBack, onShare, onPickSuite, onOpenPolicy, onOpenDates, onParty}) {
   useRenderCount('Page');
   const onScroll = useAnimatedScrollHandler(e => {
     scrollY.value = e.contentOffset.y;
@@ -185,6 +194,16 @@ const Page = memo(function Page({scrollY, contentRef, height, stage, stay, suite
                 </View>
               </Reveal>
             ) : null}
+            <TripPicker
+              dates={dates}
+              party={party}
+              suite={cur}
+              priceHint={priceHint}
+              checkIn={stay.checkIn}
+              checkOut={stay.checkOut}
+              onOpenDates={onOpenDates}
+              onParty={onParty}
+            />
             {stay.suites.length ? (
               <ViewportGate>
                 <Suites suites={stay.suites} suite={suite} onPick={onPickSuite} />
@@ -255,8 +274,37 @@ function bookAgain(pending) {
 export default function StayDetail({navigation, route}) {
   const stayId = route?.params?.stayId;
   const trip = route?.params?.trip; // {adults, children, checkIn?, checkOut?} from the search
-  const q = useStayDetail(stayId, trip);
-  const stay = q.data;
+  // The guest's dates and guests (pre-filled only from a search with real
+  // dates), Reserve's phase and the "Room held" sheet: StayDetail/trip.js.
+  const [booking, dispatch] = useReducer(bookingReducer, trip, initialBooking);
+  const {dates, party, phase, sheet} = booking;
+  // The stay priced for the chosen dates (per-suite rate and sold-out). While
+  // new dates load, the page keeps showing the last copy and Reserve waits.
+  const q = useStayDetail(stayId, useMemo(() => datesParams(dates), [dates]));
+  const lastStay = useRef(null);
+  if (q.data) {
+    lastStay.current = q.data;
+  }
+  const stay = q.data || lastStay.current;
+  // A copy shown the moment the dates change can come from the cache and be
+  // old: Reserve waits for the server's answer for these dates.
+  const datesKey = dates ? `${ymd(dates.cin)}:${ymd(dates.cout)}` : '';
+  const shownAt = useRef({key: datesKey, data: q.data});
+  if (shownAt.current.key !== datesKey) {
+    shownAt.current = {key: datesKey, data: q.data};
+  }
+  const {repricing, failed: priceFailed} = priceState({
+    dates,
+    data: q.data,
+    shown: shownAt.current.data,
+    error: q.error,
+    mock: USE_MOCK.stays,
+  });
+  // Reload this copy and wait for it before Reserve (after a refusal or "Try again").
+  const reprice = useCallback(() => {
+    shownAt.current = {...shownAt.current, data: q.data};
+    q.refresh();
+  }, [q]);
   const {height} = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
@@ -265,8 +313,6 @@ export default function StayDetail({navigation, route}) {
   useJsFps('StayDetail', isFocused);
 
   const [suitePick, setSuite] = useState(null);
-  const [phase, setPhase] = useState('idle');
-  const [sheet, setSheet] = useState(false);
   const [policy, setPolicy] = useState(false);
   const [policyMounted, policyShown] = useLazy(policy);
   // The page's loops pause once the policy sheet has slid over it (.6s).
@@ -282,7 +328,8 @@ export default function StayDetail({navigation, route}) {
   // The guest's pick, else the suite the stay highlights, else the first.
   const cur = useMemo(() => {
     const list = stay?.suites || [];
-    return list.find(s => s.id === suitePick) || list.find(s => s.badge) || list[0] || null;
+    const open = list.filter(s => !s.soldOut);
+    return list.find(s => s.id === suitePick) || open.find(s => s.badge) || open[0] || list[0] || null;
   }, [stay, suitePick]);
   const suite = cur?.id;
   const total = cur ? stayTotal(stay, cur) : 0;
@@ -318,6 +365,15 @@ export default function StayDetail({navigation, route}) {
   const heldRef = useRef(null);
   heldRef.current = held;
   const handedOff = useRef(false);
+  const attempts = useRef(null);
+  if (!attempts.current) {
+    attempts.current = reserveAttempts();
+  }
+  useEffect(() => {
+    const a = attempts.current;
+    a.start(); // again after a dev StrictMode remount
+    return a.stop;
+  }, []);
   const drop = useCallback(() => {
     if (heldRef.current) {
       releaseBooking(heldRef.current.bookingId).catch(() => {});
@@ -334,58 +390,107 @@ export default function StayDetail({navigation, route}) {
   );
   // The launch / foreground clean-up leaves the room held here alone.
   useEffect(() => own(held?.bookingId), [held?.bookingId]);
-  // Back from Review (which released the hold): start over from Reserve.
+  // Back from Review (which released the hold): Reserve again, on the same
+  // dates and guests unless the guest changes them.
   useEffect(() => {
     if (isFocused && handedOff.current) {
       handedOff.current = false;
       setHeld(null);
-      setPhase('idle');
-      setSheet(false);
+      dispatch({type: 'returned'});
     }
   }, [isFocused]);
 
   const pickSuite = useCallback(
     id => {
       clearTimeout(t1.current);
+      attempts.current.cancel();
       drop();
       setSuite(id);
-      setPhase('idle');
-      setSheet(false);
+      dispatch({type: 'suite'});
     },
     [drop],
   );
+  // New dates or guests release any room held for the old ones; re-applying
+  // the same ones changes nothing.
+  const tripNow = useRef(booking);
+  tripNow.current = booking;
+  const setDates = useCallback(
+    d => {
+      if (sameDates(d, tripNow.current.dates)) {
+        return;
+      }
+      clearTimeout(t1.current);
+      attempts.current.cancel();
+      drop();
+      dispatch({type: 'dates', dates: d});
+    },
+    [drop],
+  );
+  const setParty = useCallback(
+    p => {
+      if (sameParty(p, tripNow.current.party)) {
+        return;
+      }
+      clearTimeout(t1.current);
+      attempts.current.cancel();
+      drop();
+      dispatch({type: 'party', party: p});
+    },
+    [drop],
+  );
+  const datePicker = useDatePicker(dates, setDates);
+  const openDates = datePicker.show;
+  const [calMounted, calShown] = useLazy(datePicker.open);
+  const prompt = reservePrompt({dates, suite: cur, repricing, failed: priceFailed});
+  const priceHint = priceNote({dates, repricing, failed: priceFailed});
   const reserve = useCallback(async () => {
     if (phase === 'loading') {
       return;
     }
     if (phase === 'done') {
-      setSheet(true);
+      dispatch({type: 'sheet', open: true});
       return;
     }
-    setPhase('loading');
+    // Nothing is held until the guest has chosen dates and a suite with rooms.
+    if (!dates) {
+      openDates();
+      return;
+    }
+    if (priceFailed) {
+      reprice();
+      return;
+    }
+    if (prompt) {
+      return;
+    }
+    dispatch({type: 'loading'});
     if (USE_MOCK.stays) {
-      t1.current = setTimeout(() => {
-        setPhase('done');
-        setSheet(true);
-      }, 1200);
+      t1.current = setTimeout(() => dispatch({type: 'held'}), 1200);
       return;
     }
+    // Changing the suite, dates or guests, or leaving, while this runs makes it stale.
+    const me = attempts.current.next();
+    const current = () => attempts.current.isCurrent(me);
     try {
       // An earlier booking of this stay still waiting on its payment (the app
       // was closed in the checkout): the guest decides whether to book again.
       const pending = await pendingFor(stay.id);
-      if (pending && !(await bookAgain(pending))) {
-        setPhase('idle');
+      if (!current()) {
         return;
       }
-      const {cin, cout} = tripDates(trip);
-      // The search's guests: as many rooms of this suite as they need.
-      const want = {a: trip?.adults || 1, c: cur.maxChildren ? trip?.children || 0 : 0};
-      const rooms = roomsFor(want.a, want.c, cur);
-      const adults = Math.min(want.a, rooms * (cur.maxAdults || 2));
-      const children = Math.min(want.c, rooms * (cur.maxChildren || 0));
+      if (pending && !(await bookAgain(pending))) {
+        if (current()) {
+          dispatch({type: 'failed'});
+        }
+        return;
+      }
+      if (!current()) {
+        return;
+      }
+      // Exactly the chosen dates and guests: as many rooms of this suite as they need.
+      const input = holdInput({stayId: stay.id, suite: cur, dates, party});
       const couponCode = await AsyncStorage.getItem('ss:coupon').catch(() => null);
-      const hold = c => createHold({propertyId: stay.id, roomTypeId: cur.id, cin, cout, rooms, adults, children, couponCode: c, name: stay.name});
+      const hold = c => createHold({...input, couponCode: c, name: stay.name});
       // A claimed coupon the server turns down (used, expired) must not block
       // the booking: forget it and hold the room without it.
       const res = await hold(couponCode).catch(e => {
@@ -395,53 +500,62 @@ export default function StayDetail({navigation, route}) {
         AsyncStorage.removeItem('ss:coupon').catch(() => {});
         return hold(null);
       });
-      if (adults < want.a || children < (trip?.children || 0)) {
-        toast.current?.show(`Held for ${adults} adults${children ? ` and ${children} children` : ''}, the most this room type takes`);
+      // Held for a choice the guest has since changed, or after they left: give it back.
+      if (!current()) {
+        releaseBooking(res.booking.bookingId).catch(() => {});
+        return;
+      }
+      const note = capNote({input, party, suite: cur});
+      if (note) {
+        toast.current?.show(note);
       }
       setHeld(res.booking);
-      setPhase('done');
-      setSheet(true);
+      dispatch({type: 'held'});
     } catch (e) {
-      setPhase('idle');
+      if (!current()) {
+        return;
+      }
+      dispatch({type: 'failed'});
       toast.current?.show(errText(e));
       if (e.status === 409) {
-        q.refresh(); // sold out: reload the suites
+        reprice(); // sold out: reload the suites, Reserve waits for them
       }
     }
-  }, [phase, stay, cur, q, trip]);
-  const closeSheet = useCallback(() => setSheet(false), []);
+  }, [phase, stay, cur, dates, party, prompt, priceFailed, openDates, reprice]);
+  const closeSheet = useCallback(() => dispatch({type: 'sheet', open: false}), []);
   const openPolicy = useCallback(() => setPolicy(true), []);
   const closePolicy = useCallback(() => setPolicy(false), []);
   const pay = useCallback(
     () => {
       markTap('StayReview');
-      handedOff.current = !!held;
+      // Coming back resets Reserve; with test data (no hold) too.
+      handedOff.current = true;
       navigation.navigate('StayReview', {
         stayId,
         suiteId: cur.id,
         suiteName: cur.name,
         price: cur.price,
         total,
-        guests: trip?.adults || 1,
+        guests: party.adults,
         // For Review Booking's API step: the property and room as loaded here.
         propertyId: stay.id,
         stay: {name: stay.name, short: stay.short, rate: stay.rate, address: stay.address, taxPct: stay.taxPct},
         suite: {id: cur.id, name: cur.name, spec: cur.spec, price: cur.price, img: cur.img, maxAdults: cur.maxAdults, maxChildren: cur.maxChildren},
         booking: held,
-        trip,
+        // The dates and guests chosen here (Review Booking no longer edits them).
+        trip: {...(dates ? {checkIn: ymd(dates.cin), checkOut: ymd(dates.cout)} : null), ...party},
       });
     },
-    [navigation, stayId, stay, cur, total, held, trip],
+    [navigation, stayId, stay, cur, total, held, dates, party],
   );
   const sheetSub = held
     ? `${short(day(held.checkIn))} – ${short(day(held.checkOut))} · ${guests(held)} · ₹${money(
         held.pricing?.total,
       )} incl. taxes`
-    : (() => {
-        // Test data (no hold): the search's dates and guests.
-        const {cin, cout} = tripDates(trip);
-        return `${short(cin)} – ${short(cout)} · ${guests(trip || {})} · ₹${totalLabel} incl. taxes`;
-      })();
+    : dates
+    ? // Test data (no hold): the chosen dates and guests.
+      `${short(dates.cin)} – ${short(dates.cout)} · ${guests(party)} · ₹${totalLabel} incl. taxes`
+    : '';
 
   // A stay that no longer exists (404) goes back to the listing.
   const gone = q.error?.status === 404;
@@ -451,22 +565,26 @@ export default function StayDetail({navigation, route}) {
     }
   }, [gone, back]);
 
-  // Android back closes the policy, then the sheet, before leaving the screen.
-  // Only while focused: the sheet stays open under Review Booking.
+  // Android back closes the calendar, the policy, then the sheet, before
+  // leaving the screen. Only while focused: the sheet stays open under Review.
+  const calOpen = datePicker.open;
+  const closeCal = datePicker.cal.onClose;
   useEffect(() => {
-    if (!isFocused || (!policy && !sheet)) {
+    if (!isFocused || (!calOpen && !policy && !sheet)) {
       return;
     }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (policy) {
+      if (calOpen) {
+        closeCal();
+      } else if (policy) {
         setPolicy(false);
       } else {
-        setSheet(false);
+        dispatch({type: 'sheet', open: false});
       }
       return true;
     });
     return () => sub.remove();
-  }, [isFocused, policy, sheet]);
+  }, [isFocused, calOpen, closeCal, policy, sheet]);
 
   const top = Math.max(20, insets.top + 8);
   const barBottom = Math.max(14, insets.bottom - 18);
@@ -503,12 +621,18 @@ export default function StayDetail({navigation, route}) {
           stage={stage}
           stay={stay}
           suite={suite}
+          cur={cur}
+          dates={dates}
+          party={party}
+          priceHint={priceHint}
           top={top}
           barBottom={barBottom}
           onBack={back}
           onShare={share}
           onPickSuite={pickSuite}
           onOpenPolicy={openPolicy}
+          onOpenDates={openDates}
+          onParty={setParty}
         />
         <MiniHeader
           scrollY={scrollY}
@@ -523,6 +647,7 @@ export default function StayDetail({navigation, route}) {
           <BookingBar
             bottom={barBottom}
             phase={phase}
+            prompt={prompt}
             sheet={sheet}
             sheetSub={sheetSub}
             suiteName={cur.name}
@@ -543,6 +668,7 @@ export default function StayDetail({navigation, route}) {
             insets={insets}
           />
         ) : null}
+        {calMounted ? <Calendar {...datePicker.cal} open={calShown} bottom={insets.bottom} /> : null}
         <Toast ref={toast} top={top + 56} />
       </LoopGate>
     </View>

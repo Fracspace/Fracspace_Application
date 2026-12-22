@@ -71,9 +71,14 @@ function DrawnCheck() {
 const PHASE = {idle: 0, loading: 1, done: 2};
 
 /** `.rsv`: background .35s between the phases, press .94, sheen while idle. */
-function Reserve({phase, onPress}) {
+// Prompts the button acts on (opens the calendar / reloads the prices); the
+// others ("Checking…", "Sold out") can't hold a room and look muted.
+const ACTIONABLE = ['Choose dates', 'Try again'];
+
+function Reserve({phase, prompt, onPress}) {
   const press = usePressScale(0.94, 450);
-  const v = useTo(PHASE[phase], 350);
+  const blocked = phase === 'idle' && !!prompt && !ACTIONABLE.includes(prompt);
+  const v = useTo(blocked ? 1 : PHASE[phase], 350);
   const a = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(v.value, [0, 1, 2], [colors.gold, '#E4CFA9', '#E6F4EA']),
   }));
@@ -84,8 +89,10 @@ function Reserve({phase, onPress}) {
       onPressOut={press.onPressOut}
       accessibilityRole="button"
       accessibilityLiveRegion="polite"
+      accessibilityState={{disabled: blocked}}
       style={[styles.rsv, a, press.style]}>
-      {phase === 'idle' ? (
+      {phase === 'idle' && prompt ? <Text style={[styles.rsvText, styles.rsvPrompt]}>{prompt}</Text> : null}
+      {phase === 'idle' && !prompt ? (
         <>
           <Text style={styles.rsvText}>Reserve</Text>
           <ArrowRight color={colors.ink} />
@@ -178,7 +185,7 @@ function Sheet({show, bottom, suiteName, stayShort, sub, onClose, onPay}) {
   );
 }
 
-function BookingBar({bottom, phase, sheet, sheetSub, suiteName, stayShort, totalLabel, onReserve, onCloseSheet, onPay}) {
+function BookingBar({bottom, phase, prompt, sheet, sheetSub, suiteName, stayShort, totalLabel, onReserve, onCloseSheet, onPay}) {
   useRenderCount('BookingBar');
   const [sheetMounted, sheetShown] = useLazy(sheet);
   return (
@@ -202,7 +209,7 @@ function BookingBar({bottom, phase, sheet, sheetSub, suiteName, stayShort, total
           </View>
           <Text style={styles.tax}>Taxes included</Text>
         </View>
-        <Reserve phase={phase} onPress={onReserve} />
+        <Reserve phase={phase} prompt={prompt} onPress={onReserve} />
       </View>
     </>
   );
@@ -249,6 +256,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   rsvText: {fontFamily: fonts.extrabold, fontSize: 16, color: colors.ink},
+  rsvPrompt: {fontSize: 14},
   rsvDone: {color: '#14532D'},
   spin: {
     width: 18,

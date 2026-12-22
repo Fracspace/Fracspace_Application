@@ -130,6 +130,8 @@ export default function Stays({navigation, route}) {
         ...(d ? {checkIn: ymd(d.cin), checkOut: ymd(d.cout)} : null),
         adults: Math.max(1, s.g.a),
         children: s.g.c,
+        // A flexible month's dates are a guess: Stay Detail asks for real ones.
+        flex: s.mode === 'flex',
       };
       navigation.navigate('StayDetail', {stayId, trip});
     },

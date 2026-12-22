@@ -434,6 +434,8 @@ export const useStayDetail = (idOrSlug, trip) =>
     () => getProperty(idOrSlug, trip?.checkIn ? {checkIn: trip.checkIn, checkOut: trip.checkOut} : undefined).then(toStay),
     {
       mock: USE_MOCK.stays ? mockStay(idOrSlug) : undefined,
+      // Prices for given dates go stale: not kept on disk (one copy per date range).
+      persist: !trip?.checkIn,
     },
   );
 

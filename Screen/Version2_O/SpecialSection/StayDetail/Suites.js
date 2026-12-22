@@ -52,7 +52,7 @@ function Suite({s, sel, onPick}) {
         onPressOut={press.onPressOut}
         accessibilityRole="radio"
         accessibilityState={{checked: sel}}
-        accessibilityLabel={`${s.name}, ${s.spec}, ₹${inr(s.price)} per night`}
+        accessibilityLabel={`${s.name}, ${s.spec}, ₹${inr(s.price)} per night${s.soldOut ? ', sold out for these dates' : ''}`}
         style={press.style}>
         <Animated.View style={[styles.suiteOuter, box]}>
           <FocusRing v={v} radius={22} color={colors.goldA(0.12)} />
@@ -65,7 +65,11 @@ function Suite({s, sel, onPick}) {
               colors={['rgba(10,10,12,0)', 'rgba(10,10,12,0.88)']}
               locations={[0.3, 1]}
             />
-            {s.badge ? (
+            {s.soldOut ? (
+              <View style={[styles.gc, styles.soldOut]}>
+                <Text style={[styles.gcText, styles.soldOutText]}>SOLD OUT</Text>
+              </View>
+            ) : s.badge ? (
               <View style={styles.gc}>
                 <Text style={styles.gcText}>{s.badge}</Text>
                 <Sweep duration={3400} alpha={0.8} />
@@ -150,6 +154,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
     overflow: 'hidden',
   },
+  // The chosen dates have no room of this suite left (GET /properties with dates).
+  soldOut: {backgroundColor: 'rgba(10,10,12,0.72)', borderWidth: 1, borderColor: 'rgba(248,113,113,0.6)'},
+  soldOutText: {color: '#F87171'},
   gcText: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: ls(0.08, 10), color: colors.ink},
   radio: {
     position: 'absolute',
