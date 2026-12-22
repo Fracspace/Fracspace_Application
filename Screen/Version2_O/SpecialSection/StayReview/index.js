@@ -1,9 +1,10 @@
 // Section 4 · Review Booking + success (StayReview.dc.html). Opened from Stay
 // Detail's "Proceed to pay"; back returns there, "Back to Home" opens the Home
-// tab. Payment is mocked (Proceed → 1.2s processing → confirm animation →
+// tab. Dates and guests are chosen on Stay Detail and only shown here: "Change
+// dates" releases the hold and goes back. Payment is mocked (Proceed → 1.2s processing → confirm animation →
 // success) until stays have a booking API; see `mockReceipt`.
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AppState, BackHandler, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View} from 'react-native';
+import {Alert, AppState, BackHandler, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
@@ -14,12 +15,11 @@ import {colors, fonts, ls} from '../theme';
 import {E, LoopGate, PressScale, useLoop, useReducedMotion} from '../anim';
 import {BackIcon, GlassButton} from '../HubBits';
 import {StarIcon} from '../Stays/icons';
-import {Odo, Sweep, useLazy, useShot, useTo} from '../StayDetail/bits';
-import Calendar from './Calendar';
+import {Odo, Sweep, useShot, useTo} from '../StayDetail/bits';
 import Confirming, {CONFIRM_MS} from './Confirming';
 import Success from './Success';
 import {useFirstFrame, useJsFps, useRenderCount} from '../perf';
-import {day, MAX_ROOMS, money, paymentResult, paymentStatus, roomsFor, toReceipt} from '../api/stays';
+import {day, money, paymentResult, paymentStatus, toReceipt} from '../api/stays';
 import {openPayU} from './payu';
 import {errText} from '../api/client';
 import {clock, useHold, useSecondsLeft} from './useHold';
@@ -38,7 +38,6 @@ import {
   plural,
   reviewFor,
   short,
-  today as todayDate,
 } from './data';
 
 const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -52,6 +51,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const NEXT = {confirmed: 'confirmed', payment_failed: 'failed', expired: 'expired', cancelled: 'cancelled'};
 const nextOf = r => r?.next || NEXT[r?.booking?.status || r?.status] || 'pending';
 const MUTED = '#ADA597';
+export const CHANGE_TITLE = 'Change your dates?';
+export const CHANGE_TEXT = "Your held room will be released. You'll go back to the stay page to pick new dates.";
 
 /** `.stg > *`: rise (.7s --out) staggered 40 / 120 / 200 / 280 / 360ms. */
 function Stage({t, i, style, children}) {
@@ -63,14 +64,6 @@ function Stage({t, i, style, children}) {
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 
-function EditIcon() {
-  return (
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.gold} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M4 20h4L19 9l-4-4L4 16z" />
-    </Svg>
-  );
-}
-
 function GoIcon() {
   return (
     <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.gold} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
@@ -79,9 +72,9 @@ function GoIcon() {
   );
 }
 
-/** `.dval`: dpop / dpop2 (rise 6px, .45s spring) every time dates are applied. */
-function DateVal({flip, children}) {
-  const p = useShot(flip + 1, 450);
+/** `.dval`: dpop (rise 6px, .45s spring) as the trip card comes in. */
+function DateVal({children}) {
+  const p = useShot(true, 450);
   const a = useAnimatedStyle(() => {
     const e = E.spring(p.value);
     return {opacity: Math.min(1, e), transform: [{translateY: 6 * (1 - e)}]};
@@ -89,40 +82,18 @@ function DateVal({flip, children}) {
   return <Animated.Text style={[styles.dval, a]}>{children}</Animated.Text>;
 }
 
-/** `.sb`: press .8 (.3s spring), disabled opacity .3 (.2s). */
-function StepBtn({label, onPress, disabled, children}) {
-  const o = useTo(disabled ? 0.3 : 1, 200);
-  const a = useAnimatedStyle(() => ({opacity: o.value}));
-  return (
-    <Animated.View style={a}>
-      <PressScale to={0.8} duration={300} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} style={styles.sb}>
-        <Text style={styles.sbT}>{children}</Text>
-      </PressScale>
-    </Animated.View>
-  );
-}
-
-function Stepper({title, sub, value, min, max, onDec, onInc, noun}) {
-  // One odometer row per possible count: with several rooms the max goes past 10.
-  const counts = useMemo(() => Array.from({length: max + 1}, (_, i) => String(i)), [max]);
-  return (
-    <View style={styles.grow}>
-      <View style={styles.growCopy}>
-        <Text style={styles.growT}>{title}</Text>
-        <Text style={styles.small}>{sub}</Text>
-      </View>
-      <View style={styles.step}>
-        <StepBtn label={`Fewer ${noun}`} onPress={onDec} disabled={value <= min}>
-          −
-        </StepBtn>
-        <View style={styles.sn} accessibilityLiveRegion="polite" accessibilityLabel={String(value)}>
-          <Odo index={value} h={22} items={counts} duration={500} textStyle={styles.snT} />
-        </View>
-        <StepBtn label={`More ${noun}`} onPress={onInc} disabled={value >= max}>
-          +
-        </StepBtn>
-      </View>
-    </View>
+/** Leaving Review gives the held room back (`beforeRemove` → release), so ask first. */
+function confirmChangeDates() {
+  return new Promise(resolve =>
+    Alert.alert(
+      CHANGE_TITLE,
+      CHANGE_TEXT,
+      [
+        {text: 'Keep this room', style: 'cancel', onPress: () => resolve(false)},
+        {text: 'Change dates', style: 'destructive', onPress: () => resolve(true)},
+      ],
+      {cancelable: true, onDismiss: () => resolve(false)},
+    ),
   );
 }
 
@@ -207,7 +178,6 @@ export default function StayReview({navigation, route}) {
   useJsFps('StayReview', isFocused);
   const params = route?.params;
   const review = useMemo(() => reviewFor(params), [params]);
-  const today = useMemo(todayDate, []);
   // Mock mode: the search's dates and guests when Stays passed them.
   const first = useMemo(
     () => {
@@ -222,18 +192,12 @@ export default function StayReview({navigation, route}) {
   const hold = useHold(params?.booking || null);
   const hs = hold.state;
   const live = hold.live && !!hs;
-  // Per room; more guests take more rooms of the same type (up to MAX_ROOMS).
-  const perRoom = useMemo(
-    () => ({maxAdults: review.maxAdults || MAX_ADULTS, maxChildren: review.maxKids ?? MAX_KIDS}),
-    [review],
-  );
-  const maxAdults = live ? perRoom.maxAdults * MAX_ROOMS : perRoom.maxAdults;
-  const maxKids = live ? perRoom.maxChildren * MAX_ROOMS : perRoom.maxChildren;
-  const [cin, setCin] = useState(hs ? hs.cin : first.cin);
-  const [cout, setCout] = useState(hs ? hs.cout : first.cout);
-  const [adults, setAdults] = useState(hs ? hs.adults : Math.min(maxAdults, params?.trip?.adults || review.adults));
-  const [kids, setKids] = useState(hs ? hs.children : Math.min(maxKids, params?.trip?.children || 0));
-  const rooms = live ? roomsFor(adults, kids, perRoom) : 1;
+  // The trip is read-only here: the held booking's (live) or the search's (mock).
+  const cin = live ? hs.cin : first.cin;
+  const cout = live ? hs.cout : first.cout;
+  const adults = live ? hs.adults : Math.min(review.maxAdults || MAX_ADULTS, params?.trip?.adults || review.adults);
+  const kids = live ? hs.children : Math.min(review.maxKids ?? MAX_KIDS, params?.trip?.children || 0);
+  const rooms = live ? hs.rooms : 1;
   const [notice, setNotice] = useState(null);
   const [note, setNote] = useState(null); // the top banner: {title?, text, warn}
   const closeNote = useCallback(() => setNote(null), []);
@@ -247,15 +211,6 @@ export default function StayReview({navigation, route}) {
   const [code, setCode] = useState(hs?.offerCode || '');
   const codeRef = useRef(code);
   codeRef.current = code;
-  const [flip, setFlip] = useState(0);
-  const [cal, setCal] = useState(false);
-  const [view, setView] = useState(new Date(first.cin.getFullYear(), first.cin.getMonth(), 1));
-  const [pin, setPin] = useState(null);
-  const [pout, setPout] = useState(null);
-  // Read by `pick` so it stays the same function and the day cells keep their memo.
-  const range = useRef({pin, pout});
-  range.current = {pin, pout};
-  const [calMounted, calOpen] = useLazy(cal);
   const [phase, setPhase] = useState('idle'); // idle | busy | anim | done
   const [paid, setPaid] = useState(null);
   // Confirming and Success take ~0.6s each to build: both mount hidden during
@@ -292,21 +247,9 @@ export default function StayReview({navigation, route}) {
     }
   }, [reduced, t]);
 
-  // A date / guest change is sent to the server after a short pause; if it is
-  // refused (sold out, too many guests) the trip goes back to what is held.
-  // Answers only overwrite the trip while it is still what was sent, so taps
-  // made meanwhile aren't lost (they go in the next change).
   const {patch} = hold;
-  // The trip on screen is the one the server holds (nothing left to send).
-  const tripSaved =
-    !live ||
-    (cin.getTime() === hs.cin.getTime() &&
-      cout.getTime() === hs.cout.getTime() &&
-      adults === hs.adults &&
-      kids === hs.children &&
-      rooms === hs.rooms);
-  // Pay tapped before the last change was saved: it waits (spinner on) and
-  // goes ahead once the server has the trip on screen; a refused change stops it.
+  // Pay tapped while a coupon / wallet change is still with the server: it
+  // waits (spinner on) and goes ahead once that is back; a refused change stops it.
   const waiting = useRef(false);
   const payLock = useRef(false);
   useEffect(() => {
@@ -320,53 +263,6 @@ export default function StayReview({navigation, route}) {
       setPhase('idle');
     }
   }, []);
-  const latest = useRef(null);
-  latest.current = {cin, cout, adults, kids, hs};
-  const asSent = sent => {
-    const l = latest.current;
-    return l.cin === sent.cin && l.cout === sent.cout && l.adults === sent.adults && l.kids === sent.kids;
-  };
-  useEffect(() => {
-    // Not during a payment; while Pay waits, send at once (once).
-    if (tripSaved || (phase !== 'idle' && (!waiting.current || hold.busy))) {
-      return;
-    }
-    const sent = {cin, cout, adults, kids};
-    const id = setTimeout(() => {
-      patch({cin, cout, rooms, adults, children: kids})
-        .then(next => {
-          setNotice(null);
-          if (asSent(sent)) {
-            // The server changed what was asked (fewer guests, other dates):
-            // a waiting Pay stops so the guest sees the new price first.
-            if (
-              next.cin.getTime() !== cin.getTime() ||
-              next.cout.getTime() !== cout.getTime() ||
-              next.adults !== adults ||
-              next.children !== kids
-            ) {
-              stopWaiting();
-            }
-            setCin(next.cin);
-            setCout(next.cout);
-            setAdults(next.adults);
-            setKids(next.children);
-          }
-        })
-        .catch(e => {
-          setNotice(errText(e));
-          stopWaiting();
-          if (asSent(sent)) {
-            const held = latest.current.hs;
-            setCin(held.cin);
-            setCout(held.cout);
-            setAdults(held.adults);
-            setKids(held.children);
-          }
-        });
-    }, waiting.current ? 0 : 450);
-    return () => clearTimeout(id);
-  }, [tripSaved, phase, hold.busy, cin, cout, rooms, adults, kids, patch, stopWaiting]);
 
   // A coupon claimed on the Stays listing fills the field.
   useEffect(() => {
@@ -452,32 +348,16 @@ export default function StayReview({navigation, route}) {
     navigation.navigate('HomeStack', {screen: 'HomePage'});
   }, [navigation]);
 
-  const openCal = useCallback(() => {
-    setPin(cin);
-    setPout(cout);
-    setView(new Date(cin.getFullYear(), cin.getMonth(), 1));
-    setCal(true);
-  }, [cin, cout]);
-  const closeCal = useCallback(() => setCal(false), []);
-  const pick = useCallback(d => {
-    const {pin: from, pout: to} = range.current;
-    if (!from || to || d <= from) {
-      setPin(d);
-      setPout(null);
-    } else {
-      setPout(d);
+  // Back to Stay Detail, which still has the guest's dates; leaving releases the hold.
+  const changeDates = useCallback(async () => {
+    if (phase !== 'idle') {
+      return;
     }
-  }, []);
-  const prevMonth = useCallback(() => setView(v => new Date(v.getFullYear(), v.getMonth() - 1, 1)), []);
-  const nextMonth = useCallback(() => setView(v => new Date(v.getFullYear(), v.getMonth() + 1, 1)), []);
-  const apply = useCallback(() => {
-    if (pin && pout) {
-      setCin(pin);
-      setCout(pout);
-      setCal(false);
-      setFlip(f => f + 1);
+    if (live && !hold.expired && !(await confirmChangeDates())) {
+      return;
     }
-  }, [pin, pout]);
+    navigation.goBack();
+  }, [phase, live, hold.expired, navigation]);
 
   // After the PayU checkout: `wait` = still confirming (a tap re-checks),
   // `closed` = cancelled meanwhile (nothing left to pay).
@@ -598,7 +478,7 @@ export default function StayReview({navigation, route}) {
     if (live) {
       setNotice(null);
       setNote(null);
-      if (tripSaved && !hold.busy) {
+      if (!hold.busy) {
         charge();
       } else {
         waiting.current = true;
@@ -610,14 +490,14 @@ export default function StayReview({navigation, route}) {
       setPhase('anim');
       t2.current = setTimeout(() => setPhase('done'), CONFIRM_MS);
     }, 1200);
-  }, [phase, live, hold.expired, hold.busy, tripSaved, charge]);
-  // A waiting Pay goes ahead once the server has the trip on screen.
+  }, [phase, live, hold.expired, hold.busy, charge]);
+  // A waiting Pay goes ahead once the last coupon / wallet change is back.
   useEffect(() => {
-    if (phase === 'busy' && waiting.current && tripSaved && !hold.busy) {
+    if (phase === 'busy' && waiting.current && !hold.busy) {
       waiting.current = false;
       charge();
     }
-  }, [phase, tripSaved, hold.busy, charge]);
+  }, [phase, hold.busy, charge]);
 
   // Back from the background (a long pause, another app): the hold may have run
   // out or a slow payment come through meanwhile, so ask the server again. Not
@@ -648,21 +528,19 @@ export default function StayReview({navigation, route}) {
     return () => sub.remove();
   }, [live, phase, hold, paidOk, outcome]);
 
-  // Android back: closes the calendar, waits out the payment, leaves success for Home.
+  // Android back: waits out the payment, leaves success for Home.
   useEffect(() => {
-    if (!cal && phase === 'idle') {
+    if (phase === 'idle') {
       return;
     }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (cal) {
-        setCal(false);
-      } else if (phase === 'done') {
+      if (phase === 'done') {
         home();
       }
       return true;
     });
     return () => sub.remove();
-  }, [cal, phase, home]);
+  }, [phase, home]);
 
   const busy = phase === 'busy';
   const bottom = Math.max(16, insets.bottom);
@@ -699,19 +577,20 @@ export default function StayReview({navigation, route}) {
           <Stage t={t} i={2} style={[styles.card, styles.clip]}>
             <View style={styles.tripHead}>
               <Text style={styles.cap}>YOUR TRIP</Text>
-              <PressScale to={0.96} onPress={openCal} accessibilityRole="button" style={styles.edit}>
-                <Text style={styles.editT}>Edit dates</Text>
-                <EditIcon />
+              <PressScale
+                to={0.96}
+                onPress={changeDates}
+                disabled={phase !== 'idle'}
+                accessibilityRole="button"
+                accessibilityHint={live ? 'Releases your held room and goes back to the stay page' : undefined}
+                style={styles.edit}>
+                <Text style={styles.editT}>Change dates</Text>
               </PressScale>
             </View>
-            <Pressable
-              onPress={openCal}
-              accessibilityRole="button"
-              accessibilityLabel={`Change dates, ${short(cin)} to ${short(cout)}`}
-              style={styles.drow}>
+            <View style={styles.drow} accessibilityLabel={`${short(cin)} to ${short(cout)}, ${nightsLabel}`}>
               <View style={styles.dcol}>
                 <Text style={styles.small}>Check-in</Text>
-                <DateVal flip={flip}>{short(cin)}</DateVal>
+                <DateVal>{short(cin)}</DateVal>
                 <Text style={styles.small}>{`from ${inLabel}`}</Text>
               </View>
               <View style={styles.nights}>
@@ -719,30 +598,14 @@ export default function StayReview({navigation, route}) {
               </View>
               <View style={[styles.dcol, styles.dcolR]}>
                 <Text style={styles.small}>Check-out</Text>
-                <DateVal flip={flip}>{short(cout)}</DateVal>
+                <DateVal>{short(cout)}</DateVal>
                 <Text style={styles.small}>{`by ${outLabel}`}</Text>
               </View>
-            </Pressable>
-            <Stepper
-              title="Adults"
-              sub={live ? `Age 13+ · ${perRoom.maxAdults} per room` : 'Age 13+'}
-              noun="adults"
-              value={adults}
-              min={1}
-              max={maxAdults}
-              onDec={() => setAdults(a => Math.max(1, a - 1))}
-              onInc={() => setAdults(a => Math.min(maxAdults, a + 1))}
-            />
-            <Stepper
-              title="Children"
-              sub={live && perRoom.maxChildren ? `Age 2–12 · ${perRoom.maxChildren} per room` : 'Age 2–12'}
-              noun="children"
-              value={kids}
-              min={0}
-              max={maxKids}
-              onDec={() => setKids(k => Math.max(0, k - 1))}
-              onInc={() => setKids(k => Math.min(maxKids, k + 1))}
-            />
+            </View>
+            <View style={styles.grow}>
+              <Text style={styles.growT}>Guests</Text>
+              <Text style={styles.growV}>{guestFull}</Text>
+            </View>
           </Stage>
 
           <Stage t={t} i={3} style={[styles.card, styles.price]}>
@@ -877,22 +740,6 @@ export default function StayReview({navigation, route}) {
           </PressScale>
         </View>
 
-        {calMounted ? (
-          <Calendar
-            open={calOpen}
-          view={view}
-          pin={pin}
-          pout={pout}
-          today={today}
-          bottom={insets.bottom}
-          onClose={closeCal}
-          onPick={pick}
-          onPrev={prevMonth}
-          onNext={nextMonth}
-            onApply={apply}
-          />
-        ) : null}
-
         {phase === 'busy' || phase === 'anim' ? (
           <Confirming
             play={phase === 'anim'}
@@ -1015,13 +862,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: colors.hairline,
   },
-  growCopy: {gap: 2},
   growT: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
-  step: {flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, borderRadius: 12, borderWidth: 1, borderColor: colors.goldA(0.22)},
-  sb: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
-  sbT: {fontFamily: fonts.bold, fontSize: 18, color: colors.gold},
-  sn: {minWidth: 18, height: 22, overflow: 'hidden', alignItems: 'center'},
-  snT: {fontFamily: fonts.extrabold, fontSize: 15, color: colors.white, textAlign: 'center'},
+  growV: {flexShrink: 1, fontFamily: fonts.semibold, fontSize: 13, color: colors.soft, textAlign: 'right'},
 
   price: {padding: 16, gap: 12},
   prow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
