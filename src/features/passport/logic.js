@@ -103,9 +103,10 @@ export const lockedSlots = stampCount => ((3 - (stampCount % 3)) % 3) + 3;
  * Passport contents from the session and the property list.
  * `verified` false → no stamps (legacy Portfolio rule: unverified users see
  * no holdings). One stamp per property: two holdings of the same property
- * add their fracs to one stamp.
+ * add their fracs to one stamp. `recipes` (from cleanStamps) restyle the
+ * stamps they name; the rest keep the default look.
  */
-export function passportOf({ownedProperties, verified, properties, portfolio} = {}) {
+export function passportOf({ownedProperties, verified, properties, portfolio, recipes} = {}) {
   const holdings = verified ? holdingsOf(ownedProperties, portfolio) : [];
   const byId = new Map();
   holdings.forEach(h => {
@@ -121,19 +122,24 @@ export function passportOf({ownedProperties, verified, properties, portfolio} = 
   });
   const owned = [...byId.values()];
   const total = owned.length;
-  const stamps = owned.map((h, i) => ({
-    id: String(h.id),
-    name: h.name,
-    label: displayName(h.name),
-    word: stampWord(h.name),
-    city: shortCity(h.city),
-    fracs: h.fracs,
-    ownershipPct: h.ownershipPct,
-    page: pad2(i + 1),
-    no: `${pad2(i + 1)} / ${pad2(total)}`,
-    style: STAMP_STYLES[i % STAMP_STYLES.length],
-    raw: h.raw,
-  }));
+  const stamps = owned.map((h, i) =>
+    withRecipe(
+      {
+        id: String(h.id),
+        name: h.name,
+        label: displayName(h.name),
+        word: stampWord(h.name),
+        city: shortCity(h.city),
+        fracs: h.fracs,
+        ownershipPct: h.ownershipPct,
+        page: pad2(i + 1),
+        no: `${pad2(i + 1)} / ${pad2(total)}`,
+        style: STAMP_STYLES[i % STAMP_STYLES.length],
+        raw: h.raw,
+      },
+      recipeFor(recipes, h),
+    ),
+  );
 
   const ownedIds = new Set(stamps.map(s => s.id));
   const locked = (Array.isArray(properties) ? properties : [])
@@ -148,4 +154,158 @@ export function passportOf({ownedProperties, verified, properties, portfolio} = 
     }));
 
   return {stamps, locked};
+}
+
+// ---- stamp recipes: GET /app/stamps (backend doc 21 Dec 2026, section 5) ----
+
+/** Shapes the backend may send; StampArt draws each. */
+export const STAMP_SHAPES = ['ring', 'ticket', 'octagon', 'scallop', 'hexagon', 'notched-ticket', 'shield', 'dotted-frame', 'oval'];
+export const TITLE_MAX = 16;
+export const SUBTITLE_MAX = 24;
+
+const HEX = /^#[0-9a-f]{6}$/i;
+// PNG or WebP over https only (the backend refuses SVG; RN Image can't draw it).
+const IMAGE_URL = /^https:\/\/[^\s]+$/i;
+
+const cleanText = (v, max) => {
+  const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+  return t ? t.slice(0, max).trim() : null;
+};
+const cleanUrl = v => (typeof v === 'string' && IMAGE_URL.test(v.trim()) && !/\.svg(\?|#|$)/i.test(v.trim()) ? v.trim() : null);
+
+/**
+ * One recipe → a safe recipe, or null when it can't be used (no propertyId,
+ * switched off). Bad parts fall back one by one: an unknown shape, a bad
+ * hex or a non-number tilt → the stamp's default for that part; a tilt
+ * outside ±10 is clamped; long text is cut to 16 / 24 characters.
+ */
+export function cleanRecipe(r) {
+  const propertyId = r?.propertyId != null && String(r.propertyId).trim() ? String(r.propertyId).trim() : null;
+  if (!propertyId || r.active === false) {
+    return null;
+  }
+  const tilt = typeof r.tilt === 'number' && Number.isFinite(r.tilt) ? Math.max(-10, Math.min(10, r.tilt)) : null;
+  return {
+    propertyId,
+    order: typeof r.order === 'number' && Number.isFinite(r.order) ? r.order : 0,
+    shape: STAMP_SHAPES.includes(r.shape) ? r.shape : null,
+    ink: typeof r.ink === 'string' && HEX.test(r.ink.trim()) ? r.ink.trim().toUpperCase() : null,
+    tilt,
+    title: cleanText(r.title, TITLE_MAX),
+    subtitle: cleanText(r.subtitle, SUBTITLE_MAX),
+    logoUrl: cleanUrl(r.logoUrl),
+    imageUrl: cleanUrl(r.imageUrl),
+  };
+}
+
+/**
+ * GET /app/stamps data ({updatedAt, stamps: []}) → {updatedAt, recipes: {[propertyId]: recipe}}
+ * for the content store, or null when the answer isn't usable (the store
+ * then keeps what it has). The first recipe for a property wins.
+ */
+export function cleanStamps(data) {
+  const list = Array.isArray(data) ? data : Array.isArray(data?.stamps) ? data.stamps : null;
+  if (!list) {
+    return null;
+  }
+  const recipes = {};
+  list
+    .map(cleanRecipe)
+    .filter(Boolean)
+    .sort((a, b) => a.order - b.order)
+    .forEach(r => {
+      if (!recipes[r.propertyId]) {
+        recipes[r.propertyId] = r;
+      }
+    });
+  return {updatedAt: typeof data?.updatedAt === 'string' ? data.updatedAt : null, recipes};
+}
+
+/** Nothing published yet: every stamp is the default. */
+export const NO_RECIPES = {updatedAt: null, recipes: {}};
+
+/** The recipe for a holding, matched on propertyId (never the name). */
+export function recipeFor(recipes, holding) {
+  const map = recipes?.recipes || recipes;
+  if (!map || typeof map !== 'object') {
+    return null;
+  }
+  const ids = [holding?.raw?.propertyId, holding?.id].filter(v => v != null).map(String);
+  for (const id of ids) {
+    if (map[id]) {
+      return map[id];
+    }
+  }
+  return null;
+}
+
+/**
+ * A default stamp restyled by its recipe. The default is kept as `base`, so
+ * the drawing can fall back to it when the logo or the stamp image fails.
+ */
+export function withRecipe(stamp, recipe) {
+  if (!recipe) {
+    return stamp;
+  }
+  const ink = recipe.ink || stamp.style.ink;
+  const glow = recipe.ink || stamp.style.glow;
+  return {
+    ...stamp,
+    base: stamp,
+    style: {shape: recipe.shape || stamp.style.shape, ink, glow, tilt: recipe.tilt ?? stamp.style.tilt},
+    title: recipe.title,
+    subtitle: recipe.subtitle,
+    logoUrl: recipe.logoUrl,
+    imageUrl: recipe.imageUrl,
+  };
+}
+
+// ---- pressed-ink wear (owner's pick, 21 Dec 2026: "B · Pressed ink") ----
+
+/* eslint-disable no-bitwise -- hashing and a seeded PRNG */
+/** A small seeded random (mulberry32), so a stamp wears the same way every time. */
+function seeded(seedText) {
+  let h = 2166136261;
+  const s = String(seedText || 'stamp');
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/* eslint-enable no-bitwise */
+
+const r1 = n => Math.round(n * 10) / 10;
+
+/**
+ * Where the ink didn't take, for a 100×100 stamp: fine pinholes, a few
+ * larger pale patches (uneven pressure) and short scratches. Drawn as a mask
+ * (black = no ink, grey = thin ink). Same seed → same wear.
+ *   → {holes: [{x, y, r}], patches: [{x, y, rx, ry, a}], scratches: [{d, w}]}
+ */
+export function inkWear(seedText, {holes = 70, patches = 5, scratches = 4} = {}) {
+  const rnd = seeded(seedText);
+  return {
+    holes: Array.from({length: holes}, () => ({x: r1(4 + rnd() * 92), y: r1(4 + rnd() * 92), r: r1(0.25 + rnd() * rnd() * 1.1)})),
+    patches: Array.from({length: patches}, () => ({
+      x: r1(10 + rnd() * 80),
+      y: r1(10 + rnd() * 80),
+      rx: r1(6 + rnd() * 10),
+      ry: r1(3 + rnd() * 6),
+      a: r1(0.18 + rnd() * 0.22), // how much ink is missing there
+    })),
+    scratches: Array.from({length: scratches}, () => {
+      const x = 8 + rnd() * 84;
+      const y = 8 + rnd() * 84;
+      const len = 6 + rnd() * 14;
+      const ang = rnd() * Math.PI;
+      return {d: `M${r1(x)} ${r1(y)}L${r1(x + Math.cos(ang) * len)} ${r1(y + Math.sin(ang) * len)}`, w: r1(0.3 + rnd() * 0.5)};
+    }),
+  };
 }

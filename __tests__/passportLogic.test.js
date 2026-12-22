@@ -119,3 +119,147 @@ describe('passportOf', () => {
     expect(fracsLabel(0)).toBeNull();
   });
 });
+
+describe('stamp recipes (GET /app/stamps)', () => {
+  const {cleanRecipe, cleanStamps, recipeFor, withRecipe, NO_RECIPES, STAMP_SHAPES} = require('../src/features/passport/logic');
+  const good = {
+    propertyId: 'p1',
+    active: true,
+    order: 2,
+    shape: 'shield',
+    ink: '#7f95ff',
+    tilt: 4,
+    logoUrl: 'https://cdn.example.com/logo.png',
+    title: 'Hilltop',
+    subtitle: 'Coorg · Karnataka',
+    imageUrl: null,
+  };
+
+  it('keeps a good recipe, upper-casing the ink', () => {
+    expect(cleanRecipe(good)).toEqual({
+      propertyId: 'p1',
+      order: 2,
+      shape: 'shield',
+      ink: '#7F95FF',
+      tilt: 4,
+      title: 'Hilltop',
+      subtitle: 'Coorg · Karnataka',
+      logoUrl: 'https://cdn.example.com/logo.png',
+      imageUrl: null,
+    });
+  });
+
+  it('knows all nine shapes', () => {
+    expect(STAMP_SHAPES).toHaveLength(9);
+    STAMP_SHAPES.forEach(shape => expect(cleanRecipe({...good, shape}).shape).toBe(shape));
+  });
+
+  it('drops switched-off recipes and ones without a propertyId', () => {
+    expect(cleanRecipe({...good, active: false})).toBeNull();
+    expect(cleanRecipe({...good, propertyId: ''})).toBeNull();
+    expect(cleanRecipe({...good, propertyId: undefined})).toBeNull();
+    expect(cleanRecipe(null)).toBeNull();
+  });
+
+  it('guards each bad part on its own', () => {
+    const r = cleanRecipe({...good, shape: 'star', ink: 'blue', tilt: 'x', title: '  A very long stamp title here ', subtitle: 'x'.repeat(40)});
+    expect(r.shape).toBeNull();
+    expect(r.ink).toBeNull();
+    expect(r.tilt).toBeNull();
+    expect(r.title).toBe('A very long stam');
+    expect(r.title.length).toBeLessThanOrEqual(16);
+    expect(r.subtitle).toHaveLength(24);
+    expect(cleanRecipe({...good, ink: '#12345'}).ink).toBeNull();
+    expect(cleanRecipe({...good, ink: '#GGGGGG'}).ink).toBeNull();
+    expect(cleanRecipe({...good, tilt: 25}).tilt).toBe(10);
+    expect(cleanRecipe({...good, tilt: -40}).tilt).toBe(-10);
+    expect(cleanRecipe({...good, tilt: NaN}).tilt).toBeNull();
+    expect(cleanRecipe({...good, title: '   '}).title).toBeNull();
+  });
+
+  it('accepts only https PNG/WebP-style urls, never SVG', () => {
+    expect(cleanRecipe({...good, logoUrl: 'http://x.com/a.png'}).logoUrl).toBeNull();
+    expect(cleanRecipe({...good, logoUrl: 'https://x.com/a.svg'}).logoUrl).toBeNull();
+    expect(cleanRecipe({...good, logoUrl: 'https://x.com/a.SVG?v=2'}).logoUrl).toBeNull();
+    expect(cleanRecipe({...good, imageUrl: 'https://x.com/stamp.webp'}).imageUrl).toBe('https://x.com/stamp.webp');
+    expect(cleanRecipe({...good, imageUrl: 42}).imageUrl).toBeNull();
+  });
+
+  it('cleanStamps: map by propertyId, sorted by order, first wins; unusable → null', () => {
+    const out = cleanStamps({
+      updatedAt: '2026-12-21T10:00:00Z',
+      stamps: [
+        {...good, propertyId: 'b', order: 3, title: 'Later'},
+        {...good, propertyId: 'a', order: 1},
+        {...good, propertyId: 'b', order: 2, title: 'First'},
+        {...good, propertyId: 'c', active: false},
+      ],
+    });
+    expect(out.updatedAt).toBe('2026-12-21T10:00:00Z');
+    expect(Object.keys(out.recipes).sort()).toEqual(['a', 'b']);
+    expect(out.recipes.b.title).toBe('First');
+    expect(cleanStamps({updatedAt: null, stamps: []})).toEqual(NO_RECIPES);
+    expect(cleanStamps({})).toBeNull();
+    expect(cleanStamps(null)).toBeNull();
+  });
+
+  it('recipeFor matches on propertyId, never the name', () => {
+    const recipes = cleanStamps({stamps: [{...good, propertyId: 'p1', title: 'Hilltop'}]});
+    expect(recipeFor(recipes, {id: 'x', name: 'Hilltop', raw: {propertyId: 'p1'}}).title).toBe('Hilltop');
+    expect(recipeFor(recipes, {id: 'p1', name: 'Other', raw: {}})).not.toBeNull();
+    expect(recipeFor(recipes, {id: 'zz', name: 'Hilltop', raw: {propertyId: 'zz'}})).toBeNull();
+    expect(recipeFor(null, {id: 'p1'})).toBeNull();
+  });
+
+  it('withRecipe keeps the default as base and fills missing parts from it', () => {
+    const stamp = {id: 'p1', word: 'HILLTOP', style: STAMP_STYLES[1]};
+    expect(withRecipe(stamp, null)).toBe(stamp);
+    const r = withRecipe(stamp, cleanRecipe({...good, shape: 'nope', ink: 'bad', tilt: undefined}));
+    expect(r.base).toBe(stamp);
+    expect(r.style).toEqual({shape: 'ticket', ink: STAMP_STYLES[1].ink, glow: STAMP_STYLES[1].glow, tilt: STAMP_STYLES[1].tilt});
+    const full = withRecipe(stamp, cleanRecipe(good));
+    expect(full.style).toEqual({shape: 'shield', ink: '#7F95FF', glow: '#7F95FF', tilt: 4});
+    expect(full.title).toBe('Hilltop');
+    expect(full.logoUrl).toBe(good.logoUrl);
+  });
+
+  it('passportOf joins recipes to holdings; others stay default', () => {
+    const recipes = cleanStamps({stamps: [{...good, propertyId: 'h'}]});
+    const {stamps} = passportOf({
+      verified: true,
+      ownedProperties: [owned('a', 'FRACSPACE ABODE-I'), owned('h', 'HILLTOP BY FRACSPACE')],
+      recipes,
+    });
+    expect(stamps[0].base).toBeUndefined();
+    expect(stamps[0].style).toBe(STAMP_STYLES[0]);
+    expect(stamps[1].style.shape).toBe('shield');
+    expect(stamps[1].base.style).toBe(STAMP_STYLES[1]);
+    expect(stamps[1].no).toBe('02 / 02');
+  });
+});
+
+describe('inkWear (pressed-ink mask)', () => {
+  const {inkWear} = require('../src/features/passport/logic');
+  it('is the same for the same stamp and different across stamps', () => {
+    expect(inkWear('p1')).toEqual(inkWear('p1'));
+    expect(inkWear('p1')).not.toEqual(inkWear('p2'));
+  });
+  it('stays inside the 100×100 stamp, with small holes and partial patches', () => {
+    const w = inkWear('abc');
+    expect(w.holes).toHaveLength(70);
+    w.holes.forEach(h => {
+      expect(h.x).toBeGreaterThanOrEqual(4);
+      expect(h.x).toBeLessThanOrEqual(96);
+      expect(h.r).toBeGreaterThan(0);
+      expect(h.r).toBeLessThanOrEqual(1.4);
+    });
+    w.patches.forEach(p => {
+      expect(p.a).toBeGreaterThan(0);
+      expect(p.a).toBeLessThan(0.6);
+    });
+    w.scratches.forEach(c => expect(c.d).toMatch(/^M[\d.]+ [\d.-]+L/));
+  });
+  it('copes with no seed', () => {
+    expect(inkWear(undefined).holes).toHaveLength(70);
+  });
+});

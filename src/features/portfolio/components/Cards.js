@@ -38,8 +38,29 @@ function PassportBook() {
   );
 }
 
-/** `.pcard`: Co-own Passport teaser. Stamps = owned properties' initials. */
-export function PassportCard({holdings, onPress}) {
+/**
+ * One mini stamp on the passport card. With a backend recipe
+ * (GET /app/stamps) it takes the recipe's ink on the passport's navy, and its
+ * logo when that loads; otherwise the board's light initials disc.
+ */
+function MiniStamp({h, i, recipe}) {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const ink = recipe?.ink;
+  const logo = recipe?.logoUrl && !logoFailed ? recipe.logoUrl : null;
+  const disc = ink ? {backgroundColor: '#10163F', borderColor: ink} : {backgroundColor: AVATAR_TONES[i][0]};
+  return (
+    <View style={[styles.av, i > 0 && styles.overlap, disc]}>
+      {logo ? (
+        <Image source={{uri: logo}} onError={() => setLogoFailed(true)} resizeMode="contain" style={[styles.avLogo, {tintColor: ink || AVATAR_TONES[i][1]}]} />
+      ) : (
+        <Text style={[styles.avText, {color: ink || AVATAR_TONES[i][1]}]}>{initials(h.name)}</Text>
+      )}
+    </View>
+  );
+}
+
+/** `.pcard`: Co-own Passport teaser. Stamps = owned properties' initials (or their recipe's look). */
+export function PassportCard({holdings, onPress, recipeOf = () => null}) {
   // Drawn at the card's real width: a fixed 350-wide viewBox was cropped and cut
   // off the frame's left edge on narrower phones.
   const [w, setW] = useState(0);
@@ -62,9 +83,7 @@ export function PassportCard({holdings, onPress}) {
           </View>
           <View style={styles.stamps}>
             {holdings.slice(0, 3).map((h, i) => (
-              <View key={h.id} style={[styles.av, i > 0 && styles.overlap, {backgroundColor: AVATAR_TONES[i][0]}]}>
-                <Text style={[styles.avText, {color: AVATAR_TONES[i][1]}]}>{initials(h.name)}</Text>
-              </View>
+              <MiniStamp key={h.id} h={h} i={i} recipe={recipeOf(h)} />
             ))}
             <View style={styles.plus}>
               <Text style={styles.plusText}>+</Text>
@@ -167,6 +186,7 @@ const styles = StyleSheet.create({
   av: {width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#10163F'},
   overlap: {marginLeft: -8},
   avText: {fontFamily: fonts.extrabold, fontSize: 9},
+  avLogo: {width: 18, height: 18},
   plus: {width: 30, height: 30, borderRadius: 15, marginLeft: 4, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.whiteA(0.55)},
   plusText: {fontSize: 13, color: colors.white},
   open: {fontFamily: fonts.bold, fontSize: 12, color: colors.white, marginLeft: 12},

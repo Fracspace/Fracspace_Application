@@ -19,6 +19,7 @@ import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {usePortfolio} from '@features/portfolio';
 import {holderName, passportOf} from '../logic';
+import {useStampRecipes} from '../stores';
 import {PassportCover} from '../components/PassportCover';
 import {StampGrid} from '../components/StampGrid';
 import {NextStampCoupon} from '../components/NextStampCoupon';
@@ -47,6 +48,7 @@ export function PassportScreen() {
   const dispatch = useDispatch();
   const {user, verified, ownedProperties, globalState} = useSession();
   const portfolio = usePortfolio();
+  const recipes = useStampRecipes();
   const allRaw = useSelector(s => s.home?.AllProperties);
   const [open, setOpen] = useState(null);
 
@@ -56,7 +58,10 @@ export function PassportScreen() {
     }
   }, [allRaw?.length, dispatch]);
 
-  const {stamps, locked} = useMemo(() => passportOf({ownedProperties, verified, properties: allRaw, portfolio}), [ownedProperties, verified, allRaw, portfolio]);
+  const {stamps, locked} = useMemo(
+    () => passportOf({ownedProperties, verified, properties: allRaw, portfolio, recipes}),
+    [ownedProperties, verified, allRaw, portfolio, recipes],
+  );
   const holder = holderName(user?.userName || globalState?.userName);
 
   const close = useCallback(() => setOpen(null), []);

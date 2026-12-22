@@ -10,6 +10,7 @@ import {useSession} from '@hooks/useSession';
 import {inr, inrOrText, inrShort} from '@utils/money';
 import {earningsSource, holdingsOf} from '../logic';
 import {usePortfolio} from '../hooks';
+import {recipeFor, useStampRecipes} from '@features/passport';
 import {DiscoverCard, EmptyPortfolio, HoldingCard, PassportCard} from '../components/Cards';
 import {EarningsCard} from '../components/EarningsCard';
 
@@ -38,6 +39,7 @@ export function CoOwnScreen() {
   const allRaw = useSelector(s => s.home?.AllProperties);
   const all = useMemo(() => allRaw || [], [allRaw]);
   const portfolio = usePortfolio();
+  const stampRecipes = useStampRecipes();
   const holdings = useMemo(() => holdingsOf(ownedProperties, portfolio), [ownedProperties, portfolio]);
   const ownedIds = useMemo(() => new Set(holdings.map(h => h.id)), [holdings]);
   const discover = useMemo(() => all.filter(p => !ownedIds.has(p._id)).slice(0, 8), [all, ownedIds]);
@@ -70,7 +72,7 @@ export function CoOwnScreen() {
       </Animated.Text>
 
       <Animated.View entering={rise(1)} style={styles.pad24}>
-        <PassportCard holdings={holdings} onPress={() => nav.navigate('Passport')} />
+        <PassportCard holdings={holdings} recipeOf={h => recipeFor(stampRecipes, h)} onPress={() => nav.navigate('Passport')} />
       </Animated.View>
 
       <Animated.View entering={rise(2)} style={styles.pad14}>
