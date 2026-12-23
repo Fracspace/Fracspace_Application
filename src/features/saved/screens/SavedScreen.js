@@ -232,7 +232,7 @@ export function SavedScreen() {
             {!error && (
               <Button
                 title="Explore properties"
-                onPress={() => nav.navigate('HomeStack')}
+                onPress={() => nav.navigate('BottomNavigations', {screen: 'HomeStack'})} // also from the root-stack `Like` route
                 icon={<Icon name="arrowRight" size={14} color={colors.onInk} strokeWidth={2.4} />}
                 style={styles.ecta}
               />

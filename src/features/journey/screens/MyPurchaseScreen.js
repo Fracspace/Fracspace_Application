@@ -1,0 +1,204 @@
+// My purchase (board "B · Customer journey", screen 1). One case: deal,
+// paid / being verified / balance, the five steps as sent, payments, and
+// the way to pay. Route `MyPurchase`, params {caseId?}: without one, a
+// customer with several cases gets a card per case first.
+//
+// Data: GET /onboarding/me through useJourney() (focus, pull-to-refresh,
+// foreground, reconnect, return from PayU).
+import React, {useCallback} from 'react';
+import {ActivityIndicator, Pressable, RefreshControl, StyleSheet, View} from 'react-native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import {Button, GlassCard, Header, Icon, Screen, Text, colors, fonts, spacing} from '@ui';
+import {useJourney, confirmState, refreshJourney} from '../store';
+import {caseActions, dayLabel, dayTimeLabel, dealLine, kycTodo as hasKycTodo, money, sessionGone} from '../logic';
+import {SignInAgain} from '../components/SignInAgain';
+import {Banner, Eyebrow, J, JourneySteps, MoneyCard, PaymentRow} from '../components/parts';
+import {PurchaseCard} from '../components/PurchaseCard';
+
+export const TEXT = {
+  confirming: 'We’ll confirm your payment in a few minutes',
+  confirmed: 'Payment successful',
+  verifying: amount => `${amount} is being verified by our accounts team. We’ll update this page once it’s confirmed.`,
+  paidInFull: 'Paid in full',
+  paused: 'This purchase is paused, so payments are off for now. Please contact your sales executive.',
+  noCase: 'You don’t have a purchase in progress.',
+  noPayments: 'No payments yet.',
+  loadError: 'We couldn’t load your purchase.',
+};
+
+const POLL_MS = 60 * 1000;
+
+export function MyPurchaseScreen({route}) {
+  const nav = useNavigation();
+  const j = useJourney();
+  const caseId = route?.params?.caseId;
+  const c = caseId ? j.cases.find(x => x.id === caseId) : j.cases.length === 1 ? j.cases[0] : null;
+  const conf = confirmState(c, j.confirming);
+
+  // While a PayU payment is being confirmed, look again every minute, only
+  // while this screen is the one showing.
+  useFocusEffect(
+    useCallback(() => {
+      if (conf !== 'confirming') {
+        return;
+      }
+      const t = setInterval(refreshJourney, POLL_MS);
+      return () => clearInterval(t);
+    }, [conf]),
+  );
+
+  const refreshing = j.loading && j.loaded;
+  const body = () => {
+    if (sessionGone(j.error)) {
+      return <SignInAgain message={j.error.message} style={s.signIn} />;
+    }
+    if (!j.loaded) {
+      return j.error ? (
+        <View style={s.center}>
+          <Text style={s.muted}>{TEXT.loadError}</Text>
+          <Button title="Try again" variant="ghost" onPress={j.refresh} style={s.retry} />
+        </View>
+      ) : (
+        <View style={s.center}>
+          <ActivityIndicator color={colors.ink} />
+        </View>
+      );
+    }
+    if (!j.hasCase) {
+      return <Text style={[s.muted, s.empty]}>{TEXT.noCase}</Text>;
+    }
+    if (!c) {
+      return (
+        <View style={s.list}>
+          {j.cases.map(x => (
+            <PurchaseCard key={x.id} c={x} onPress={() => nav.push('MyPurchase', {caseId: x.id})} />
+          ))}
+        </View>
+      );
+    }
+    return <CaseDetail c={c} conf={conf} nav={nav} />;
+  };
+
+  return (
+    <Screen
+      scroll
+      withTabBar={false}
+      header={<Header title="My purchase" back />}
+      contentStyle={s.pad}
+      scrollProps={{refreshControl: <RefreshControl refreshing={refreshing} onRefresh={j.refresh} tintColor={colors.ink} />}}>
+      {body()}
+    </Screen>
+  );
+}
+
+function CaseDetail({c, conf, nav}) {
+  const a = caseActions(c, {confirming: conf === 'confirming'});
+  const m = c.money;
+  const kycTodo = hasKycTodo(c); // not when under review / not approved: nothing to do there
+  return (
+    <View>
+      <View style={s.ebRow}>
+        <Eyebrow mono>{c.caseNo ? `PURCHASE NO. ${c.caseNo}` : 'MY PURCHASE'}</Eyebrow>
+        {c.statusLabel ? (
+          <View style={[s.status, a.paused && s.statusPaused]}>
+            <Text style={[s.statusT, a.paused && {color: J.amber}]}>{c.statusLabel}</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={s.name}>{c.property.name}</Text>
+      <Text style={s.deal}>{dealLine(c)}</Text>
+
+      <MoneyCard m={m} />
+
+      {conf === 'confirming' ? <Banner spin text={TEXT.confirming} /> : null}
+      {conf === 'confirmed' ? <Banner tone="green" icon="check" title={TEXT.confirmed} /> : null}
+      {m.beingVerified > 0 ? <Banner spin text={TEXT.verifying(money(m.beingVerified))} /> : null}
+      {m.fullyPaid ? <Banner tone="green" icon="check" title={TEXT.paidInFull} /> : null}
+      {a.paused ? <Banner tone="plain" icon="info" text={TEXT.paused} /> : null}
+
+      {a.canPay ? (
+        <View style={s.payWrap}>
+          <Button title="Make a payment" variant="block" onPress={() => nav.navigate('PurchasePay', {caseId: c.id})} icon={<Icon name="arrowRight" size={16} color={colors.onInk} />} />
+          {a.payOnline ? (
+            <Text style={s.note}>{`Requested by Fracspace · ${money(c.payNow.amount)} · link valid till ${dayTimeLabel(c.payNow.expiresAt)}`}</Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {c.nextPayment && a.open && !m.fullyPaid ? (
+        <GlassCard radius={18} style={s.row}>
+          <View style={s.ric}>
+            <Icon name="calendar" size={18} color={J.blue} />
+          </View>
+          <View style={s.flex}>
+            <Text style={s.rowT}>Next payment</Text>
+            {c.nextPayment.date ? <Text style={s.rowS}>{dayLabel(c.nextPayment.date)}</Text> : null}
+          </View>
+          {c.nextPayment.amount ? <Text style={s.rowAmt}>{money(c.nextPayment.amount)}</Text> : null}
+        </GlassCard>
+      ) : null}
+
+      {kycTodo ? (
+        <Pressable onPress={() => nav.navigate('Kyc')} accessibilityRole="button" accessibilityLabel={`Complete your KYC. ${c.kyc.label}`}>
+          <GlassCard radius={18} style={s.row}>
+            <View style={s.ric}>
+              <Icon name="shield" size={18} color={J.blue} />
+            </View>
+            <View style={s.flex}>
+              <Text style={s.rowT}>Complete your KYC</Text>
+              <Text style={s.rowS}>{c.kyc.label}</Text>
+            </View>
+            <Icon name="chevronRight" size={16} color={colors.label} />
+          </GlassCard>
+        </Pressable>
+      ) : null}
+
+      {c.steps.length ? (
+        <>
+          <Eyebrow style={s.sec}>YOUR JOURNEY</Eyebrow>
+          <JourneySteps steps={c.steps} />
+        </>
+      ) : null}
+
+      <Eyebrow style={s.sec}>PAYMENTS</Eyebrow>
+      {c.payments.length ? (
+        <View style={s.pays}>
+          {c.payments.map(p => (
+            <PaymentRow key={p.id} pay={p} />
+          ))}
+        </View>
+      ) : (
+        <Text style={s.muted}>{TEXT.noPayments}</Text>
+      )}
+
+      {c.freeCancellationUntil ? <Text style={[s.note, s.cancel]}>{`Free cancellation until ${dayLabel(c.freeCancellationUntil)}`}</Text> : null}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  pad: {paddingHorizontal: spacing.gutter, paddingTop: 8},
+  flex: {flex: 1, minWidth: 0},
+  center: {paddingTop: 80, alignItems: 'center'},
+  retry: {marginTop: 16},
+  signIn: {marginTop: 8},
+  muted: {fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.label},
+  empty: {marginTop: 24, textAlign: 'center'},
+  list: {gap: 12, marginTop: 8},
+  ebRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8},
+  status: {height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center', backgroundColor: 'rgba(159,180,255,0.12)'},
+  statusPaused: {backgroundColor: 'rgba(242,184,92,0.12)'},
+  statusT: {fontFamily: fonts.bold, fontSize: 11, color: J.blue},
+  name: {marginTop: 8, fontFamily: fonts.extrabold, fontSize: 26, lineHeight: 30, letterSpacing: -0.5, color: colors.white},
+  deal: {marginTop: 2, fontFamily: fonts.regular, fontSize: 12.5, color: colors.label},
+  payWrap: {marginTop: 16},
+  note: {marginTop: 8, textAlign: 'center', fontFamily: fonts.regular, fontSize: 11.5, lineHeight: 16, color: J.hint},
+  cancel: {marginTop: 18},
+  row: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginTop: 12},
+  ric: {width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(159,180,255,0.12)'},
+  rowT: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
+  rowS: {marginTop: 2, fontFamily: fonts.regular, fontSize: 11.5, color: colors.label},
+  rowAmt: {fontFamily: fonts.extrabold, fontSize: 15, color: colors.white},
+  sec: {marginTop: 24, marginBottom: 10},
+  pays: {gap: 10},
+});

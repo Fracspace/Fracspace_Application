@@ -331,7 +331,9 @@ export function KycScreen({tab = false}) {
             kyc.status === 'rejected' ? (
               <Cta title="Contact us" onPress={contactSupport} />
             ) : (
-              <Cta title="Explore properties →" onPress={() => nav.navigate('HomeStack')} />
+              // The tab sits inside BottomNavigations: a bare 'HomeStack' only resolves when
+              // this screen is the Wallet tab, not the root-stack `Kyc` route.
+              <Cta title="Explore properties →" onPress={() => nav.navigate('BottomNavigations', {screen: 'HomeStack'})} />
             )
           ) : (
             <Cta title={ctaLabel} dim={doneN > 0 && !isFailed(next.status)} onPress={() => reveal(next.type)} />

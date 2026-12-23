@@ -1,0 +1,361 @@
+// Customer journey (My purchase): the switch, the multipart call, and the
+// screens against the in-memory mock (JOURNEY_MOCK in src/features/journey/api.js).
+// Never touches apitest (production).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('react-native-reanimated', () => require('../jest/reanimatedMock'));
+jest.mock('@gorhom/bottom-sheet', () => require('@gorhom/bottom-sheet/mock'));
+jest.mock('react-native-svg', () => {
+  const mk = n => n;
+  return {__esModule: true, default: mk('Svg'), Svg: mk('Svg'), Path: mk('Path'), Rect: mk('Rect'), Circle: mk('Circle')};
+});
+jest.mock('react-native-linear-gradient', () => 'LinearGradient');
+jest.mock('@react-native-community/blur', () => ({BlurView: 'BlurView'}));
+jest.mock('react-native-webview', () => ({WebView: 'WebView'}));
+jest.mock('react-native-date-picker', () => 'DatePicker');
+jest.mock('react-native-device-info', () => ({getVersion: () => '1.0.0'}));
+jest.mock('react-native-image-picker', () => ({launchCamera: jest.fn(), launchImageLibrary: jest.fn()}));
+jest.mock('@react-native-documents/picker', () => ({
+  pick: jest.fn(),
+  types: {pdf: 'application/pdf', images: 'image/*'},
+  isErrorWithCode: () => false,
+  errorCodes: {OPERATION_CANCELED: 'OPERATION_CANCELED'},
+}));
+jest.mock('react-native-safe-area-context', () => {
+  const {View} = require('react-native');
+  return {SafeAreaView: View, useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})};
+});
+jest.mock('@legacy/index', () => ({
+  request: jest.fn(() => Promise.reject(new Error('no network in tests'))),
+  ApiError: jest.requireActual('../Screen/Version2_O/SpecialSection/api/client').ApiError,
+  AppContext: jest.requireActual('../Screen/Context/AppContext').AppContext,
+  useAccountActions: () => ({logOut: global.__logOut}),
+}));
+jest.mock('@react-navigation/native', () => {
+  const React = require('react');
+  return {useNavigation: () => global.__nav, useFocusEffect: cb => React.useEffect(cb, [cb]), NavigationContext: React.createContext(undefined)};
+});
+
+import React from 'react';
+import {Alert, Text, TextInput} from 'react-native';
+import renderer, {act} from 'react-test-renderer';
+import {request, ApiError} from '@legacy/index';
+import {launchImageLibrary} from 'react-native-image-picker';
+import {AppContext} from '../Screen/Context/AppContext';
+import {JOURNEY_MOCK, MOCK_PAYU_RETURN, resetJourneyMock, submitTransfer} from '../src/features/journey/api';
+import {__resetPurchaseFlag, getPurchaseFlag, refreshPurchaseFlag} from '../src/features/journey/flag';
+import {__resetJourney} from '../src/features/journey/store';
+import {MyPurchaseScreen} from '../src/features/journey/screens/MyPurchaseScreen';
+import {PurchasePayScreen} from '../src/features/journey/screens/PurchasePayScreen';
+import {PurchaseBankScreen} from '../src/features/journey/screens/PurchaseBankScreen';
+import {PurchaseReceiptScreen} from '../src/features/journey/screens/PurchaseReceiptScreen';
+import {PurchaseResultScreen} from '../src/features/journey/screens/PurchaseResultScreen';
+
+jest.setTimeout(20000);
+const sleep = ms => act(() => new Promise(r => setTimeout(r, ms)));
+
+const strings = node => {
+  const out = [];
+  const walk = (n, inText) => {
+    if (typeof n === 'string') {
+      return n;
+    }
+    if (!n || typeof n !== 'object') {
+      return '';
+    }
+    const isText = n.type === Text;
+    const kids = (n.children || []).map(c => walk(c, inText || isText)).join('');
+    if (isText && !inText) {
+      out.push(kids);
+      return '';
+    }
+    return isText || inText ? kids : '';
+  };
+  walk(node, false);
+  return out;
+};
+const texts = tree => strings(tree.root || tree).join(' | ');
+const button = (tree, label) => {
+  const b = tree.root.findAll(n => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function' && texts(n).includes(label));
+  if (!b.length) {
+    throw new Error(`No button "${label}" in: ${texts(tree)}`);
+  }
+  return b[0];
+};
+const press = (tree, label) => act(async () => button(tree, label).props.onPress());
+
+const ctx = {globalState: {userEmail: 'a@b.c', userDetails: {email: 'a@b.c'}}, setGlobalState: jest.fn()};
+function mount(Screen, params) {
+  let tree;
+  act(() => {
+    tree = renderer.create(
+      <AppContext.Provider value={ctx}>
+        <Screen route={{params}} />
+      </AppContext.Provider>,
+    );
+  });
+  return tree;
+}
+
+beforeEach(() => {
+  __resetJourney();
+  __resetPurchaseFlag();
+  resetJourneyMock();
+  global.__nav = {navigate: jest.fn(), push: jest.fn(), replace: jest.fn(), popTo: jest.fn(), goBack: jest.fn(), reset: jest.fn(), addListener: jest.fn(() => () => {})};
+});
+
+describe('feature switch (GET /app/flags)', () => {
+  beforeEach(() => {
+    JOURNEY_MOCK.on = false;
+  });
+
+  test('live / hidden from the server, hidden on any error', async () => {
+    request.mockImplementationOnce(() => Promise.resolve({flags: {'account.purchase': 'live'}, refreshAfterSec: 300}));
+    await refreshPurchaseFlag();
+    expect(request).toHaveBeenLastCalledWith('GET', '/app/flags', {timeout: 5000});
+    expect(getPurchaseFlag()).toBe('live');
+
+    request.mockImplementationOnce(() => Promise.reject(new ApiError(0, 'No internet connection.')));
+    await refreshPurchaseFlag();
+    expect(getPurchaseFlag()).toBe('hidden');
+
+    request.mockImplementationOnce(() => Promise.resolve({flags: {'account.purchase': 'live'}}));
+    await refreshPurchaseFlag();
+    request.mockImplementationOnce(() => Promise.resolve({flags: {'account.purchase': 'hidden'}}));
+    await refreshPurchaseFlag();
+    expect(getPurchaseFlag()).toBe('hidden');
+  });
+});
+
+describe('POST /onboarding/me/payments', () => {
+  test('multipart with the guide fields; multipart Content-Type, boundary left to React Native', async () => {
+    JOURNEY_MOCK.on = false;
+    const appended = [];
+    const RealFormData = global.FormData;
+    global.FormData = class {
+      append(k, v) {
+        appended.push([k, v]);
+      }
+    };
+    request.mockImplementationOnce(() => Promise.resolve({id: 'x', amount: 100000, status: 'pending_verification', reference: 'UTR928374651'}));
+    const file = {uri: 'file:///r.jpg', type: 'image/jpeg', name: 'r.jpg'};
+    const res = await submitTransfer({fields: {caseId: 'c1', amount: '100000', mode: 'upi', reference: 'UTR928374651', paidOn: '2026-12-22'}, file});
+    global.FormData = RealFormData;
+    expect(res.status).toBe('pending_verification');
+    const [method, path, opts] = request.mock.calls[request.mock.calls.length - 1];
+    expect([method, path]).toEqual(['POST', '/onboarding/me/payments']);
+    expect(opts.headers).toEqual({'Content-Type': 'multipart/form-data'}); // undefined → axios sends urlencoded and Android refuses it
+    expect(appended).toEqual([
+      ['file', file],
+      ['caseId', 'c1'],
+      ['amount', '100000'],
+      ['mode', 'upi'],
+      ['reference', 'UTR928374651'],
+      ['paidOn', '2026-12-22'],
+    ]);
+  });
+});
+
+describe('screens on the mock', () => {
+  beforeEach(() => {
+    JOURNEY_MOCK.on = true;
+  });
+  afterAll(() => {
+    JOURNEY_MOCK.on = false;
+  });
+
+  test('My purchase: money, steps as sent, payments without the open link', async () => {
+    JOURNEY_MOCK.scenario = 'paying';
+    const tree = mount(MyPurchaseScreen, {});
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('PURCHASE NO. FS-00005');
+    expect(t).toContain('In progress');
+    expect(t).toContain('FRACSPACE AVTARA VIDA-B2');
+    expect(t).toContain('1 fraction · Hyderabad · ₹10,00,000');
+    expect(t).toContain('PAID | ₹3,00,000 | VERIFYING | ₹0 | BALANCE | ₹7,00,000');
+    expect(t).toContain('Booking amount | Received | Full payment | ₹7,00,000 to go | KYC | Verified | Ownership documents | After full payment and KYC | Fractions in your portfolio | The last step');
+    expect(t).toContain('Make a payment');
+    expect(t).toMatch(/Requested by Fracspace · ₹3,00,000 · link valid till \d+ \w{3}, \d+:\d\d [ap]m/);
+    expect(t).toContain('Next payment');
+    expect(t).not.toContain('Complete your KYC'); // KYC verified
+    // Two verified rows; the link_active row is not listed.
+    expect(t.match(/RECEIVED/g)).toHaveLength(2);
+    expect(t.match(/VERIFYING/g)).toHaveLength(1); // only the money card's column
+    await press(tree, 'Make a payment');
+    expect(global.__nav.navigate).toHaveBeenCalledWith('PurchasePay', {caseId: '6750a1c2e4b0a1f2d3c40100'});
+  });
+
+  test('paused: no Pay, no bank details', async () => {
+    JOURNEY_MOCK.scenario = 'paused';
+    const tree = mount(MyPurchaseScreen, {});
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('Paused');
+    expect(t).toContain('This purchase is paused, so payments are off for now. Please contact your sales executive.');
+    expect(t).not.toContain('Make a payment');
+    const bank = mount(PurchaseBankScreen, {caseId: '6750a1c2e4b0a1f2d3c40100'});
+    await sleep(700);
+    expect(texts(bank)).not.toContain('ACCOUNT NUMBER');
+    expect(texts(bank)).toContain('Bank details aren’t available for this purchase right now.');
+  });
+
+  test('being verified and the KYC row', async () => {
+    JOURNEY_MOCK.scenario = 'verifying';
+    const tree = mount(MyPurchaseScreen, {});
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('₹1,00,000 is being verified by our accounts team. We’ll update this page once it’s confirmed.');
+    expect(t).toContain('VERIFYING');
+    expect(t).toContain('Complete your KYC | In progress');
+    expect(t).toMatch(/Free cancellation until \d+ \w{3}/);
+    await press(tree, 'Complete your KYC');
+    expect(global.__nav.navigate).toHaveBeenCalledWith('Kyc');
+  });
+
+  test('two cases: a card each, then one case', async () => {
+    JOURNEY_MOCK.scenario = 'multi';
+    const tree = mount(MyPurchaseScreen, {});
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('PURCHASE NO. FS-00007');
+    expect(t).toContain('PURCHASE NO. FS-00005');
+    expect(t).not.toContain('YOUR JOURNEY');
+    await press(tree, 'FRACSPACE LUMIERE');
+    expect(global.__nav.push).toHaveBeenCalledWith('MyPurchase', {caseId: 'c2'});
+  });
+
+  test('Make a payment → PayU link → back: "we’ll confirm", then confirmed', async () => {
+    JOURNEY_MOCK.scenario = 'paying';
+    const id = '6750a1c2e4b0a1f2d3c40100';
+    global.__nav.getState = () => ({index: 2, routes: [{name: 'BottomNavigations'}, {name: 'MyPurchase', params: {}}, {name: 'PurchasePay', params: {caseId: id}}]});
+    const pay = mount(PurchasePayScreen, {caseId: id});
+    await sleep(700);
+    let t = texts(pay);
+    expect(t).toContain('Pay online');
+    expect(t).toContain('₹3,00,000');
+    expect(t).toContain('Bank transfer or UPI');
+    expect(t).toContain('Want to pay a different amount? Use bank transfer or UPI and upload the receipt.');
+    expect(t).not.toContain('A different amount');
+    await press(pay, 'Pay online');
+    const web = pay.root.findByType('WebView');
+    let allowed;
+    act(() => {
+      allowed = web.props.onShouldStartLoadWithRequest({url: `${MOCK_PAYU_RETURN}?paid=1`});
+    });
+    expect(allowed).toBe(false);
+    // Opened from My purchase: back to it, Make a payment taken off the stack.
+    expect(global.__nav.reset).toHaveBeenCalledWith({index: 1, routes: [{name: 'BottomNavigations'}, {name: 'MyPurchase', params: {}}]});
+
+    const mine = mount(MyPurchaseScreen, {caseId: id});
+    await sleep(700);
+    expect(texts(mine)).toContain('We’ll confirm your payment in a few minutes');
+    await sleep(3000); // the mock's link check
+    await act(async () => {
+      await require('../src/features/journey/store').refreshJourney();
+    });
+    t = texts(mine);
+    expect(t).toContain('Payment successful');
+    expect(t).toContain('₹6,00,000'); // paid now
+    expect(t).not.toContain('We’ll confirm your payment in a few minutes');
+  });
+
+  test('bank details with Copy', async () => {
+    JOURNEY_MOCK.scenario = 'paying';
+    const tree = mount(PurchaseBankScreen, {caseId: '6750a1c2e4b0a1f2d3c40100'});
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('ACCOUNT NAME | Fracspace Private Limited');
+    expect(t).toContain('ACCOUNT NUMBER | 000000000001234');
+    expect(t).toContain('IFSC | UTIB0000000');
+    expect(t).toContain('BANK | Axis Bank · Sample branch');
+    expect(t).not.toContain('UPI ID');
+    expect(t).toContain('Write FS-00005 in the transfer remarks. After paying, upload the receipt so our accounts team can match it.');
+    await press(tree, 'Copy');
+    expect(texts(tree)).toContain('Copied');
+    expect(require('@react-native-clipboard/clipboard').setString).toHaveBeenCalledWith('Fracspace Private Limited');
+    await press(tree, 'I’ve made the transfer');
+    expect(global.__nav.navigate).toHaveBeenCalledWith('PurchaseReceipt', {caseId: '6750a1c2e4b0a1f2d3c40100'});
+  });
+
+  test('Tell us about your transfer: checks first, then submits and shows Being verified', async () => {
+    JOURNEY_MOCK.scenario = 'paying';
+    const id = '6750a1c2e4b0a1f2d3c40100';
+    const tree = mount(PurchaseReceiptScreen, {caseId: id});
+    await sleep(700);
+    await press(tree, 'Submit for verification');
+    let t = texts(tree);
+    expect(t).toContain('Enter the amount you paid');
+    expect(t).toContain('Enter the UTR / transaction reference from your bank (at least 6 characters)');
+    expect(t).toContain('Attach the receipt or a screenshot of the transfer');
+
+    const inputs = () => tree.root.findAllByType(TextInput);
+    await act(() => inputs()[0].props.onChangeText('800000'));
+    await act(() => inputs()[1].props.onChangeText('utr9283 7465'));
+    launchImageLibrary.mockResolvedValueOnce({assets: [{uri: 'file:///shot.png', fileName: 'shot.png', type: 'image/png', fileSize: 2000}]});
+    jest.spyOn(Alert, 'alert').mockImplementationOnce((title, msg, buttons) => buttons[0].onPress());
+    await press(tree, 'Choose a file or screenshot');
+    await sleep(10);
+    expect(texts(tree)).toContain('shot.png · tap to change');
+    await press(tree, 'Submit for verification');
+    expect(texts(tree)).toContain('That’s more than is left to pay on this purchase (₹7,00,000).');
+
+    await act(() => inputs()[0].props.onChangeText('1,00,000'));
+    await press(tree, 'Submit for verification');
+    await sleep(1400);
+    expect(global.__nav.replace).toHaveBeenCalledWith('PurchaseResult', {caseId: id, amount: 100000, reference: 'UTR9283 7465', mode: 'bank_transfer'});
+
+    // Server error shown as sent (mock: reference ending 000 is a duplicate).
+    await act(() => inputs()[1].props.onChangeText('UTR555000'));
+    await press(tree, 'Submit for verification');
+    await sleep(1400);
+    t = texts(tree);
+    expect(t).toContain('This reference has already been submitted. If you think that’s wrong, contact your sales executive.');
+  });
+
+  test('Being verified result', () => {
+    const tree = mount(PurchaseResultScreen, {caseId: 'c1', amount: 100000, reference: 'UTR928374651', mode: 'bank_transfer'});
+    const t = texts(tree);
+    expect(t).toContain('BEING VERIFIED | ₹1,00,000 | Thanks! Our accounts team will match this with our bank statement. We’ll update My purchase once it’s confirmed. | UTR UTR928374651');
+    // Started from Home's header: Pay / Bank / Result go, My purchase comes in.
+    global.__nav.getState = () => ({
+      index: 3,
+      routes: [{name: 'BottomNavigations'}, {name: 'PurchasePay'}, {name: 'PurchaseBank'}, {name: 'PurchaseResult'}],
+    });
+    act(() => button(tree, 'Back to my purchase').props.onPress());
+    expect(global.__nav.reset).toHaveBeenCalledWith({index: 1, routes: [{name: 'BottomNavigations'}, {name: 'MyPurchase', params: {caseId: 'c1'}}]});
+  });
+});
+
+describe('login gone (401)', () => {
+  beforeEach(() => {
+    JOURNEY_MOCK.on = false;
+    global.__logOut = jest.fn();
+  });
+
+  test('My purchase: the server’s message and Log in again, which logs out', async () => {
+    request.mockImplementation((m, path) =>
+      path === '/app/flags' ? Promise.resolve({flags: {'account.purchase': 'live'}}) : Promise.reject(new ApiError(401, 'Invalid token.')),
+    );
+    const tree = mount(MyPurchaseScreen, {});
+    await sleep(50);
+    const t = texts(tree);
+    expect(t).toContain('Invalid token.');
+    expect(t).not.toContain('Try again');
+    await press(tree, 'Log in again');
+    expect(global.__logOut).toHaveBeenCalledTimes(1);
+  });
+
+  test('"Unauthorized" is the app’s key, not the login: no Log in again', async () => {
+    request.mockImplementation((m, path) =>
+      path === '/app/flags' ? Promise.resolve({flags: {}}) : Promise.reject(new ApiError(401, 'Unauthorized')),
+    );
+    const tree = mount(MyPurchaseScreen, {});
+    await sleep(50);
+    const t = texts(tree);
+    expect(t).not.toContain('Log in again');
+    expect(t).toContain('We couldn’t load your purchase.');
+    request.mockImplementation(() => Promise.reject(new Error('no network in tests')));
+  });
+});

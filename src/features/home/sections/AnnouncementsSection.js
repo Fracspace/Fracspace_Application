@@ -2,6 +2,10 @@
 // come from GET /app/announcements (bundled launch slides until it answers).
 // The app owns the frame: 470pt area, counter, progress ring, swipe, timer,
 // text styles and CTA. Props: autoAdvanceSec (4–10, default 6).
+//
+// While the customer has a purchase in progress (switch `account.purchase`
+// live and a case from GET /onboarding/me), the carousel gives way to one
+// journey slide (board "B · Home · v3 · new customer (journey in progress)").
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import Animated, {
@@ -23,7 +27,9 @@ import {trackEvent} from '@services/analytics';
 import {useHomeChrome} from '../components/HomeChrome';
 import {SlideMedia} from '../components/SlideMedia';
 import {Seal} from '../components/Seal';
-import {useHomeNav} from '../hooks';
+import {useHomeNav, useProperties} from '../hooks';
+import {findProperty} from '../logic';
+import {useJourney} from '@features/journey';
 
 const HERO_H = 458; // `.anx` height, header included (470 on the board; header moved up 12)
 const BLEED = 140; // the art runs on under the next section and fades out
@@ -88,10 +94,10 @@ function Pulse({color}) {
 }
 
 /** `.anxnext`: next button with the progress ring that times the slide. */
-function NextButton({progress, color, onPress}) {
+function NextButton({progress, color, onPress, label = 'Next announcement'}) {
   const props = useAnimatedProps(() => ({strokeDashoffset: RING_C * (1 - progress.value)}));
   return (
-    <PressScale to={0.9} onPress={onPress} accessibilityRole="button" accessibilityLabel="Next announcement" style={styles.next}>
+    <PressScale to={0.9} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.next}>
       <Svg width={48} height={48} style={StyleSheet.absoluteFill}>
         <Circle cx={24} cy={24} r={RING_R} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth={2} />
         <ACircle
@@ -112,7 +118,143 @@ function NextButton({progress, color, onPress}) {
   );
 }
 
-export function AnnouncementsSection({props, onTap}) {
+// Longest Home waits (first launch only) to learn whether to show the journey
+// before it falls back to the announcements.
+const HOLD_MS = 1500;
+
+export function AnnouncementsSection(p) {
+  const {hero, settled} = useJourney({whenLive: true});
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (settled) {
+      return;
+    }
+    const t = setTimeout(() => setWaited(true), HOLD_MS);
+    return () => clearTimeout(t);
+  }, [settled]);
+  if (hero) {
+    return <JourneyHero hero={hero} />;
+  }
+  // Not known yet: keep the header's space empty rather than showing the
+  // announcements and then swapping them for the journey.
+  return settled || waited ? <AnnouncementsCarousel {...p} /> : <HeroHold />;
+}
+
+/** The header area, empty, while Home finds out what goes in it. */
+function HeroHold() {
+  const {setHero, topInset} = useHomeChrome();
+  useEffect(() => {
+    setHero(true);
+    return () => setHero(false);
+  }, [setHero]);
+  return <View style={[styles.anx, {height: HERO_H + topInset}]} />;
+}
+
+/** `.jsteps i`: one step bar; the current one pulses periwinkle. */
+function StepBar({kind}) {
+  const reduced = useReducedMotion();
+  const v = useSharedValue(1);
+  useEffect(() => {
+    if (kind === 'now' && !reduced) {
+      v.value = withRepeat(withTiming(0.35, {duration: 800, easing: E.ease}), -1, true);
+    }
+    return () => cancelAnimation(v);
+  }, [kind, reduced, v]);
+  const a = useAnimatedStyle(() => ({opacity: v.value}));
+  return (
+    <View style={styles.seg}>
+      {kind === 'done' ? <View style={[StyleSheet.absoluteFill, styles.segDone]} /> : null}
+      {kind === 'now' ? <Animated.View style={[StyleSheet.absoluteFill, styles.segNow, a]} /> : null}
+    </View>
+  );
+}
+
+/** The journey slide: one case, its next step and what to do about it. */
+function JourneyHero({hero}) {
+  const {setHero, topInset} = useHomeChrome();
+  const {navigate} = useHomeNav();
+  const {all, forSale} = useProperties();
+  const progress = useSharedValue(hero.progress);
+
+  useEffect(() => {
+    setHero(true);
+    return () => setHero(false);
+  }, [setHero]);
+  useEffect(() => {
+    progress.value = withTiming(hero.progress, {duration: 900, easing: E.out});
+  }, [hero.progress, progress]);
+
+  // The property's own photo, from the listing Home already loads.
+  const image = useMemo(() => {
+    const list = [...all, ...forSale];
+    const p = (hero.propertyId && list.find(x => x?._id === hero.propertyId)) || findProperty(list, hero.title) || findProperty(list, hero.title.replace(/^fracspace\s+/i, ''));
+    const url = p?.image?.Image1;
+    return typeof url === 'string' && url ? {type: 'image', url, fallbackImage: null, focalPoint: null} : null;
+  }, [all, forSale, hero.propertyId, hero.title]);
+
+  const open = () => navigate(hero.open.name, hero.open.params);
+  const onCta = () => {
+    trackEvent('journey_home_cta_tap', {step: hero.current, target: hero.cta.to.name});
+    navigate(hero.cta.to.name, hero.cta.to.params);
+  };
+  const amber = colors.goldDeep;
+
+  return (
+    <View style={[styles.anx, {height: HERO_H + topInset}]} accessibilityLabel="Your purchase">
+      <ViewportGate style={[styles.media, {bottom: -BLEED}]}>
+        {image ? <SlideMedia media={image} motion="ken-burns" active durationMs={12000} /> : null}
+        <LinearGradient colors={SHADE.dark.colors} locations={SHADE_AT} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      </ViewportGate>
+
+      <View style={styles.copy} pointerEvents="box-none">
+        <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${hero.title}. ${hero.meta}. Next: ${hero.nextLabel}`} style={styles.jbody}>
+          <Animated.View entering={enterUp(0, {dy: 16, duration: 900})} style={styles.text}>
+            <View style={styles.kicker}>
+              <Pulse color={amber} />
+              <Text style={[styles.kickerText, {color: SHADE.dark.text}]} numberOfLines={1}>
+                {hero.kicker}
+              </Text>
+            </View>
+            <Text style={[styles.title, {color: SHADE.dark.text}]} numberOfLines={2}>
+              {hero.title}
+            </Text>
+            <Text style={[styles.sub, {color: SHADE.dark.sub}]} numberOfLines={3}>
+              {hero.meta}
+            </Text>
+          </Animated.View>
+          <View style={styles.jnowWrap}>
+            <Text style={styles.jnow} numberOfLines={1}>
+              {'Next · '}
+              <Text style={styles.jnowB}>{hero.nextLabel}</Text>
+            </Text>
+            <View style={styles.segs}>
+              {hero.segs.map((k, i) => (
+                <StepBar key={i} kind={k} />
+              ))}
+            </View>
+          </View>
+        </Pressable>
+        <View style={styles.foot}>
+          <PressScale to={0.95} onPress={onCta} accessibilityRole="button" style={styles.cta}>
+            <Text style={styles.ctaText} numberOfLines={1}>
+              {hero.cta.label}
+            </Text>
+            <Icon name="arrowRight" size={16} color={colors.onInk} />
+          </PressScale>
+          <View style={styles.pager}>
+            <Text style={styles.count}>
+              <Text style={[styles.countNow, {color: colors.white}]}>{String(hero.current).padStart(2, '0')}</Text>
+              {`/ ${String(hero.total).padStart(2, '0')}`}
+            </Text>
+            <NextButton progress={progress} color={colors.white} onPress={open} label="Open my purchase" />
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function AnnouncementsCarousel({props, onTap}) {
   const {slides, version} = useAnnouncements();
   const {setHero, topInset, focused} = useHomeChrome();
   const {go} = useHomeNav();
@@ -321,6 +463,14 @@ const styles = StyleSheet.create({
   },
   noShadow: {textShadowRadius: 0},
   sub: {fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, maxWidth: 310},
+  jbody: {gap: 14},
+  jnowWrap: {gap: 8},
+  jnow: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: ls(0.14, 10), textTransform: 'uppercase', color: 'rgba(255,255,255,0.82)'},
+  jnowB: {fontFamily: fonts.extrabold, fontSize: 10, color: colors.white, letterSpacing: ls(0.06, 10)},
+  segs: {flexDirection: 'row', gap: 6, marginTop: 2},
+  seg: {flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden'},
+  segDone: {backgroundColor: colors.white},
+  segNow: {backgroundColor: colors.periwinkle},
   foot: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12},
   cta: {
     flexDirection: 'row',

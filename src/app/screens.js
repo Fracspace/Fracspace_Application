@@ -19,6 +19,7 @@ import {AltairaScreen} from '@features/altaira';
 import {KycScreen} from '@features/kyc';
 import {PassportScreen} from '@features/passport';
 import {ListPropertyScreen} from '@features/listproperty';
+import {MyPurchaseScreen, PurchaseBankScreen, PurchasePayScreen, PurchaseReceiptScreen, PurchaseResultScreen} from '@features/journey';
 import {NEW_UI} from './config';
 
 /**
@@ -81,6 +82,12 @@ export const NEW_ROUTES = NEW_UI
       {name: 'Kyc', component: withProviders(KycScreen)}, // e-KYC from Profile (the Wallet tab hosts it for unverified users)
       {name: 'Passport', component: withProviders(PassportScreen)}, // Co-own Passport (Home's fracspace://passport, Portfolio's passport card)
       {name: 'ListProperty', component: withProviders(ListPropertyScreen)}, // List a Property, from Profile's card
+      // Customer journey (My purchase). Entry points come in step 3; for now fracspace://purchase.
+      {name: 'MyPurchase', component: withProviders(MyPurchaseScreen)}, // params {caseId?}
+      {name: 'PurchasePay', component: withProviders(PurchasePayScreen)}, // params {caseId}
+      {name: 'PurchaseBank', component: withProviders(PurchaseBankScreen)}, // params {caseId}
+      {name: 'PurchaseReceipt', component: withProviders(PurchaseReceiptScreen)}, // params {caseId}
+      {name: 'PurchaseResult', component: withProviders(PurchaseResultScreen)}, // params {caseId, amount, reference, mode}
     ]
   : [];
 

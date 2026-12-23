@@ -1,0 +1,477 @@
+// Pure rules for the customer journey (My purchase). Contract: "Customer
+// journey API: React Native integration guide" (Stage 0 and Stage 1).
+//
+// Rules from the guide: never invent a field or status; show labels and
+// messages as sent; ignore unknown enum values; money is rupees as numbers.
+import {inr} from '@utils/money';
+
+export const PURCHASE_FLAG = 'account.purchase';
+const DEFAULT_REFRESH_MS = 300 * 1000;
+
+// ---- Stage 0: GET /app/flags ------------------------------------------------
+
+/** `account.purchase` from /app/flags `data`: 'live' or 'hidden' (anything else is hidden). */
+export const purchaseFlagOf = data => (data?.flags?.[PURCHASE_FLAG] === 'live' ? 'live' : 'hidden');
+
+/**
+ * When to read /app/flags again (ms): refreshAfterSec, or sooner when the
+ * server's nextChangeAt is due (timed on the server's clock, plus a second).
+ */
+export function nextFlagsDelay(data) {
+  const every = Number(data?.refreshAfterSec) > 0 ? Number(data.refreshAfterSec) * 1000 : DEFAULT_REFRESH_MS;
+  const due = Date.parse(data?.nextChangeAt) - Date.parse(data?.serverTime);
+  return due > 0 && due < every ? due + 1000 : every;
+}
+
+// ---- Stage 1: GET /onboarding/me --------------------------------------------
+
+const STEP_STATES = ['done', 'in_progress', 'waiting', 'locked'];
+const PAYMENT_STATUSES = ['verified', 'pending_verification']; // link_active is never listed: that is payNow
+const DIRECTIONS = ['in', 'refund'];
+
+const str = v => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+const bool = v => v === true;
+const time = v => (str(v) && Number.isFinite(Date.parse(v)) ? v : null);
+const httpsUrl = v => (str(v) && /^https:\/\//i.test(v.trim()) ? v.trim() : null);
+
+function cleanSteps(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(s => s && str(s.label))
+    .map(s => ({
+      key: str(s.key),
+      label: str(s.label),
+      detail: str(s.detail),
+      // An unknown state is drawn like `waiting` (a plain open dot).
+      state: STEP_STATES.includes(s.state) ? s.state : 'waiting',
+    }));
+}
+
+function cleanPayments(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(p => p && PAYMENT_STATUSES.includes(p.status) && DIRECTIONS.includes(p.direction) && num(p.amount) != null)
+    .map(p => ({
+      id: str(p.id) || `${p.at}-${p.amount}`,
+      direction: p.direction,
+      amount: num(p.amount),
+      mode: str(p.mode),
+      modeLabel: str(p.modeLabel) || null,
+      status: p.status,
+      receiptNo: str(p.receiptNo),
+      reference: str(p.reference),
+      at: time(p.at),
+    }));
+}
+
+function cleanBank(b) {
+  if (!b || typeof b !== 'object') {
+    return null;
+  }
+  const out = {
+    accountName: str(b.accountName),
+    accountNumber: str(b.accountNumber),
+    ifsc: str(b.ifsc),
+    bankName: str(b.bankName),
+    branch: str(b.branch),
+    upiId: str(b.upiId),
+  };
+  // Nothing to pay into without an account number or a UPI id.
+  return out.accountNumber || out.upiId ? out : null;
+}
+
+/**
+ * One case from /onboarding/me → the fields the screens draw, or null when it
+ * can't be drawn (no id). Unknown statuses keep their statusLabel; only
+ * `open` allows paying.
+ */
+export function cleanCase(c, now = Date.now()) {
+  if (!c || !str(c.id)) {
+    return null;
+  }
+  const m = c.money || {};
+  const d = c.deal || {};
+  const pn = c.payNow;
+  const payUrl = httpsUrl(pn?.url);
+  const payExpires = time(pn?.expiresAt);
+  // The server drops payNow at expiresAt; a copy read just before must not
+  // offer a dead link either.
+  const payNow = payUrl && num(pn.amount) > 0 && !(payExpires && Date.parse(payExpires) <= now) ? {url: payUrl, amount: num(pn.amount), expiresAt: payExpires} : null;
+  const np = c.nextPayment;
+  const nextPayment = np && (time(np.date) || num(np.amount) > 0) ? {date: time(np.date), amount: num(np.amount) > 0 ? num(np.amount) : null} : null;
+  return {
+    id: str(c.id),
+    caseNo: str(c.caseNo),
+    status: str(c.status),
+    statusLabel: str(c.statusLabel),
+    property: {propertyId: str(c.property?.propertyId), name: str(c.property?.name), location: str(c.property?.location)},
+    deal: {fractions: num(d.fractions), totalPrice: num(d.totalPrice), bookingAmount: num(d.bookingAmount)},
+    money: {
+      paid: num(m.paid) ?? 0,
+      beingVerified: num(m.beingVerified) ?? 0,
+      balance: num(m.balance),
+      paidPercent: Math.max(0, Math.min(100, num(m.paidPercent) ?? 0)),
+      bookingPaid: bool(m.bookingPaid),
+      fullyPaid: bool(m.fullyPaid),
+    },
+    nextPayment,
+    payNow,
+    bankTransfer: cleanBank(c.bankTransfer),
+    kyc: c.kyc && str(c.kyc.label) ? {status: str(c.kyc.status), label: str(c.kyc.label), verified: bool(c.kyc.verified)} : null,
+    steps: cleanSteps(c.steps),
+    payments: cleanPayments(c.payments),
+    freeCancellationUntil: time(c.freeCancellationUntil),
+  };
+}
+
+/** GET /onboarding/me `data` → {hasCase, cases}. Anything unreadable is "no case". */
+export function cleanOnboarding(data, now = Date.now()) {
+  const cases = (Array.isArray(data?.cases) ? data.cases : []).map(c => cleanCase(c, now)).filter(Boolean);
+  return {hasCase: data?.hasCase === true && cases.length > 0, cases};
+}
+
+/** KYC the customer can still act on (not under review, not rejected, not verified). */
+export const kycTodo = c => !!c?.kyc && !c.kyc.verified && (c.kyc.status === 'not_started' || c.kyc.status === 'in_progress');
+
+/**
+ * What a case allows right now (guide: paying only while `open`).
+ * `confirming`: the customer just came back from the PayU page; the link can
+ * still be in the answer for ~5 minutes, so it isn't offered again
+ * (guide: "don't tell them to pay again").
+ */
+export function caseActions(c, {confirming = false} = {}) {
+  const open = c?.status === 'open';
+  const due = open && !c.money.fullyPaid;
+  return {
+    open,
+    paused: c?.status === 'on_hold',
+    payOnline: due && !!c.payNow && !confirming,
+    bankTransfer: due && !!c.bankTransfer,
+    canPay: due && ((!!c.payNow && !confirming) || !!c.bankTransfer),
+  };
+}
+
+/**
+ * For other screens (Home card, Profile row in step 3): one line per case.
+ * `visible` is false unless the switch is live and there is a case.
+ */
+export function journeySummary(flag, onboarding) {
+  const cases = flag === 'live' && onboarding?.hasCase ? onboarding.cases : [];
+  return {
+    visible: cases.length > 0,
+    cases: cases.map(c => ({
+      id: c.id,
+      caseNo: c.caseNo,
+      propertyName: c.property.name,
+      statusLabel: c.statusLabel,
+      paidPercent: c.money.paidPercent,
+      paid: c.money.paid,
+      balance: c.money.balance,
+      canPay: caseActions(c).canPay,
+    })),
+  };
+}
+
+// ---- Home hero (board "B · Home · v3 · new customer (journey in progress)") ----
+
+// The line after the deal, by the next step's key. Steps the app can't name
+// get none.
+export const HERO_TEXT = {
+  booking: 'Pay the booking amount to reserve your fraction.',
+  payment: 'Booking confirmed. Pay the balance to own your fraction in full.',
+  kyc: 'Paid in full. Finish a 3-minute KYC to get your ownership documents.',
+  kycNotPaid: 'Finish a 3-minute KYC to get your ownership documents.',
+  kycWaiting: label => `Paid in full. KYC: ${label}.`,
+  confirming: 'We’ll confirm your payment in a few minutes.',
+  documents: 'Paid in full and KYC verified. Your ownership documents are being prepared.',
+  ownership: 'Your fraction is being added to your portfolio.',
+  verifying: amount => `${amount} is being verified. We’ll update this once it’s confirmed.`,
+  paused: 'This purchase is paused. Please contact your sales executive.',
+  view: 'View my purchase',
+  makePayment: 'Make a payment',
+  pay: amount => `Pay ${amount}`,
+  kycCta: 'Complete KYC',
+};
+
+/**
+ * The Home hero for one case, or null when there is nothing to show (no
+ * steps, or every step done: Home goes back to the announcements).
+ * `cta.to` is {name, params} for navigation.
+ */
+export function journeyHero(c, {confirming = false} = {}) {
+  if (!c || !c.steps.length || c.status === 'completed') {
+    return null;
+  }
+  const at = c.steps.findIndex(s => s.state !== 'done');
+  if (at < 0) {
+    return null;
+  }
+  const next = c.steps[at];
+  const a = caseActions(c, {confirming});
+  const purchase = {name: 'MyPurchase', params: {caseId: c.id}};
+  const pay = {name: 'PurchasePay', params: {caseId: c.id}};
+  const money_ = next.key === 'booking' || next.key === 'payment';
+  const verifying = money_ && c.money.beingVerified > 0;
+
+  let line = HERO_TEXT[next.key] || null;
+  if (next.key === 'kyc' && !kycTodo(c) && c.kyc?.label) {
+    line = HERO_TEXT.kycWaiting(c.kyc.label); // under review / not approved: nothing to finish
+  } else if (next.key === 'kyc' && !c.money.fullyPaid) {
+    line = HERO_TEXT.kycNotPaid;
+  }
+  let cta = {label: HERO_TEXT.view, to: purchase};
+  if (a.paused) {
+    line = HERO_TEXT.paused;
+  } else if (money_ && confirming) {
+    line = HERO_TEXT.confirming;
+  } else if (verifying) {
+    line = HERO_TEXT.verifying(money(c.money.beingVerified));
+  } else if (money_ && a.payOnline) {
+    cta = {label: HERO_TEXT.pay(money(c.payNow.amount)), to: pay};
+  } else if (money_ && a.canPay) {
+    cta = {label: HERO_TEXT.makePayment, to: pay};
+  } else if (next.key === 'kyc' && kycTodo(c)) {
+    cta = {label: HERO_TEXT.kycCta, to: {name: 'Kyc'}};
+  }
+
+  const done = c.steps.filter(s => s.state === 'done').length;
+  return {
+    caseId: c.id,
+    propertyId: c.property.propertyId,
+    kicker: c.caseNo ? `Your purchase · ${c.caseNo}` : 'Your purchase',
+    title: c.property.name || '',
+    meta: [dealLine(c), line].filter(Boolean).join('. ').replace(/\.\./g, '.'),
+    nextLabel: next.label,
+    segs: c.steps.map((s, k) => (s.state === 'done' ? 'done' : k === at ? 'now' : '')),
+    current: at + 1,
+    total: c.steps.length,
+    progress: done / c.steps.length,
+    paused: a.paused,
+    cta,
+    open: purchase,
+  };
+}
+
+/** The case Home shows: the newest one that still has a step to go. */
+export const heroCase = (cases, isConfirming = () => false) =>
+  (cases || []).map(c => journeyHero(c, {confirming: isConfirming(c)})).find(Boolean) || null;
+
+// ---- Formatting ---------------------------------------------------------------
+
+/** ₹6,00,000, or ₹1,234.50 when the amount has paise. */
+export const money = v => {
+  const n = num(v);
+  if (n == null) {
+    return '';
+  }
+  return inr(n, {paise: Math.round(n * 100) % 100 !== 0});
+};
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "23 Dec" (this year) or "23 Dec 2027", in the phone's time zone. */
+export function dayLabel(iso, now = new Date()) {
+  const d = new Date(iso);
+  if (!iso || !Number.isFinite(d.getTime())) {
+    return '';
+  }
+  const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return d.getFullYear() === now.getFullYear() ? day : `${day} ${d.getFullYear()}`;
+}
+
+/** "23 Dec, 11:52 am". */
+export function dayTimeLabel(iso, now = new Date()) {
+  const day = dayLabel(iso, now);
+  if (!day) {
+    return '';
+  }
+  const d = new Date(iso);
+  const h = d.getHours();
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${day}, ${h % 12 || 12}:${mm} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** "1 fraction · Hyderabad · ₹10,00,000" (parts that are missing are left out). */
+export function dealLine(c) {
+  const f = c?.deal?.fractions;
+  return [f != null ? `${f} ${f === 1 ? 'fraction' : 'fractions'}` : null, c?.property?.location, c?.deal?.totalPrice != null ? money(c.deal.totalPrice) : null]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Second line of a payment row: date, then receipt no. or the reference. */
+export function paymentSub(p) {
+  return [dayLabel(p.at), p.receiptNo || p.reference].filter(Boolean).join(' · ');
+}
+
+// ---- PayU page ---------------------------------------------------------------
+
+/**
+ * Android `intent://…#Intent;scheme=upi;package=…;end` → `upi://…`: React
+ * Native's Linking can't open intent URLs, but the phone opens the plain
+ * scheme in the chosen UPI app. Anything else passes through.
+ */
+export function appUrl(url) {
+  const m = /^intent:\/\/([^#]*)#Intent;(.*)$/i.exec(url || '');
+  const scheme = m && /(?:^|;)scheme=([a-z][a-z0-9+.-]*)/i.exec(m[2]);
+  return scheme ? `${scheme[1]}://${m[1]}` : url;
+}
+
+// ---- POST /onboarding/me/payments -------------------------------------------
+
+export const TRANSFER_MODES = ['bank_transfer', 'upi', 'cheque'];
+export const RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
+const RECEIPT_TYPES = {pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp'};
+const extOf = s => (/\.([a-z0-9]+)(?:[?#].*)?$/i.exec(s || '') || [])[1]?.toLowerCase();
+
+/** 'YYYY-MM-DD' of a Date in the phone's time zone. */
+export const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const IST_MS = 5.5 * 3600 * 1000;
+
+/**
+ * The latest "paid on" date, 'YYYY-MM-DD': today on the phone or today in
+ * India, whichever is later. A customer abroad (behind India) can pay on a
+ * date their own calendar hasn't reached; the bank statement shows India's.
+ */
+export function latestPaidOn(now = new Date()) {
+  const t = now instanceof Date ? now.getTime() : now;
+  const ist = new Date(t + IST_MS);
+  const india = `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-${String(ist.getUTCDate()).padStart(2, '0')}`;
+  const local = ymd(new Date(t));
+  return india > local ? india : local;
+}
+
+/** latestPaidOn as a local Date (noon), for the date picker's maximum. */
+export function latestPaidOnDate(now = new Date()) {
+  const [y, m, d] = latestPaidOn(now).split('-').map(Number);
+  return new Date(y, m - 1, d, 12);
+}
+
+/** "1,50,000" / "150000.5" → 150000.5, or null. */
+export function parseAmount(text) {
+  let s = String(text ?? '').replace(/[₹\s]/g, '');
+  // A comma before the last 1–2 digits is a decimal comma (phones set to a
+  // European locale show "," on the decimal pad); Indian grouping always ends
+  // in three digits ("1,00,000").
+  if (!s.includes('.') && /,\d{1,2}$/.test(s)) {
+    s = s.replace(/,(\d{1,2})$/, '.$1');
+  }
+  s = s.replace(/,/g, '');
+  return /^\d+(\.\d{1,2})?$/.test(s) ? Number(s) : null;
+}
+
+/** Letters and digits only: the server's count for the 6-character rule. */
+export const referenceCore = v => String(v ?? '').replace(/[^a-z0-9]/gi, '');
+
+/**
+ * A picked file (document picker {uri, name, type, size} or image picker
+ * {uri, fileName, type, fileSize}) → {file} for FormData, or {error} in the
+ * server's own wording (bad_file_type / bad_upload).
+ */
+export function receiptFile(picked) {
+  if (!picked?.uri) {
+    return {error: 'Attach the receipt or a screenshot of the transfer'};
+  }
+  const name = picked.name || picked.fileName || '';
+  const ext = extOf(name) || extOf(picked.uri);
+  const declared = String(picked.type || '').toLowerCase().replace('image/jpg', 'image/jpeg');
+  const type = Object.values(RECEIPT_TYPES).includes(declared) ? declared : RECEIPT_TYPES[ext];
+  if (!type) {
+    return {error: 'Upload a PDF, JPG, PNG or WebP'};
+  }
+  const size = picked.size ?? picked.fileSize;
+  if (size > RECEIPT_MAX_BYTES) {
+    return {error: 'The receipt must be under 10 MB'};
+  }
+  const want = Object.keys(RECEIPT_TYPES).find(k => RECEIPT_TYPES[k] === type);
+  const fileName = name && RECEIPT_TYPES[extOf(name)] === type ? name : `receipt.${want}`;
+  return {file: {uri: picked.uri, type, name: fileName}};
+}
+
+/**
+ * Checks the transfer form before anything is uploaded. Returns {} when it
+ * can go, else field → message. Wording is the server's for the same code.
+ * `balance` is the case's money.balance; `today` the phone's date.
+ */
+export function validateTransfer({amount, mode, reference, paidOn, picked}, {balance, today = new Date()}) {
+  const errors = {};
+  const n = parseAmount(amount);
+  if (n == null || n < 1) {
+    errors.amount = 'Enter the amount you paid';
+  } else if (balance != null && n > balance) {
+    errors.amount = `That’s more than is left to pay on this purchase (${money(balance)}). Please check the amount. If you paid more, contact your sales executive.`;
+  }
+  if (!TRANSFER_MODES.includes(mode)) {
+    errors.mode = 'How did you pay: bank transfer, UPI or cheque?';
+  }
+  if (referenceCore(reference).length < 6) {
+    errors.reference = mode === 'cheque' ? 'Enter the cheque number' : 'Enter the UTR / transaction reference from your bank (at least 6 characters)';
+  }
+  if (!(paidOn instanceof Date) || !Number.isFinite(paidOn.getTime()) || ymd(paidOn) > latestPaidOn(today)) {
+    errors.paidOn = 'Enter the date it was paid';
+  }
+  const f = receiptFile(picked);
+  if (f.error) {
+    errors.file = f.error;
+  }
+  return errors;
+}
+
+/** The multipart fields, in the guide's names. */
+export function transferFields({caseId, amount, mode, reference, paidOn, payerName, picked}) {
+  const fields = {
+    caseId,
+    amount: String(parseAmount(amount)),
+    mode,
+    reference: String(reference).trim(),
+    paidOn: ymd(paidOn),
+  };
+  const payer = String(payerName ?? '').trim();
+  if (payer) {
+    fields.payerName = payer;
+  }
+  return {fields, file: receiptFile(picked).file};
+}
+
+/**
+ * A 401 that means the login is gone ("Access denied. No token provided",
+ * "Invalid token.", "Sign in again"): the customer logs in again. The guide's
+ * one other 401, "Unauthorized", is a wrong x-api-key, an app bug: logging
+ * out wouldn't help.
+ */
+export const sessionGone = e => e?.status === 401 && e?.message !== 'Unauthorized';
+
+// Which field a server error belongs under; anything else shows as a banner.
+const CODE_FIELD = {
+  invalid_amount: 'amount',
+  amount_too_high: 'amount',
+  invalid_mode: 'mode',
+  reference_required: 'reference',
+  duplicate_reference: 'reference',
+  invalid_date: 'paidOn',
+  proof_required: 'file',
+  bad_file_type: 'file',
+  bad_upload: 'file',
+};
+
+/**
+ * A failed submit → {field, message} (field null = banner). The message is
+ * always the server's; our fallbacks only cover an answer with none.
+ */
+export function transferError(e) {
+  const said = e?.message && e.message !== 'Something went wrong' ? e.message : null;
+  if (e?.status === 0) {
+    // No answer: the server may still have saved it, so look again before any retry.
+    return {field: null, message: said || 'No internet connection. Check your network and try again.', retry: true, reread: true};
+  }
+  if (e?.status === 401) {
+    return {field: null, message: said || 'Sign in again', signIn: sessionGone(e)};
+  }
+  return {
+    field: CODE_FIELD[e?.code] || null,
+    message: said || 'Something went wrong. Please try again.',
+    retry: e?.code === 'case_busy',
+    // The case changed under us (paused, gone, PayU link state): re-read it.
+    reread: ['case_not_open', 'case_not_found', 'try_again', 'amount_too_high', 'too_many_pending'].includes(e?.code),
+  };
+}

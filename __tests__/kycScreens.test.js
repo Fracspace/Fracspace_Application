@@ -143,6 +143,6 @@ it('walks PAN → Aadhaar → bank to the result', async () => {
   expect(t).toContain('XXXX XXXX 7302');
   expect(t).toContain('XXXXXX1191 · YES BANK');
   await press(tree, 'Explore properties');
-  expect(global.__nav.navigate).toHaveBeenCalledWith('HomeStack');
+  expect(global.__nav.navigate).toHaveBeenCalledWith('BottomNavigations', {screen: 'HomeStack'}); // works from the root-stack Kyc route too
   act(() => tree.unmount());
 });

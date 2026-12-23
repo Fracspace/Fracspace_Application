@@ -82,6 +82,7 @@ const linking = {
       Property: 'property/:Id/:referralCode',
       NewLogin: 'login',
       NewSigin: 'signup',
+      MyPurchase: 'purchase', // customer journey (new UI only); test entry until step 3 adds Home / Profile ones
       BottomNavigations: {
         screens: {
           HomePage: 'home',

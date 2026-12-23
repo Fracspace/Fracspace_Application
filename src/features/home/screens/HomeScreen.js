@@ -16,6 +16,7 @@ import {fetchUnreadCount} from '../api';
 import {unreadOf} from '../logic';
 import {pressStore, storiesStore} from '../stores';
 import '../sections'; // registers the Home sections
+import {refreshJourneyIfLive} from '@features/journey';
 
 // Dev builds only, until Profile (Phase 4) links to these: quick way to open
 // the new screens on a device with NEW_UI on. Never shown in release builds.
@@ -98,7 +99,7 @@ export function HomeScreen() {
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     refreshProperties();
-    Promise.allSettled([refreshLayout('home'), refreshAnnouncements(), storiesStore.refresh(), pressStore.refresh()]).finally(() => setRefreshing(false));
+    Promise.allSettled([refreshLayout('home'), refreshAnnouncements(), storiesStore.refresh(), pressStore.refresh(), refreshJourneyIfLive()]).finally(() => setRefreshing(false));
   }, [refreshProperties]);
 
   const padTop = useMemo(() => ({paddingTop: hero ? 0 : insets.top + HEADER_H}), [hero, insets.top]);
