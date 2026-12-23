@@ -83,8 +83,27 @@ describe('passportOf', () => {
     expect(stamps.map(s => s.no)).toEqual(['01 / 04', '02 / 04', '03 / 04', '04 / 04']);
     expect(stamps[0].page).toBe('01');
     expect(stamps[0].city).toBe('Hyderabad');
-    expect(stamps[3].style).toBe(STAMP_STYLES[0]);
+    expect(stamps[3].style).toBe(STAMP_STYLES[3]);
+    expect(STAMP_STYLES[16 % STAMP_STYLES.length]).toBe(STAMP_STYLES[0]);
+    expect(stamps[0].month).toBeNull(); // no installment date in the fixture
     expect(stamps[1].style.shape).toBe('ticket');
+  });
+
+  it('dates the stamp with the earliest first payment of its holdings', () => {
+    const paid = date => ({installmentDateAndAmount: [{date}]});
+    const {stamps} = passportOf({
+      verified: true,
+      ownedProperties: [owned('a', 'Abode', {totalSharesOwned: [paid('12-03-2025')]}), owned('a', 'Abode', {totalSharesOwned: [paid('2024-11-05')]})],
+    });
+    expect(stamps[0].month).toBe('NOV · 2024');
+    expect(stamps[0].monthLabel).toBe('Nov 2024');
+  });
+
+  it('stampMonth', () => {
+    const {stampMonth} = require('../src/features/passport/logic');
+    expect(stampMonth(new Date(2025, 2, 12))).toEqual({month: 'MAR · 2025', monthLabel: 'Mar 2025'});
+    expect(stampMonth(null)).toEqual({month: null, monthLabel: null});
+    expect(stampMonth(new Date('nope'))).toEqual({month: null, monthLabel: null});
   });
 
   it('merges two holdings of one property into one stamp', () => {
@@ -149,13 +168,23 @@ describe('stamp recipes (GET /app/stamps)', () => {
       tilt: 4,
       title: 'Hilltop',
       subtitle: 'Coorg · Karnataka',
+      arcText: null,
       logoUrl: 'https://cdn.example.com/logo.png',
+      logoTint: true,
+      logoKind: 'mark',
       imageUrl: null,
     });
   });
 
-  it('knows all nine shapes', () => {
-    expect(STAMP_SHAPES).toHaveLength(9);
+  it('logo options: tint unless false, kind mark unless wordmark; arc text capped', () => {
+    expect(cleanRecipe({...good, logoTint: false, logoKind: 'wordmark'})).toMatchObject({logoTint: false, logoKind: 'wordmark'});
+    expect(cleanRecipe({...good, logoTint: 'no', logoKind: 'banner'})).toMatchObject({logoTint: true, logoKind: 'mark'});
+    expect(cleanRecipe({...good, arcText: 'x'.repeat(80)}).arcText).toHaveLength(48);
+  });
+
+  it('knows the board\'s sixteen shapes', () => {
+    expect(STAMP_SHAPES).toHaveLength(16);
+    expect(new Set(STAMP_SHAPES).size).toBe(16);
     STAMP_SHAPES.forEach(shape => expect(cleanRecipe({...good, shape}).shape).toBe(shape));
   });
 
@@ -240,31 +269,5 @@ describe('stamp recipes (GET /app/stamps)', () => {
     expect(stamps[1].style.shape).toBe('shield');
     expect(stamps[1].base.style).toBe(STAMP_STYLES[1]);
     expect(stamps[1].no).toBe('02 / 02');
-  });
-});
-
-describe('inkWear (pressed-ink mask)', () => {
-  const {inkWear} = require('../src/features/passport/logic');
-  it('is the same for the same stamp and different across stamps', () => {
-    expect(inkWear('p1')).toEqual(inkWear('p1'));
-    expect(inkWear('p1')).not.toEqual(inkWear('p2'));
-  });
-  it('stays inside the 100×100 stamp, with small holes and partial patches', () => {
-    const w = inkWear('abc');
-    expect(w.holes).toHaveLength(70);
-    w.holes.forEach(h => {
-      expect(h.x).toBeGreaterThanOrEqual(4);
-      expect(h.x).toBeLessThanOrEqual(96);
-      expect(h.r).toBeGreaterThan(0);
-      expect(h.r).toBeLessThanOrEqual(1.4);
-    });
-    w.patches.forEach(p => {
-      expect(p.a).toBeGreaterThan(0);
-      expect(p.a).toBeLessThan(0.6);
-    });
-    w.scratches.forEach(c => expect(c.d).toMatch(/^M[\d.]+ [\d.-]+L/));
-  });
-  it('copes with no seed', () => {
-    expect(inkWear(undefined).holes).toHaveLength(70);
   });
 });

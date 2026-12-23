@@ -1,4 +1,4 @@
-// "Your stamps" page of PassportV2B: earned stamps thump in (`stampIn`),
+// "Your stamps" page of PassportV2B: earned stamps (name and month under each) thump in (`stampIn`),
 // then "Invest to unlock" slots for properties the user doesn't own yet, and
 // the machine-readable strip. The board's "Coming soon" slot (Goa) has no
 // data behind it and is left out.
@@ -35,9 +35,9 @@ function EarnedStamp({stamp, index, onPress}) {
       <Text style={styles.name} numberOfLines={1}>
         {stamp.label}
       </Text>
-      {stamp.city ? (
+      {stamp.monthLabel || stamp.city ? (
         <Text style={styles.sub} numberOfLines={1}>
-          {stamp.city}
+          {stamp.monthLabel || stamp.city}
         </Text>
       ) : null}
     </PressScale>

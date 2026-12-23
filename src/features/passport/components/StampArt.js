@@ -1,217 +1,381 @@
-// A passport stamp in a 100×100 viewBox, in the style of the PassportV2B
-// board's stamps: a heavy outer frame (2.6), a fine inner frame (1), a small
-// kicker line, an icon or logo, and the name — all in one ink.
+// A passport stamp in a 100×100 viewBox, drawn like the PassportV2B board's
+// sixteen stamps: a 2.6 outer frame, a fine (often dashed) inner frame, the
+// month on top ("MAR · 2025", the holding's first payment), the property's
+// logo in the middle and its name / place below, all in one ink.
 //
-// Default stamps cycle the board's three looks (Abode's ring, Hilltop's
-// ticket, Altaira's octagon). A backend recipe (GET /app/stamps) can pick any
-// of the nine shapes, the ink, the tilt, a logo, the title and the subtitle,
-// or send a finished stamp image. The board prints a month ("JUN · 2025");
-// there is no stamp date, so that line reads "CO-OWNER" (or the recipe's
-// subtitle).
+// What each stamp shows comes from its backend recipe (GET /app/stamps):
+// shape, ink, tilt, logo (tinted to the ink unless `logoTint` is false;
+// `logoKind` "wordmark" gets the wide slot and no title, as on the board),
+// title, subtitle and the ring's arc text, or a finished stamp image.
+// Without a recipe the stamp takes the board's look for its position, a
+// small icon instead of a logo, the property's short name and its city.
 //
 // Fallbacks: when the stamp image or the logo fails to load, the property's
 // default stamp is drawn instead (`stamp.base`).
 import React, {useEffect, useState} from 'react';
 import {Image, StyleSheet, View} from 'react-native';
-import Svg, {Circle, Defs, Ellipse, G, Mask, Path, Polygon, Rect, Text as SvgText, TextPath} from 'react-native-svg';
+import Svg, {Circle, Defs, Ellipse, G, Path, Polygon, Rect, Text as SvgText, TextPath} from 'react-native-svg';
 import {fonts} from '@ui';
-import {fitFont, inkWear} from '../logic';
+import {fitFont} from '../logic';
 
 const BOLD = fonts.extrabold;
 // SVG text needs the weight too, or iOS draws the family's regular face.
 const HEAVY = '800';
-// Pressed-ink strokes (owner's pick B, 21 Dec 2026): heavier than the board's 2.6 / 1.
-const OUTER = 3.6;
-const INNER = 1.3;
+const OUT = 2.6;
+const IN = 1;
+const DASH = '3 2';
 const KICKER = 'CO-OWNER';
 
-// ---- icons (centred on x 50; cy = the icon's middle) ----
+// ---- fallback icons, drawn in a 26×26 box ----
 
-const House = ({ink, cy}) => <Path d={`M39 ${cy} 50 ${cy - 9}l11 9v10H39Z`} fill={ink} stroke={ink} strokeWidth={2} strokeLinejoin="round" />;
-const Hills = ({ink, cy}) => (
-  <>
-    <Path d={`M26 ${cy + 10} 38 ${cy - 6}l7 9 6-7 15 14Z`} fill={ink} stroke={ink} strokeWidth={2} strokeLinejoin="round" />
-    <Circle cx={66} cy={cy - 8} r={4.2} fill={ink} />
-  </>
-);
-const Waves = ({ink, cy}) => <Path d={`M30 ${cy}q5-6 10 0 5-6 10 0 5-6 10 0 5-6 10 0`} fill="none" stroke={ink} strokeWidth={2.6} strokeLinecap="round" />;
+const ICONS = {
+  house: ink => <Path d="M4 12 13 4l9 8v10H4Z" fill={ink} stroke={ink} strokeWidth={1.6} strokeLinejoin="round" />,
+  hills: ink => (
+    <>
+      <Path d="M1 22 9 9l5 7 4-5 7 11Z" fill={ink} stroke={ink} strokeWidth={1.6} strokeLinejoin="round" />
+      <Circle cx={20} cy={6} r={3.2} fill={ink} />
+    </>
+  ),
+  waves: ink => <Path d="M2 10q3-4 5.5 0t5.5 0 5.5 0 5.5 0M2 17q3-4 5.5 0t5.5 0 5.5 0 5.5 0" fill="none" stroke={ink} strokeWidth={2} strokeLinecap="round" />,
+};
 
-// ---- frames ----
+// ---- frame geometry ----
 
-const pt = (r, a) => `${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`;
+const P = (r, a) => [50 + r * Math.cos(a), 50 + r * Math.sin(a)].map(v => v.toFixed(1));
 
-/** A scalloped (postage-edge) circle: n bumps whose tips reach R. */
-function scallopPath(r, R, n) {
-  const step = (2 * Math.PI) / n;
-  const c = 2 * R - r * Math.cos(step / 2); // puts the curve's middle on R
-  let d = `M${pt(r, -Math.PI / 2)}`;
-  for (let i = 0; i < n; i++) {
-    const a0 = -Math.PI / 2 + i * step;
-    d += ` Q${pt(c, a0 + step / 2)} ${pt(r, a0 + step)}`;
-  }
-  return `${d} Z`;
+/** The Bali stamp's sunburst: n spikes between radius `inner` and `outer`. */
+const sunburst = (n, outer, inner) =>
+  Array.from({length: n * 2}, (_, i) => P(i % 2 ? inner : outer, -Math.PI / 2 + (i * Math.PI) / n).join(',')).join(' ');
+
+/** The Alleppey stamp's flower: n arcs of radius `bump` around a circle of radius r. */
+function flower(n, r, bump) {
+  const pts = Array.from({length: n + 1}, (_, i) => P(r, -Math.PI / 2 + (i * 2 * Math.PI) / n).join(' '));
+  return `M${pts[0]}${pts
+    .slice(1)
+    .map(p => ` A${bump} ${bump} 0 0 1 ${p}`)
+    .join('')}Z`;
 }
 
-const hexPoints = r =>
-  Array.from({length: 6}, (_, i) => {
-    const a = -Math.PI / 2 + (i * Math.PI) / 3;
-    return pt(r, a).replace(' ', ',');
-  }).join(' ');
+const SUN = sunburst(24, 48, 43);
+const FLOWER = flower(14, 41, 10);
 
-const SHIELD = 'M50 4 92 16v30c0 26-20 42-42 50C28 88 8 72 8 46V16Z';
-const SHIELD_IN = 'M50 11 85 21v25c0 22-16.5 35.5-35 42.5C31.5 81.5 15 68 15 46V21Z';
-const NOTCHED = 'M5 16H95V44A6 6 0 0 0 95 56V84H5V56A6 6 0 0 0 5 44Z';
+const line = {fill: 'none', strokeLinejoin: 'round'};
 
-const FRAMES = {
-  ticket: ink => (
-    <>
-      <Rect x={5} y={16} width={90} height={68} rx={10} fill="none" stroke={ink} strokeWidth={OUTER} />
-      <Rect x={10} y={21} width={80} height={58} rx={7} fill="none" stroke={ink} strokeWidth={INNER} strokeDasharray="3 2" />
-    </>
-  ),
-  'notched-ticket': ink => (
-    <>
-      <Path d={NOTCHED} fill="none" stroke={ink} strokeWidth={OUTER} strokeLinejoin="round" />
-      <Rect x={14} y={22} width={72} height={56} rx={5} fill="none" stroke={ink} strokeWidth={INNER} strokeDasharray="3 2" />
-    </>
-  ),
-  'dotted-frame': ink => (
-    <>
-      <Rect x={5} y={12} width={90} height={76} rx={6} fill="none" stroke={ink} strokeWidth={OUTER} strokeDasharray="0.01 5.4" strokeLinecap="round" />
-      <Rect x={10} y={17} width={80} height={66} rx={4} fill="none" stroke={ink} strokeWidth={INNER} />
-    </>
-  ),
-  hexagon: ink => (
-    <>
-      <Polygon points={hexPoints(47)} fill="none" stroke={ink} strokeWidth={OUTER} strokeLinejoin="round" />
-      <Polygon points={hexPoints(41)} fill="none" stroke={ink} strokeWidth={INNER} strokeLinejoin="round" />
-    </>
-  ),
-  shield: ink => (
-    <>
-      <Path d={SHIELD} fill="none" stroke={ink} strokeWidth={OUTER} strokeLinejoin="round" />
-      <Path d={SHIELD_IN} fill="none" stroke={ink} strokeWidth={INNER} strokeLinejoin="round" />
-    </>
-  ),
-  oval: ink => (
-    <>
-      <Ellipse cx={50} cy={50} rx={47} ry={37} fill="none" stroke={ink} strokeWidth={OUTER} />
-      <Ellipse cx={50} cy={50} rx={41} ry={31} fill="none" stroke={ink} strokeWidth={INNER} />
-    </>
-  ),
-  scallop: ink => (
-    <>
-      <Path d={scallopPath(44, 48, 18)} fill="none" stroke={ink} strokeWidth={OUTER} strokeLinejoin="round" />
-      <Circle cx={50} cy={50} r={38} fill="none" stroke={ink} strokeWidth={INNER} />
-    </>
-  ),
+/**
+ * Per shape: the frame, and where things go.
+ *   date: [y, size, width]       top line (month, or CO-OWNER)
+ *   mark / word: [x, y, w, h]    logo slot for a mark / a wordmark (or the icon)
+ *   title: [y, size, width]      name (marks only); `solo` = its y when there's no sub
+ *   sub: [y, size, width]        place under the title; `subWord` = its y under a wordmark
+ *   noSub: no room for a place; titleAlways: the title shows under a wordmark too
+ */
+const SHAPES = {
+  ticket: {
+    frame: ink => (
+      <>
+        <Rect x={5} y={16} width={90} height={68} rx={10} {...line} stroke={ink} strokeWidth={OUT} />
+        <Rect x={10} y={21} width={80} height={58} rx={7} {...line} stroke={ink} strokeWidth={IN} strokeDasharray={DASH} />
+      </>
+    ),
+    date: [33, 6.5, 66],
+    mark: [37, 37, 26, 24],
+    word: [17, 39, 66, 19],
+    title: [68, 9, 70],
+    solo: 72,
+    sub: [75.5, 5, 66],
+    subWord: 70,
+    icon: 'hills',
+  },
+  octagon: {
+    frame: ink => (
+      <>
+        <Polygon points="32,4 68,4 96,32 96,68 68,96 32,96 4,68 4,32" {...line} stroke={ink} strokeWidth={OUT} />
+        <Polygon points="34,10 66,10 90,34 90,66 66,90 34,90 10,66 10,34" {...line} stroke={ink} strokeWidth={IN} />
+      </>
+    ),
+    date: [30, 6.5, 46],
+    mark: [36, 33, 28, 28],
+    word: [20, 38, 60, 18],
+    title: [71, 8, 60],
+    sub: [80, 6, 48],
+    subWord: 70,
+    icon: 'waves',
+  },
+  sunburst: {
+    frame: ink => (
+      <>
+        <Polygon points={SUN} {...line} stroke={ink} strokeWidth={2.2} />
+        <Circle cx={50} cy={50} r={38} fill="none" stroke={ink} strokeWidth={IN} />
+      </>
+    ),
+    date: [30, 6.5, 46],
+    mark: [37, 34, 26, 25],
+    word: [26, 36, 48, 21],
+    title: [70, 9, 50],
+    sub: [78, 5.5, 44],
+    subWord: 70,
+    icon: 'waves',
+  },
+  hexagon: {
+    frame: ink => (
+      <>
+        <Polygon points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5" {...line} stroke={ink} strokeWidth={OUT} />
+        <Polygon points="50,9 86,29.5 86,70.5 50,91 14,70.5 14,29.5" {...line} stroke={ink} strokeWidth={IN} strokeDasharray={DASH} />
+      </>
+    ),
+    date: [25, 6.5, 40],
+    mark: [34, 29, 32, 32],
+    word: [20, 37, 60, 18],
+    title: [71, 8.5, 56],
+    sub: [79, 5.5, 44],
+    subWord: 69,
+    icon: 'house',
+  },
+  'notched-ticket': {
+    frame: ink => (
+      <>
+        <Path d="M4 18H96V44A6 6 0 0 0 96 56V82H4V56A6 6 0 0 0 4 44Z" {...line} stroke={ink} strokeWidth={OUT} />
+        <Path d="M10 24H90V78H10Z" {...line} stroke={ink} strokeWidth={IN} strokeDasharray="1 2.4" />
+      </>
+    ),
+    date: [33, 6.5, 66],
+    mark: [37, 37, 26, 24],
+    word: [17, 39, 66, 19],
+    title: [68, 8.5, 70],
+    solo: 71,
+    sub: [75, 5.2, 70],
+    subWord: 70,
+    icon: 'hills',
+  },
+  shield: {
+    frame: ink => (
+      <>
+        <Path d="M50 3 93 15V50C93 74 73 90 50 97 27 90 7 74 7 50V15Z" {...line} stroke={ink} strokeWidth={OUT} />
+        <Path d="M50 9 87 19V50C87 70 70 84 50 91 30 84 13 70 13 50V19Z" {...line} stroke={ink} strokeWidth={IN} />
+      </>
+    ),
+    date: [30, 6.5, 56],
+    mark: [37, 35, 26, 24],
+    word: [21, 37, 58, 18],
+    title: [68, 8, 52],
+    sub: [76, 5.5, 40],
+    subWord: 68,
+    icon: 'house',
+  },
+  'dotted-frame': {
+    frame: ink => (
+      <>
+        <Rect x={12} y={5} width={76} height={90} rx={2} fill="none" stroke={ink} strokeWidth={4.5} strokeLinecap="round" strokeDasharray="0 6.2" />
+        <Rect x={18} y={11} width={64} height={78} rx={3} fill="none" stroke={ink} strokeWidth={1.2} />
+      </>
+    ),
+    date: [24, 6, 56],
+    mark: [36, 32, 28, 28],
+    word: [21, 35, 58, 22],
+    title: [72, 8, 58],
+    sub: [80, 5, 58],
+    subWord: 74,
+    icon: 'hills',
+  },
+  oval: {
+    frame: ink => (
+      <>
+        <Ellipse cx={50} cy={50} rx={47} ry={36} fill="none" stroke={ink} strokeWidth={OUT} />
+        <Ellipse cx={50} cy={50} rx={41} ry={30} fill="none" stroke={ink} strokeWidth={IN} strokeDasharray={DASH} />
+      </>
+    ),
+    date: [30, 6, 50],
+    mark: [39, 34, 22, 21],
+    word: [25, 35, 50, 19],
+    title: [63, 7.5, 60],
+    sub: [70, 5, 46],
+    subWord: 66,
+    icon: 'waves',
+  },
+  arch: {
+    frame: ink => (
+      <>
+        <Path d="M8 95V46A42 42 0 0 1 92 46V95Z" {...line} stroke={ink} strokeWidth={OUT} />
+        <Path d="M14 89V46A36 36 0 0 1 86 46V89Z" {...line} stroke={ink} strokeWidth={IN} />
+        <Path d="M14 80H86" stroke={ink} strokeWidth={IN} strokeDasharray="2 2" />
+      </>
+    ),
+    date: [32, 6, 50],
+    mark: [37, 38, 26, 26],
+    word: [17, 44, 66, 15],
+    title: [74, 7.5, 66],
+    sub: [86.5, 5, 64],
+    subWord: 73,
+    icon: 'house',
+  },
+  scallop: {
+    frame: ink => (
+      <>
+        <Path d={FLOWER} {...line} stroke={ink} strokeWidth={2.4} />
+        <Circle cx={50} cy={50} r={35} fill="none" stroke={ink} strokeWidth={IN} />
+      </>
+    ),
+    date: [31, 6, 46],
+    mark: [38, 36, 24, 23],
+    word: [21, 41, 58, 15],
+    title: [66, 7.5, 54],
+    sub: [73, 5, 42],
+    subWord: 67,
+    icon: 'waves',
+  },
+  diamond: {
+    frame: ink => (
+      <>
+        <Polygon points="50,2 98,50 50,98 2,50" {...line} stroke={ink} strokeWidth={OUT} />
+        <Polygon points="50,9 91,50 50,91 9,50" {...line} stroke={ink} strokeWidth={IN} strokeDasharray={DASH} />
+      </>
+    ),
+    date: [31, 5.5, 36],
+    mark: [39, 37, 22, 22],
+    word: [28, 38, 44, 20],
+    title: [67, 6.5, 44],
+    sub: [74, 4.8, 30],
+    subWord: 68,
+    icon: 'house',
+  },
+  ribbon: {
+    frame: ink => (
+      <>
+        <Path d="M2 24H98L89 50 98 76H2L11 50Z" {...line} stroke={ink} strokeWidth={OUT} />
+        <Path d="M13 30H87L80 50 87 70H13L20 50Z" {...line} stroke={ink} strokeWidth={IN} strokeDasharray={DASH} />
+      </>
+    ),
+    date: [40, 5.5, 60],
+    mark: [43, 42, 14, 13],
+    word: [22, 44.5, 56, 9.5],
+    title: [63, 6, 60],
+    subWord: 63,
+    noSub: true,
+    icon: 'waves',
+  },
+  'rounded-square': {
+    frame: ink => (
+      <>
+        <Rect x={4} y={4} width={92} height={92} rx={28} fill="none" stroke={ink} strokeWidth={OUT} />
+        <Rect x={10} y={10} width={80} height={80} rx={23} fill="none" stroke={ink} strokeWidth={IN} strokeDasharray={DASH} />
+      </>
+    ),
+    date: [23, 6, 50],
+    mark: [34, 28, 32, 32],
+    word: [24, 32, 52, 24],
+    title: [71, 6.5, 66],
+    sub: [80, 5, 50],
+    subWord: 71,
+    icon: 'hills',
+  },
+  triangle: {
+    frame: ink => (
+      <>
+        <Polygon points="50,3 97,91 3,91" {...line} stroke={ink} strokeWidth={OUT} />
+        <Polygon points="50,14 87,85 13,85" {...line} stroke={ink} strokeWidth={IN} />
+      </>
+    ),
+    // The board prints the month at the foot of the triangle.
+    date: [81, 5.2, 60],
+    mark: [39, 44, 22, 20],
+    word: [30, 46, 40, 22],
+    title: [73, 5.5, 46],
+    noSub: true,
+    icon: 'house',
+  },
+  dome: {
+    frame: ink => (
+      <>
+        <Path d="M3 74A47 47 0 0 1 97 74Z" {...line} stroke={ink} strokeWidth={OUT} />
+        <Path d="M10 68A40 40 0 0 1 90 68Z" fill="none" stroke={ink} strokeWidth={IN} strokeDasharray={DASH} />
+        <Path d="M3 80H97" stroke={ink} strokeWidth={1.2} />
+      </>
+    ),
+    date: [39, 5.5, 56],
+    mark: [39, 42, 22, 22],
+    word: [30, 43, 40, 20],
+    title: [90, 6, 92],
+    noSub: true,
+    titleAlways: true,
+    icon: 'waves',
+  },
 };
 
-// Where the kicker, icon and title sit in each framed shape, and how wide they may run.
-const LAYOUT = {
-  ticket: {top: 33, topW: 70, icon: 50, title: 72, titleW: 70, Icon: Hills},
-  'notched-ticket': {top: 33, topW: 62, icon: 50, title: 72, titleW: 62, Icon: Hills},
-  'dotted-frame': {top: 30, topW: 70, icon: 50, title: 75, titleW: 70, Icon: Hills},
-  hexagon: {top: 30, topW: 44, icon: 47, title: 72, titleW: 50, Icon: House},
-  shield: {top: 27, topW: 58, icon: 43, title: 67, titleW: 52, Icon: House},
-  oval: {top: 33, topW: 56, icon: 50, title: 68, titleW: 62, Icon: Waves},
-  scallop: {top: 33, topW: 48, icon: 50, title: 69, titleW: 52, Icon: Waves},
-};
+const upper = v => (v ? String(v).toUpperCase() : '');
+const titleOf = s => upper(s.title || s.word);
+const subOf = s => upper(s.subtitle || s.city);
 
-/** Logo box (viewBox units) per shape: centre y and size. */
-const LOGO = {ring: {cy: 51, size: 22}, octagon: {cy: 44, size: 16}};
-const logoBox = shape => LOGO[shape] || {cy: LAYOUT[shape]?.icon ?? 50, size: 24};
+/** A centred line of stamp text, shrunk to fit `w`. */
+function Line({text, y, size, w, ink, spacing = 0.2}) {
+  if (!text) {
+    return null;
+  }
+  const fs = fitFont(text, size, w, spacing);
+  return (
+    <SvgText x={50} y={y} textAnchor="middle" fontSize={fs} fontFamily={BOLD} fontWeight={HEAVY} letterSpacing={fs * spacing} fill={ink}>
+      {text}
+    </SvgText>
+  );
+}
 
-const kickerOf = s => (s.subtitle ? s.subtitle.toUpperCase() : KICKER);
-const titleOf = s => (s.title ? s.title.toUpperCase() : s.word);
+/** Where the logo (or the fallback icon) sits: [x, y, w, h] in viewBox units. */
+export function logoSlot(shape, kind) {
+  if (shape === 'ring') {
+    return kind === 'wordmark' ? [27, 40, 46, 15] : [35, 28, 30, 30];
+  }
+  const sp = SHAPES[shape] || SHAPES.ticket;
+  return kind === 'wordmark' ? sp.word : sp.mark;
+}
+
+function Icon({name, box, ink}) {
+  const [x, y, w, h] = box;
+  const k = Math.min(w, h) / 26;
+  return <G transform={`translate(${x + (w - 26 * k) / 2} ${y + (h - 26 * k) / 2}) scale(${k})`}>{ICONS[name](ink)}</G>;
+}
 
 function Framed({stamp, shape, ink, logo}) {
-  const L = LAYOUT[shape];
-  const top = kickerOf(stamp);
-  const title = titleOf(stamp);
+  const sp = SHAPES[shape];
+  const wordmark = logo && stamp.logoKind === 'wordmark';
+  const title = wordmark && !sp.titleAlways ? '' : titleOf(stamp);
+  const sub = sp.noSub ? '' : subOf(stamp);
+  const subY = wordmark ? sp.subWord : sp.sub?.[0];
+  const titleY = sub || !sp.solo ? sp.title[0] : sp.solo;
   return (
     <>
-      {FRAMES[shape](ink)}
-      <SvgText x={50} y={L.top} textAnchor="middle" fontSize={fitFont(top, 6.5, L.topW, 0.22)} fontFamily={BOLD} fontWeight={HEAVY} letterSpacing={1.4} fill={ink}>
-        {top}
-      </SvgText>
-      {logo ? null : <L.Icon ink={ink} cy={L.icon} />}
-      <SvgText x={50} y={L.title} textAnchor="middle" fontSize={fitFont(title, 9.5, L.titleW, 0.21)} fontFamily={BOLD} fontWeight={HEAVY} letterSpacing={2} fill={ink}>
-        {title}
-      </SvgText>
+      {sp.frame(ink)}
+      <Line text={stamp.month || KICKER} y={sp.date[0]} size={sp.date[1]} w={sp.date[2]} ink={ink} />
+      {logo ? null : <Icon name={sp.icon} box={sp.mark} ink={ink} />}
+      <Line text={title} y={titleY} size={sp.title[1]} w={sp.title[2]} ink={ink} />
+      {sub && subY ? <Line text={sub} y={subY} size={sp.sub?.[1] || 5.2} w={sp.sub?.[2] || 60} ink={ink} spacing={0.24} /> : null}
     </>
   );
 }
 
+/** Abode's ring: the arc carries brand, place and month; the name sits under the logo. */
 function Ring({stamp, ink, id, logo}) {
-  const place = stamp.subtitle || stamp.city;
-  const arc = `FRACSPACE ★ ${place ? `${place.toUpperCase()} ★ ` : ''}CO-OWNER ★ `;
-  const word = titleOf(stamp);
+  const place = upper(stamp.subtitle || stamp.city);
+  const month = stamp.month ? stamp.month.replace(' · ', ' ') : '';
+  const arc = upper(stamp.arcText) || ['FRACSPACE', place, KICKER, month].filter(Boolean).join(' ★ ');
+  const word = logo && stamp.logoKind === 'wordmark' ? '' : titleOf(stamp);
+  const arcText = `${arc} ★ `;
   return (
     <>
       <Defs>
         <Path id={id} d="M50 50 m-35 0 a35 35 0 1 1 70 0 a35 35 0 1 1 -70 0" />
       </Defs>
       <G fill="none" stroke={ink}>
-        <Circle cx={50} cy={50} r={47} strokeWidth={OUTER} />
-        <Circle cx={50} cy={50} r={42} strokeWidth={INNER} />
-        <Circle cx={50} cy={50} r={27} strokeWidth={INNER} />
+        <Circle cx={50} cy={50} r={47} strokeWidth={OUT} />
+        <Circle cx={50} cy={50} r={42} strokeWidth={IN} />
+        <Circle cx={50} cy={50} r={27} strokeWidth={IN} />
       </G>
-      <SvgText fontSize={fitFont(arc, 7, 200, 0.21)} fontFamily={BOLD} fontWeight={HEAVY} letterSpacing={1.5} fill={ink}>
-        <TextPath href={`#${id}`}>{arc}</TextPath>
+      <SvgText fontSize={fitFont(arcText, 7, 214, 0.21)} fontFamily={BOLD} fontWeight={HEAVY} letterSpacing={1.5} fill={ink}>
+        <TextPath href={`#${id}`}>{arcText}</TextPath>
       </SvgText>
-      {logo ? null : <House ink={ink} cy={50} />}
-      <SvgText x={50} y={69} textAnchor="middle" fontSize={fitFont(word, 7.5, 44, 0.13)} fontFamily={BOLD} fontWeight={HEAVY} letterSpacing={1} fill={ink}>
-        {word}
-      </SvgText>
+      {logo ? null : <Icon name="house" box={[38, 30, 24, 24]} ink={ink} />}
+      <Line text={word} y={69} size={7.5} w={44} ink={ink} spacing={0.13} />
     </>
   );
 }
-
-function Octagon({stamp, ink, logo}) {
-  const name = stamp.title || stamp.label;
-  const place = (stamp.subtitle || stamp.city || KICKER).toUpperCase();
-  return (
-    <>
-      <Polygon points="32,4 68,4 96,32 96,68 68,96 32,96 4,68 4,32" fill="none" stroke={ink} strokeWidth={OUTER} strokeLinejoin="round" />
-      <Polygon points="34,10 66,10 90,34 90,66 66,90 34,90 10,66 10,34" fill="none" stroke={ink} strokeWidth={INNER} strokeLinejoin="round" />
-      <SvgText x={50} y={30} textAnchor="middle" fontSize={6.5} fontFamily={BOLD} fontWeight={HEAVY} letterSpacing={1.4} fill={ink}>
-        {KICKER}
-      </SvgText>
-      {logo ? null : <Waves ink={ink} cy={46} />}
-      <SvgText x={50} y={62} textAnchor="middle" fontSize={fitFont(name, 13, 66)} fontFamily={fonts.serif} fill={ink}>
-        {name}
-      </SvgText>
-      <SvgText x={50} y={74} textAnchor="middle" fontSize={fitFont(place, 6, 58, 0.27)} fontFamily={BOLD} fontWeight={HEAVY} letterSpacing={1.6} fill={ink}>
-        {place}
-      </SvgText>
-    </>
-  );
-}
-
-/**
- * Where the ink didn't take: a mask (white = ink, black = none, grey = thin)
- * seeded by the property, so each stamp wears its own way and never changes.
- */
-const InkWear = React.memo(function InkWear({id, seed}) {
-  const w = React.useMemo(() => inkWear(seed), [seed]);
-  return (
-    <Defs>
-      <Mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={100} height={100}>
-        <Rect x={0} y={0} width={100} height={100} fill="#FFFFFF" />
-        {w.patches.map((p, i) => (
-          <Ellipse key={`p${i}`} cx={p.x} cy={p.y} rx={p.rx} ry={p.ry} fill="#000000" fillOpacity={p.a} />
-        ))}
-        {w.scratches.map((c, i) => (
-          <Path key={`s${i}`} d={c.d} stroke="#000000" strokeWidth={c.w} strokeLinecap="round" />
-        ))}
-        {w.holes.map((h, i) => (
-          <Circle key={`h${i}`} cx={h.x} cy={h.y} r={h.r} fill="#000000" />
-        ))}
-      </Mask>
-    </Defs>
-  );
-});
 
 /** `stamp` from passportOf(). `uid` keeps the ring's text path id unique per drawing. */
 export function StampArt({stamp, size = 92, uid = 'g', opacity = 0.92}) {
@@ -225,28 +389,22 @@ export function StampArt({stamp, size = 92, uid = 'g', opacity = 0.92}) {
     return <Image source={{uri: s.imageUrl}} style={[box, {opacity}]} resizeMode="contain" onError={fail} />;
   }
 
-  const {shape, ink} = s.style;
+  const ink = s.style.ink;
+  const shape = s.style.shape === 'ring' || SHAPES[s.style.shape] ? s.style.shape : 'ticket';
   const logo = !!s.logoUrl;
   const k = size / 100;
-  const lb = logoBox(shape);
-  const maskId = `ink-${uid}-${s.id}`;
+  const [lx, ly, lw, lh] = logoSlot(shape, s.logoKind);
   return (
     <View style={box}>
       <Svg width={size} height={size} viewBox="0 0 100 100" opacity={opacity}>
-        <InkWear id={maskId} seed={s.id} />
-        <G mask={`url(#${maskId})`}>
-          {shape === 'ring' ? <Ring stamp={s} ink={ink} logo={logo} id={`arc-${uid}-${s.id}`} /> : null}
-          {shape === 'octagon' ? <Octagon stamp={s} ink={ink} logo={logo} /> : null}
-          {LAYOUT[shape] ? <Framed stamp={s} shape={shape} ink={ink} logo={logo} /> : null}
-        </G>
+        {shape === 'ring' ? <Ring stamp={s} ink={ink} logo={logo} id={`arc-${uid}-${s.id}`} /> : <Framed stamp={s} shape={shape} ink={ink} logo={logo} />}
       </Svg>
       {logo ? (
-        // Tinted to the stamp's ink, like the board's one-colour stamps.
         <Image
           source={{uri: s.logoUrl}}
           onError={fail}
           resizeMode="contain"
-          style={[styles.logo, {left: (50 - lb.size / 2) * k, top: (lb.cy - lb.size / 2) * k, width: lb.size * k, height: lb.size * k, tintColor: ink, opacity}]}
+          style={[styles.logo, {left: lx * k, top: ly * k, width: lw * k, height: lh * k, opacity}, s.logoTint !== false && {tintColor: ink}]}
         />
       ) : null}
     </View>

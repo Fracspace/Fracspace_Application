@@ -1,17 +1,44 @@
 // Pure Co-own Passport helpers (no React, no network).
 //
-// No backend sends stamps, dates, tiers or rewards (spec "Fields the Passport
-// needs (Phase 4C)"). Product decision, 3 Dec 2026: one stamp per active
-// holding (the Portfolio card's rule), no "stamped on" date, no tier, no
-// rewards, no share.
-import {bookableUnowned, holdingsOf, pctLabel, shortCity} from '@features/portfolio';
+// Product decisions: one stamp per active holding (the Portfolio card's
+// rule), no tier, no rewards, no share (3 Dec 2026). The stamp's month is the
+// holding's first payment (23 Dec 2026) until the backend sends the date the
+// fraction was fully paid.
+import {bookableUnowned, holdingsOf, ownershipSince, pctLabel, shortCity} from '@features/portfolio';
 
-/** Board stamp looks, cycled by stamp order: Abode's ring, Hilltop's ticket, Altaira's octagon. */
+/**
+ * The PassportV2B board's sixteen stamps (shape, ink, tilt), in board order.
+ * Stamps without a backend recipe cycle through them by stamp order.
+ */
 export const STAMP_STYLES = [
   {shape: 'ring', ink: '#7F95FF', glow: '#9FB1FF', tilt: -8},
   {shape: 'ticket', ink: '#6FD1B5', glow: '#6FD1B5', tilt: 6},
   {shape: 'octagon', ink: '#F08A7A', glow: '#F08A7A', tilt: -4},
+  {shape: 'sunburst', ink: '#F59EC0', glow: '#F59EC0', tilt: 5},
+  {shape: 'hexagon', ink: '#C49BFF', glow: '#C49BFF', tilt: -6},
+  {shape: 'notched-ticket', ink: '#7CC8F2', glow: '#7CC8F2', tilt: 3},
+  {shape: 'shield', ink: '#E9C46A', glow: '#E9C46A', tilt: -7},
+  {shape: 'dotted-frame', ink: '#FFC9A3', glow: '#FFC9A3', tilt: -5},
+  {shape: 'oval', ink: '#B5E36B', glow: '#B5E36B', tilt: 6},
+  {shape: 'arch', ink: '#FF9F43', glow: '#FF9F43', tilt: -3},
+  {shape: 'scallop', ink: '#2DD4BF', glow: '#2DD4BF', tilt: 7},
+  {shape: 'diamond', ink: '#CBD5E1', glow: '#CBD5E1', tilt: -6},
+  {shape: 'ribbon', ink: '#F87171', glow: '#F87171', tilt: 4},
+  {shape: 'rounded-square', ink: '#67E8F9', glow: '#67E8F9', tilt: -6},
+  {shape: 'triangle', ink: '#E879F9', glow: '#E879F9', tilt: 5},
+  {shape: 'dome', ink: '#FDE047', glow: '#FDE047', tilt: -4},
 ];
+
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+/** A Date → {month: 'MAR · 2025' (on the stamp), monthLabel: 'Mar 2025' (under it)}; nulls without one. */
+export function stampMonth(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    return {month: null, monthLabel: null};
+  }
+  const m = MON[date.getMonth()];
+  return {month: `${m} · ${date.getFullYear()}`, monthLabel: `${m.charAt(0)}${m.slice(1).toLowerCase()} ${date.getFullYear()}`};
+}
 
 const ROMAN = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x)$/i;
 const pad2 = n => String(n).padStart(2, '0');
@@ -112,12 +139,15 @@ export function passportOf({ownedProperties, verified, properties, portfolio, re
   holdings.forEach(h => {
     const key = String(h.id);
     const prev = byId.get(key);
+    const since = ownershipSince(h.raw)?.since || null;
     if (prev) {
+      // The earliest first payment of the property's holdings dates the stamp.
+      prev.since = prev.since && since ? (since < prev.since ? since : prev.since) : prev.since || since;
       prev.fracs += h.fracs;
       // Both percentages are needed for a sum; one missing hides it.
       prev.ownershipPct = prev.ownershipPct != null && h.ownershipPct != null ? prev.ownershipPct + h.ownershipPct : null;
     } else {
-      byId.set(key, {...h});
+      byId.set(key, {...h, since});
     }
   });
   const owned = [...byId.values()];
@@ -132,6 +162,7 @@ export function passportOf({ownedProperties, verified, properties, portfolio, re
         city: shortCity(h.city),
         fracs: h.fracs,
         ownershipPct: h.ownershipPct,
+        ...stampMonth(h.since),
         page: pad2(i + 1),
         no: `${pad2(i + 1)} / ${pad2(total)}`,
         style: STAMP_STYLES[i % STAMP_STYLES.length],
@@ -157,10 +188,12 @@ export function passportOf({ownedProperties, verified, properties, portfolio, re
 
 // ---- stamp recipes: GET /app/stamps (backend doc 21 Dec 2026, section 5) ----
 
-/** Shapes the backend may send; StampArt draws each. */
-export const STAMP_SHAPES = ['ring', 'ticket', 'octagon', 'scallop', 'hexagon', 'notched-ticket', 'shield', 'dotted-frame', 'oval'];
+/** Shapes the backend may send (the board's sixteen); StampArt draws each. */
+export const STAMP_SHAPES = STAMP_STYLES.map(st => st.shape);
+export const LOGO_KINDS = ['mark', 'wordmark'];
 export const TITLE_MAX = 16;
 export const SUBTITLE_MAX = 24;
+export const ARC_MAX = 48;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 // PNG or WebP over https only (the backend refuses SVG; RN Image can't draw it).
@@ -192,7 +225,11 @@ export function cleanRecipe(r) {
     tilt,
     title: cleanText(r.title, TITLE_MAX),
     subtitle: cleanText(r.subtitle, SUBTITLE_MAX),
+    arcText: cleanText(r.arcText, ARC_MAX),
     logoUrl: cleanUrl(r.logoUrl),
+    // A one-colour logo is tinted to the ink; false keeps a multi-colour logo's own colours.
+    logoTint: r.logoTint !== false,
+    logoKind: LOGO_KINDS.includes(r.logoKind) ? r.logoKind : 'mark',
     imageUrl: cleanUrl(r.imageUrl),
   };
 }
@@ -254,57 +291,10 @@ export function withRecipe(stamp, recipe) {
     style: {shape: recipe.shape || stamp.style.shape, ink, glow, tilt: recipe.tilt ?? stamp.style.tilt},
     title: recipe.title,
     subtitle: recipe.subtitle,
+    arcText: recipe.arcText,
     logoUrl: recipe.logoUrl,
+    logoTint: recipe.logoTint,
+    logoKind: recipe.logoKind,
     imageUrl: recipe.imageUrl,
-  };
-}
-
-// ---- pressed-ink wear (owner's pick, 21 Dec 2026: "B · Pressed ink") ----
-
-/* eslint-disable no-bitwise -- hashing and a seeded PRNG */
-/** A small seeded random (mulberry32), so a stamp wears the same way every time. */
-function seeded(seedText) {
-  let h = 2166136261;
-  const s = String(seedText || 'stamp');
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  }
-  let a = h >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-/* eslint-enable no-bitwise */
-
-const r1 = n => Math.round(n * 10) / 10;
-
-/**
- * Where the ink didn't take, for a 100×100 stamp: fine pinholes, a few
- * larger pale patches (uneven pressure) and short scratches. Drawn as a mask
- * (black = no ink, grey = thin ink). Same seed → same wear.
- *   → {holes: [{x, y, r}], patches: [{x, y, rx, ry, a}], scratches: [{d, w}]}
- */
-export function inkWear(seedText, {holes = 70, patches = 5, scratches = 4} = {}) {
-  const rnd = seeded(seedText);
-  return {
-    holes: Array.from({length: holes}, () => ({x: r1(4 + rnd() * 92), y: r1(4 + rnd() * 92), r: r1(0.25 + rnd() * rnd() * 1.1)})),
-    patches: Array.from({length: patches}, () => ({
-      x: r1(10 + rnd() * 80),
-      y: r1(10 + rnd() * 80),
-      rx: r1(6 + rnd() * 10),
-      ry: r1(3 + rnd() * 6),
-      a: r1(0.18 + rnd() * 0.22), // how much ink is missing there
-    })),
-    scratches: Array.from({length: scratches}, () => {
-      const x = 8 + rnd() * 84;
-      const y = 8 + rnd() * 84;
-      const len = 6 + rnd() * 14;
-      const ang = rnd() * Math.PI;
-      return {d: `M${r1(x)} ${r1(y)}L${r1(x + Math.cos(ang) * len)} ${r1(y + Math.sin(ang) * len)}`, w: r1(0.3 + rnd() * 0.5)};
-    }),
   };
 }

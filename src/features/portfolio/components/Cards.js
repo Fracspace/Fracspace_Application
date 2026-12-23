@@ -51,7 +51,7 @@ function MiniStamp({h, i, recipe}) {
   return (
     <View style={[styles.av, i > 0 && styles.overlap, disc]}>
       {logo ? (
-        <Image source={{uri: logo}} onError={() => setLogoFailed(true)} resizeMode="contain" style={[styles.avLogo, {tintColor: ink || AVATAR_TONES[i][1]}]} />
+        <Image source={{uri: logo}} onError={() => setLogoFailed(true)} resizeMode="contain" style={[styles.avLogo, recipe?.logoTint !== false && {tintColor: ink || AVATAR_TONES[i][1]}]} />
       ) : (
         <Text style={[styles.avText, {color: ink || AVATAR_TONES[i][1]}]}>{initials(h.name)}</Text>
       )}

@@ -33,7 +33,7 @@ test('a stamp image is shown instead of the drawing, and falls back when it fail
   expect(img.props.source).toEqual({uri: 'https://x.com/s.png'});
   act(() => img.props.onError());
   expect(tree.root.findAllByType(Image)).toHaveLength(0);
-  expect(texts(tree)).toContain('CO-OWNER'); // the default ticket
+  expect(texts(tree)).toContain('CO-OWNER'); // the default ticket, no month
 });
 
 test('a logo is drawn in the ink; when it fails, the default stamp returns', () => {
@@ -47,14 +47,40 @@ test('a logo is drawn in the ink; when it fails, the default stamp returns', () 
   expect(tree.root.findAllByType(Image)).toHaveLength(0);
 });
 
-test.each(STAMP_SHAPES)('draws %s with the recipe title', shape => {
+// The board's ribbon, triangle and dome have no room for a place line.
+const NO_PLACE = ['ribbon', 'triangle', 'dome'];
+
+test.each(STAMP_SHAPES)('draws %s with the recipe title, place and month', shape => {
   let tree;
   act(() => {
-    tree = create(<StampArt stamp={stampWith({shape, title: 'Altaira', subtitle: 'Sri Lanka'})} />);
+    tree = create(<StampArt stamp={{...stampWith({shape, title: 'Altaira', subtitle: 'Sri Lanka'}), month: 'MAR · 2025'}} />);
   });
   const t = texts(tree);
-  expect(t).toMatch(/ALTAIRA|Altaira/);
-  expect(t).toMatch(/SRI LANKA/);
+  expect(t).toMatch(/ALTAIRA/);
+  if (!NO_PLACE.includes(shape)) {
+    expect(t).toMatch(/SRI LANKA/);
+  }
+  expect(t).toMatch(shape === 'ring' ? /MAR 2025/ : /MAR · 2025/);
+});
+
+test('a wordmark logo takes the wide slot and replaces the title', () => {
+  let tree;
+  act(() => {
+    tree = create(<StampArt stamp={stampWith({shape: 'notched-ticket', logoUrl: 'https://x.com/w.png', logoKind: 'wordmark', subtitle: 'Colombo · Sri Lanka'})} />);
+  });
+  expect(texts(tree)).not.toContain('HILLTOP');
+  expect(texts(tree)).toContain('COLOMBO · SRI LANKA');
+  const logo = tree.root.findByType(Image);
+  expect(logo.props.style[1].width).toBeCloseTo(66 * 0.92);
+});
+
+test('logoTint false keeps the logo in its own colours', () => {
+  let tree;
+  act(() => {
+    tree = create(<StampArt stamp={stampWith({logoUrl: 'https://x.com/logo.png', logoTint: false})} />);
+  });
+  const style = tree.root.findByType(Image).props.style;
+  expect(style.filter(Boolean).some(x => x.tintColor)).toBe(false);
 });
 
 test('without a recipe the default stamp is unchanged', () => {

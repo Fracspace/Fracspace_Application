@@ -1,8 +1,8 @@
 // `.sx` from PassportV2B: tapping a stamp presses it onto the page (shake,
 // rings, ink splatter), then the details rise in. "Your share" adds the
-// ownership % from GET /users/me/portfolio when it has one. Left out:
-// "Stamped on" (no stamp date in the backend) and the Share button (product
-// decision, 3 Dec 2026).
+// ownership % from GET /users/me/portfolio when it has one. "Stamped on" is
+// the month of the first payment (23 Dec 2026). Left out: the Share button
+// (product decision, 3 Dec 2026).
 import React, {useEffect} from 'react';
 import {BackHandler, Pressable, StyleSheet, View} from 'react-native';
 import Animated, {
@@ -164,13 +164,19 @@ export function StampDetail({stamp, onClose, onViewInvestment}) {
           </Animated.View>
         ) : null}
         <Animated.View entering={up(3)} style={styles.grid}>
-          {share ? (
+          {stamp.monthLabel ? (
             <View style={styles.cell}>
+              <Text style={styles.cellLabel}>Stamped on</Text>
+              <Text style={styles.cellValue}>{stamp.monthLabel}</Text>
+            </View>
+          ) : null}
+          {share ? (
+            <View style={[styles.cell, stamp.monthLabel && styles.cellSep]}>
               <Text style={styles.cellLabel}>Your share</Text>
               <Text style={styles.cellValue}>{share}</Text>
             </View>
           ) : null}
-          <View style={[styles.cell, share && styles.cellSep]}>
+          <View style={[styles.cell, (share || stamp.monthLabel) && styles.cellSep]}>
             <Text style={styles.cellLabel}>Stamp no.</Text>
             <Text style={styles.cellValue}>{stamp.no}</Text>
           </View>
