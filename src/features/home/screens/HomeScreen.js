@@ -17,6 +17,7 @@ import {unreadOf} from '../logic';
 import {pressStore, storiesStore} from '../stores';
 import '../sections'; // registers the Home sections
 import {refreshJourneyIfLive} from '@features/journey';
+import {usePushToken} from '../usePushToken';
 
 // Dev builds only, until Profile (Phase 4) links to these: quick way to open
 // the new screens on a device with NEW_UI on. Never shown in release builds.
@@ -89,6 +90,7 @@ export function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const {refresh: refreshProperties} = useProperties();
   const hasUnread = useHasUnread(focused);
+  usePushToken(useSession().email);
   const popup = useHomePopup(focused);
   const {go} = useHomeNav();
 

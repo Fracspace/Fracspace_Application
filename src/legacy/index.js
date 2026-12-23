@@ -53,3 +53,5 @@ export {trackPurchase, trackPaymentFailed} from '../../Screen/utils/analytics';
 // so the Home side menu and the new Profile behave the same.
 export {ProfilePic} from '../../Screen/Services/UserApi';
 export {default as useAccountActions} from '../../Screen/utils/useAccountActions';
+// Push token upload: the call the old Home page made (see features/home/usePushToken).
+export {updateFCMToken} from '../../Screen/Services/UserApi';
