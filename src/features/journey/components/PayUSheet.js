@@ -1,15 +1,19 @@
 // The sales PayU link (payNow.url) in a full-screen in-app browser
 // (react-native-webview, as DigiLocker in KYC). PayU sends the app no
 // callback: closing the sheet in any way counts as "came back", and the
-// screen re-reads /onboarding/me.
-import React, {useRef, useState} from 'react';
+// screen re-reads /onboarding/me. When PayU shows its result page the sheet
+// closes by itself after a few seconds; "Back to Fracspace" is always there.
+import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Linking, Modal, Pressable, StyleSheet, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import {Icon, Text, colors, fonts} from '@ui';
 import {JOURNEY_MOCK, MOCK_PAYU_HTML, MOCK_PAYU_RETURN, mockPaid} from '../api';
 import {J} from './parts';
-import {appUrl} from '../logic';
+import {appUrl, isPayUResult} from '../logic';
+
+const RESULT_CLOSE_MS = 3000;
+export const TEXT = {back: 'Back to Fracspace', returning: 'Taking you back to Fracspace…'};
 
 const hostOf = u => (/^https?:\/\/([^/?#]+)/i.exec(u || '') || [])[1] || '';
 
@@ -20,9 +24,23 @@ export function PayUSheet({open, onClose}) {
   const web = useRef(null);
   const canGoBack = useRef(false);
   const closed = useRef(false);
+  const [result, setResult] = useState(false); // PayU's result page is showing
+  const closeRef = useRef(null);
+
+  // On PayU's result page: let the customer see it, then go back by itself.
+  useEffect(() => {
+    if (!open || !result) {
+      return;
+    }
+    const t = setTimeout(() => closeRef.current?.(), RESULT_CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [open, result]);
 
   if (!open) {
     closed.current = false;
+    if (result) {
+      setResult(false);
+    }
     return null;
   }
 
@@ -32,6 +50,7 @@ export function PayUSheet({open, onClose}) {
       onClose();
     }
   };
+  closeRef.current = close;
 
   const onMockReturn = url => {
     if (/[?&]paid=1/.test(url)) {
@@ -79,6 +98,9 @@ export function PayUSheet({open, onClose}) {
             canGoBack.current = nav.canGoBack;
             if (nav.url && /^https?:/i.test(nav.url)) {
               setPageUrl(nav.url);
+              if (isPayUResult(nav.url)) {
+                setResult(true);
+              }
             }
           }}
           onLoadStart={() => setLoading(true)}
@@ -93,6 +115,12 @@ export function PayUSheet({open, onClose}) {
           domStorageEnabled
           setSupportMultipleWindows={false}
         />
+        <View style={st.foot}>
+          <Pressable onPress={close} style={st.back} accessibilityRole="button" accessibilityLabel={TEXT.back}>
+            {result ? <ActivityIndicator size="small" color={colors.onInk} /> : null}
+            <Text style={st.backT}>{result ? TEXT.returning : TEXT.back}</Text>
+          </Pressable>
+        </View>
       </SafeAreaView>
     </Modal>
   );
@@ -104,5 +132,8 @@ const st = StyleSheet.create({
   urlPill: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 32, borderRadius: 16, backgroundColor: colors.whiteA(0.06)},
   urlText: {fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted, maxWidth: 220},
   spin: {width: 20, alignItems: 'center'},
+  foot: {paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, borderTopWidth: 1, borderTopColor: colors.hairline, backgroundColor: colors.bg},
+  back: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: 24, backgroundColor: colors.ink},
+  backT: {fontFamily: fonts.bold, fontSize: 14, color: colors.onInk},
   webLoading: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg},
 });

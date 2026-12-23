@@ -259,6 +259,11 @@ describe('screens on the mock', () => {
     expect(t).toContain('Payment successful');
     expect(t).toContain('₹6,00,000'); // paid now
     expect(t).not.toContain('We’ll confirm your payment in a few minutes');
+    // Said once: leaving My purchase (e.g. to pay by transfer) clears it.
+    act(() => mine.unmount());
+    const again = mount(MyPurchaseScreen, {caseId: id});
+    await sleep(700);
+    expect(texts(again)).not.toContain('Payment successful');
   });
 
   test('bank details with Copy', async () => {

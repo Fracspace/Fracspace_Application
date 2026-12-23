@@ -272,6 +272,7 @@ Shared logic in `Screen/utils/useOtpAutofill.js`, used by `NewLogin.js` and `New
   | `portfolio_section` | Portfolio tab | – |
   | `profile_section` | Profile tab | – |
   | `dreamscape_section` | Dreamscape (inside the Home tab) | – |
+  | `my_purchase` | My purchase (customer journey, new UI only) | `deep_link_sub1` = case id (`cases[].id` from `/onboarding/me`), optional |
 
   Optional `campaign` (any text) is logged with the Firebase `push_open` event (`notification_open` is reserved by Firebase). A push without
   `deep_link_value` still shows and just opens the app. Unknown values are ignored. All values must be strings.

@@ -9,7 +9,7 @@ import React, {useCallback} from 'react';
 import {ActivityIndicator, Pressable, RefreshControl, StyleSheet, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {Button, GlassCard, Header, Icon, Screen, Text, colors, fonts, spacing} from '@ui';
-import {useJourney, confirmState, refreshJourney} from '../store';
+import {useJourney, clearConfirm, confirmState, refreshJourney} from '../store';
 import {caseActions, dayLabel, dayTimeLabel, dealLine, kycTodo as hasKycTodo, money, sessionGone} from '../logic';
 import {SignInAgain} from '../components/SignInAgain';
 import {Banner, Eyebrow, J, JourneySteps, MoneyCard, PaymentRow} from '../components/parts';
@@ -45,6 +45,18 @@ export function MyPurchaseScreen({route}) {
       const t = setInterval(refreshJourney, POLL_MS);
       return () => clearInterval(t);
     }, [conf]),
+  );
+
+  // "Payment successful" is said once: it goes when the customer leaves this
+  // screen (e.g. to make the next payment), not 15 minutes later.
+  const caseKey = c?.id;
+  useFocusEffect(
+    useCallback(() => {
+      if (conf !== 'confirmed') {
+        return;
+      }
+      return () => clearConfirm(caseKey);
+    }, [conf, caseKey]),
   );
 
   const refreshing = j.loading && j.loaded;

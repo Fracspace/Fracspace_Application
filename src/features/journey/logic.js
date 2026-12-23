@@ -208,7 +208,6 @@ export function journeyHero(c, {confirming = false} = {}) {
   const next = c.steps[at];
   const a = caseActions(c, {confirming});
   const purchase = {name: 'MyPurchase', params: {caseId: c.id}};
-  const pay = {name: 'PurchasePay', params: {caseId: c.id}};
   const money_ = next.key === 'booking' || next.key === 'payment';
   const verifying = money_ && c.money.beingVerified > 0;
 
@@ -218,6 +217,8 @@ export function journeyHero(c, {confirming = false} = {}) {
   } else if (next.key === 'kyc' && !c.money.fullyPaid) {
     line = HERO_TEXT.kycNotPaid;
   }
+  // Every way in from Home opens My purchase first (owner's call, 23 Dec):
+  // the label says what's next, the customer acts from there.
   let cta = {label: HERO_TEXT.view, to: purchase};
   if (a.paused) {
     line = HERO_TEXT.paused;
@@ -226,11 +227,11 @@ export function journeyHero(c, {confirming = false} = {}) {
   } else if (verifying) {
     line = HERO_TEXT.verifying(money(c.money.beingVerified));
   } else if (money_ && a.payOnline) {
-    cta = {label: HERO_TEXT.pay(money(c.payNow.amount)), to: pay};
+    cta = {label: HERO_TEXT.pay(money(c.payNow.amount)), to: purchase};
   } else if (money_ && a.canPay) {
-    cta = {label: HERO_TEXT.makePayment, to: pay};
+    cta = {label: HERO_TEXT.makePayment, to: purchase};
   } else if (next.key === 'kyc' && kycTodo(c)) {
-    cta = {label: HERO_TEXT.kycCta, to: {name: 'Kyc'}};
+    cta = {label: HERO_TEXT.kycCta, to: purchase};
   }
 
   const done = c.steps.filter(s => s.state === 'done').length;
@@ -315,6 +316,13 @@ export function appUrl(url) {
   const scheme = m && /(?:^|;)scheme=([a-z][a-z0-9+.-]*)/i.exec(m[2]);
   return scheme ? `${scheme[1]}://${m[1]}` : url;
 }
+
+/**
+ * PayU's own result page (paid or failed), e.g.
+ * https://txncdn.payubiz.in/newResponse?mihpayid=…: the payment is over and
+ * the customer goes back to the app. Seen on a ₹1 test payment, 23 Dec 2026.
+ */
+export const isPayUResult = url => /^https:\/\/[^/?#]*payu(biz)?\.in\/(new)?response\b/i.test(url || '');
 
 // ---- POST /onboarding/me/payments -------------------------------------------
 

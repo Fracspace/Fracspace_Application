@@ -226,7 +226,7 @@ describe('Home hero (journey in progress)', () => {
       current: 1,
       total: 5,
       progress: 0,
-      cta: {label: 'Pay ₹25,000', to: {name: 'PurchasePay', params: {caseId: GUIDE_CASE.id}}},
+      cta: {label: 'Pay ₹25,000', to: {name: 'MyPurchase', params: {caseId: GUIDE_CASE.id}}},
       open: {name: 'MyPurchase', params: {caseId: GUIDE_CASE.id}},
     });
     expect(h.segs).toEqual(['now', '', '', '', '']);
@@ -243,7 +243,7 @@ describe('Home hero (journey in progress)', () => {
   });
 
   test('no link: Make a payment by transfer; transfer being verified: no pay button', () => {
-    expect(journeyHero(cleanCase({...GUIDE_CASE, payNow: null}, NOW)).cta).toMatchObject({label: 'Make a payment', to: {name: 'PurchasePay'}});
+    expect(journeyHero(cleanCase({...GUIDE_CASE, payNow: null}, NOW)).cta).toMatchObject({label: 'Make a payment', to: {name: 'MyPurchase'}});
     const v = journeyHero(cleanCase({...GUIDE_CASE, payNow: null, money: {...GUIDE_CASE.money, beingVerified: 100000}}, NOW));
     expect(v.meta).toBe('1 fraction · Hyderabad · ₹10,00,000. ₹1,00,000 is being verified. We’ll update this once it’s confirmed.');
     expect(v.cta).toMatchObject({label: 'View my purchase', to: {name: 'MyPurchase'}});
@@ -254,7 +254,7 @@ describe('Home hero (journey in progress)', () => {
     const h = journeyHero(cleanCase({...GUIDE_CASE, steps, payNow: null, money: {...GUIDE_CASE.money, fullyPaid: true, balance: 0}, kyc: {status: 'in_progress', label: 'In progress', verified: false}}, NOW));
     expect(h.nextLabel).toBe('KYC');
     expect(h.meta).toBe('1 fraction · Hyderabad · ₹10,00,000. Paid in full. Finish a 3-minute KYC to get your ownership documents.');
-    expect(h.cta).toEqual({label: 'Complete KYC', to: {name: 'Kyc'}});
+    expect(h.cta).toEqual({label: 'Complete KYC', to: {name: 'MyPurchase', params: {caseId: GUIDE_CASE.id}}});
   });
 
   test('paused: says so, no pay', () => {
@@ -359,4 +359,13 @@ describe('remaining fixes', () => {
     // Never beyond India's today or the phone's today.
     expect(latestPaidOn(Date.parse('2026-12-22T10:00:00Z')) <= '2026-12-23').toBe(true);
   });
+});
+
+test('PayU result page closes the payment sheet', () => {
+  const {isPayUResult} = require('../src/features/journey/logic');
+  expect(isPayUResult('https://txncdn.payubiz.in/newResponse?mihpayid=55f8&token=28')).toBe(true);
+  expect(isPayUResult('https://secure.payu.in/response?x=1')).toBe(true);
+  expect(isPayUResult('https://u.payu.in/AbCd123')).toBe(false);
+  expect(isPayUResult('https://secure.payu.in/_payment')).toBe(false);
+  expect(isPayUResult('https://evil.example/newResponse?payu.in')).toBe(false);
 });

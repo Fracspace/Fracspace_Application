@@ -82,7 +82,7 @@ const linking = {
       Property: 'property/:Id/:referralCode',
       NewLogin: 'login',
       NewSigin: 'signup',
-      MyPurchase: 'purchase', // customer journey (new UI only); test entry until step 3 adds Home / Profile ones
+      MyPurchase: 'purchase/:caseId?', // customer journey (new UI only): fracspace://purchase[/<caseId>]
       BottomNavigations: {
         screens: {
           HomePage: 'home',
@@ -387,6 +387,11 @@ const App = () => {
       // A stay shared from Stay Detail; deep_link_sub1 is its slug (or id).
       const stayId = data?.deep_link_sub1 || data?.af_sub1 || null;
       redirectData = stayId ? stayDetailLink(stayId) : STAYS_LIST;
+    } else if (data.deep_link_value === 'my_purchase' && NEW_UI) {
+      // Customer journey (new UI only): a payment link from sales, a transfer
+      // verified … deep_link_sub1 = the case id (cases[].id), optional.
+      const caseId = data?.deep_link_sub1 || null;
+      redirectData = { screen: 'MyPurchase', params: caseId ? { caseId } : {} };
     } else if (data.deep_link_value === 'dreamscape_section') {
       redirectData = {
         screen: 'BottomNavigations',
