@@ -196,6 +196,8 @@ function IconBtn({label, children, onPress}) {
 
 function Upcoming({b, onCancelled}) {
   const [more, setMore] = useState(false);
+  // Mock cards don't set hasDetails; fall back to what the panel would hold.
+  const hasDetails = b.hasDetails ?? (b.details.length > 0 || b.canCancel);
   const [busy, setBusy] = useState(false);
   const cancel = () => {
     if (busy) {
@@ -221,10 +223,12 @@ function Upcoming({b, onCancelled}) {
             {b.ok ? <OkDot /> : null}
             <Text style={[styles.bstatText, b.ok ? styles.okText : styles.doneText]}>{b.statusLabel}</Text>
           </View>
-          <View style={styles.bcount}>
-            <ClockIcon />
-            <Text style={styles.bcountText}>{countdown(new Date(b.checkIn))}</Text>
-          </View>
+          {b.showCountdown !== false ? (
+            <View style={styles.bcount}>
+              <ClockIcon />
+              <Text style={styles.bcountText}>{countdown(new Date(b.checkIn))}</Text>
+            </View>
+          ) : null}
           <View style={styles.bimgText}>
             <Text style={styles.bname}>{b.name}</Text>
             <Text style={styles.bsub}>{b.sub}</Text>
@@ -258,7 +262,7 @@ function Upcoming({b, onCancelled}) {
             </React.Fragment>
           ))}
         </View>
-        <More open={more && (b.details.length > 0 || b.canCancel)}>
+        <More open={more && hasDetails}>
           {b.details.map(([k, v, c]) => (
             <View key={k} style={styles.kv}>
               <Text style={styles.kvKey}>{k}</Text>
@@ -272,15 +276,19 @@ function Upcoming({b, onCancelled}) {
           ) : null}
         </More>
         <View style={styles.bact}>
-          <PressScale
-            to={0.95}
-            duration={400}
-            onPress={() => setMore(m => !m)}
-            accessibilityState={{expanded: more}}
-            style={[styles.bbtn, styles.grow]}>
-            <Text style={styles.bbtnText}>{more ? 'Hide details' : 'View details'}</Text>
-            <Chevron up={more} />
-          </PressScale>
+          {hasDetails ? (
+            <PressScale
+              to={0.95}
+              duration={400}
+              onPress={() => setMore(m => !m)}
+              accessibilityState={{expanded: more}}
+              style={[styles.bbtn, styles.grow]}>
+              <Text style={styles.bbtnText}>{more ? 'Hide details' : 'View details'}</Text>
+              <Chevron up={more} />
+            </PressScale>
+          ) : (
+            <View style={styles.grow} />
+          )}
           <IconBtn label={`Directions to ${b.name}`} onPress={() => directions(b)}>
             <DirectionsIcon />
           </IconBtn>

@@ -117,6 +117,33 @@ const STATUS = {
 // PayU's instrument codes, as the guest knows them.
 const METHOD = {upi: 'UPI', dc: 'Debit card', cc: 'Credit card', nb: 'Net banking', emi: 'EMI', wallet: 'Wallet'};
 
+const amt = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/**
+ * "View details" rows for a booking that isn't paid yet (no receipt to show):
+ * room, guests and the price summary. Each row only when the backend sends it.
+ */
+export function pendingSummary(b = {}) {
+  const pr = b.pricing || {};
+  const nights = b.nights || (pr.nightly || []).length || 0;
+  const rooms = b.rooms > 1 ? plural(b.rooms, 'room') : '';
+  const kids = b.children > 0 ? plural(b.children, 'child', 'children') : '';
+  const room = amt(pr.roomTotal);
+  const discount = amt(pr.discount);
+  const tax = amt(pr.tax);
+  const total = amt(pr.total);
+  const wallet = amt(b.wallet?.amount);
+  return [
+    b.roomType?.name ? ['Room', [b.roomType.name, rooms].filter(Boolean).join(' · ')] : null,
+    b.adults > 0 ? ['Guests', [plural(b.adults, 'adult'), kids].filter(Boolean).join(' · ')] : null,
+    room ? ['Room charges', nights ? `${inr(room)} (${plural(nights, 'night')})` : inr(room)] : null,
+    discount ? ['Discount', `−${inr(discount)}${pr.offer?.code ? ` (${pr.offer.code})` : ''}`] : null,
+    tax ? [pr.taxLabel || 'Taxes & fees', inr(tax)] : null,
+    wallet ? ['Wallet applied', `−${inr(wallet)}`] : null,
+    total != null ? ['Amount due', inr(Math.max(0, total - (wallet || 0)))] : null,
+  ].filter(Boolean);
+}
+
 export function toBooking(b) {
   const p = b.property || {};
   const pay = b.payment || {};
@@ -127,12 +154,22 @@ export function toBooking(b) {
   const method =
     pay.method === 'wallet' ? 'Wallet' : METHOD[code] || code.replace(/^\w/, c => c.toUpperCase());
   const ref = b.referenceCode || '';
+  const ok = b.status === 'confirmed' || b.status === 'checked_in' || b.status === 'completed';
+  const details = [
+    ...(ok ? [] : pendingSummary(b)),
+    pay.paidAt ? ['Paid on', stamp(pay.paidAt)] : null,
+    method ? ['Payment method', method] : null,
+    pay.transactionId ? ['Transaction ID', pay.transactionId] : null,
+    b.cancellationPolicy?.summary ? ['Cancellation', b.cancellationPolicy.summary] : null,
+  ].filter(Boolean);
   return {
     id: b.bookingId,
     stayId: p.slug || p.id,
     status: b.status,
     statusLabel: STATUS[b.status] || '',
-    ok: b.status === 'confirmed' || b.status === 'checked_in' || b.status === 'completed',
+    ok,
+    // "Check-in in N days" only once the stay is confirmed (not while payment is pending or failed).
+    showCountdown: ok,
     img: pic(p.image || b.roomType?.image, images.balcony),
     name: p.name || '',
     sub: [b.roomType?.name, p.area || p.city].filter(Boolean).join(' · '),
@@ -148,14 +185,11 @@ export function toBooking(b) {
       b.pricing?.total != null ? `${inr(b.pricing.total)} ${pay.paidAt ? 'paid' : 'total'}` : '',
       ref ? `ID ${ref}` : '',
     ].filter(Boolean),
-    details: [
-      pay.paidAt ? ['Paid on', stamp(pay.paidAt)] : null,
-      method ? ['Payment method', method] : null,
-      pay.transactionId ? ['Transaction ID', pay.transactionId] : null,
-      b.cancellationPolicy?.summary ? ['Cancellation', b.cancellationPolicy.summary] : null,
-    ].filter(Boolean),
+    details,
     canReview: !!b.canReview,
     canCancel: !!b.canCancel,
+    // "View details" only when its panel has something in it.
+    hasDetails: details.length > 0 || !!b.canCancel,
     address: p.address || '',
   };
 }
