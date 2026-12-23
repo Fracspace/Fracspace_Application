@@ -20,6 +20,9 @@ export {RentalData} from '../../Screen/Services/UserApi';
 
 export {fetchProperties} from '../../Screen/redux/reducer/homeReducer';
 
+// Launch splash pieces (the OTA "Updating" screen in src/services/ota sits on them).
+export {LaunchBackdrop, LaunchLogo} from '../../Screen/components/LaunchSplash';
+
 // Exit (Dashboard.js / MonthlyInsight.js): the question list. Everything else
 // in exit, transfer, wallet, saved, notifications and purchase history uses
 // /users/me token calls.

@@ -36,6 +36,7 @@ import { noteLinkOpen, setLaunchBlock } from './src/services/launch';
 
 // OTA updates: Stallion on both platforms.
 import * as Stallion from 'react-native-stallion';
+import { LaunchUpdate } from './src/services/ota/LaunchUpdate';
 
 // Splash video on launch. false = skip it and open the app straight away
 // (the native launch screen still shows while JS loads).
@@ -60,19 +61,6 @@ const toastConfig = {
   ),
 };
 
-// Must render inside withStallion (useStallionUpdate needs its provider).
-// A downloaded update is applied on the next cold start. Don't call
-// Stallion.restart() here: restarting the moment the download finishes kills
-// whatever the user is doing (a PayU payment, an OTP, a UPI app handoff).
-const StallionUpdater = () => {
-  useEffect(() => {
-    if (!__DEV__) {
-      Stallion.sync();
-    }
-  }, []);
-
-  return null;
-};
 
 
 const linking = {
@@ -609,7 +597,6 @@ const App = () => {
 
   return (
     <>
-      <StallionUpdater />
       {showSplash ? (
         <View style={styles.splash}>
           <StatusBar hidden />
@@ -689,6 +676,8 @@ const App = () => {
         onLater={handleLaterPress}
         onUpdate={handleUpdatePress}
       />
+      {/* OTA: an update found at launch is downloaded and applied now (src/services/ota). Last, so it covers everything. */}
+      <LaunchUpdate />
     </>
   );
 };
