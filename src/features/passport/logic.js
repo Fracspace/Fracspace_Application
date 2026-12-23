@@ -4,7 +4,7 @@
 // needs (Phase 4C)"). Product decision, 3 Dec 2026: one stamp per active
 // holding (the Portfolio card's rule), no "stamped on" date, no tier, no
 // rewards, no share.
-import {holdingsOf, pctLabel, shortCity} from '@features/portfolio';
+import {bookableUnowned, holdingsOf, pctLabel, shortCity} from '@features/portfolio';
 
 /** Board stamp looks, cycled by stamp order: Abode's ring, Hilltop's ticket, Altaira's octagon. */
 export const STAMP_STYLES = [
@@ -142,9 +142,8 @@ export function passportOf({ownedProperties, verified, properties, portfolio, re
   );
 
   const ownedIds = new Set(stamps.map(s => s.id));
-  const locked = (Array.isArray(properties) ? properties : [])
-    .filter(p => p && p._id && !ownedIds.has(String(p._id)))
-    .filter(p => Number(p.AvailableFractions) !== 0) // sold out can't be unlocked
+  // Only properties the user can buy into now (not sold out / coming soon / kiosk / Altaira).
+  const locked = bookableUnowned(properties, ownedIds)
     .slice(0, lockedSlots(total))
     .map(p => ({
       id: String(p._id),

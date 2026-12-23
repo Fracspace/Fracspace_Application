@@ -1,4 +1,4 @@
-import {arcs, bookingsOf, ek, holdingsOf, ordinal, pages, parseDate, parseQuarter, quarterlySeries, yearlySeries} from '../src/features/portfolio/logic';
+import {arcs, bookableUnowned, bookingsOf, ek, holdingsOf, isBookable, ordinal, pages, parseDate, parseQuarter, quarterlySeries, yearlySeries} from '../src/features/portfolio/logic';
 
 describe('parseQuarter', () => {
   it.each([
@@ -111,5 +111,48 @@ describe('month-style payout labels', () => {
       [2026, 10100],
       [2027, 500],
     ]);
+  });
+});
+
+describe('isBookable', () => {
+  const p = (o = {}) => ({_id: 'x', PropertyType: 'Domastic', AvailableFractions: 5, badges: [], UpcommingProject: false, ...o});
+  it('domestic or international villa with fractions left', () => {
+    expect(isBookable(p())).toBe(true);
+    expect(isBookable(p({PropertyType: 'International-Villa', AvailableFractions: '4'}))).toBe(true);
+  });
+  it('sold out or unknown count is not bookable', () => {
+    expect(isBookable(p({AvailableFractions: 0}))).toBe(false);
+    expect(isBookable(p({AvailableFractions: '0'}))).toBe(false);
+    expect(isBookable(p({AvailableFractions: undefined}))).toBe(false);
+    expect(isBookable(p({AvailableFractions: ''}))).toBe(false);
+    expect(isBookable(p({AvailableFractions: 'n/a'}))).toBe(false);
+  });
+  it('coming soon is not bookable', () => {
+    expect(isBookable(p({badges: ['coming_soon']}))).toBe(false);
+    expect(isBookable(p({UpcommingProject: true}))).toBe(false);
+    expect(isBookable(p({badges: ['hot']}))).toBe(true);
+  });
+  it('kiosk-only, Altaira (Label) and unknown types are not bookable', () => {
+    expect(isBookable(p({PropertyType: 'forKiosk'}))).toBe(false);
+    expect(isBookable(p({PropertyType: 'Label'}))).toBe(false);
+    expect(isBookable(p({PropertyType: undefined}))).toBe(false);
+    expect(isBookable(null)).toBe(false);
+  });
+});
+
+describe('bookableUnowned', () => {
+  const list = [
+    {_id: 1, PropertyType: 'Domastic', AvailableFractions: 2},
+    {_id: 'b', PropertyType: 'Domastic', AvailableFractions: 0},
+    {_id: 'c', PropertyType: 'Domastic', AvailableFractions: 3},
+    {_id: 'd', PropertyType: 'forKiosk', AvailableFractions: 3},
+  ];
+  it('drops owned (id compared as text) and unbookable, keeps order', () => {
+    expect(bookableUnowned(list, new Set(['1'])).map(p => p._id)).toEqual(['c']);
+    expect(bookableUnowned(list).map(p => p._id)).toEqual([1, 'c']);
+  });
+  it('copes with missing input', () => {
+    expect(bookableUnowned(null)).toEqual([]);
+    expect(bookableUnowned([null, {}])).toEqual([]);
   });
 });

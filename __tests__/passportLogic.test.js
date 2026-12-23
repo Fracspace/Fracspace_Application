@@ -62,11 +62,15 @@ describe('mrzLines', () => {
 
 describe('passportOf', () => {
   const props = [
-    {_id: 'a', name: 'FRACSPACE ABODE-I', AvailableFractions: 2, image: {Image1: 'a.jpg'}},
-    {_id: 'm', name: 'Munnar Retreat', AvailableFractions: 4, image: {Image1: 'm.jpg'}},
-    {_id: 'v', name: 'Varanasi Ghat House', AvailableFractions: '1'},
-    {_id: 's', name: 'Sold Out Villa', AvailableFractions: 0},
-    {_id: 'g', name: 'Goa', AvailableFractions: undefined},
+    {_id: 'a', name: 'FRACSPACE ABODE-I', PropertyType: 'Domastic', AvailableFractions: 2, image: {Image1: 'a.jpg'}},
+    {_id: 'm', name: 'Munnar Retreat', PropertyType: 'Domastic', AvailableFractions: 4, image: {Image1: 'm.jpg'}},
+    {_id: 'v', name: 'Varanasi Ghat House', PropertyType: 'International-Villa', AvailableFractions: '1'},
+    {_id: 's', name: 'Sold Out Villa', PropertyType: 'Domastic', AvailableFractions: 0},
+    {_id: 'g', name: 'Goa', PropertyType: 'Domastic', AvailableFractions: undefined},
+    {_id: 'c', name: 'Coming Soon', PropertyType: 'Domastic', AvailableFractions: 8, badges: ['coming_soon']},
+    {_id: 'k', name: 'Kiosk Only', PropertyType: 'forKiosk', AvailableFractions: 3},
+    {_id: 'l', name: 'Altaira By Fracspace', PropertyType: 'Label', AvailableFractions: 20},
+    {_id: 'e', name: 'Estate', PropertyType: 'Domastic', AvailableFractions: 30},
   ];
 
   it('one stamp per active holding, numbered, styles cycling', () => {
@@ -97,9 +101,10 @@ describe('passportOf', () => {
     expect(passportOf({verified: false, ownedProperties: [owned('a', 'Abode')]}).stamps).toEqual([]);
   });
 
-  it('locked slots: not owned, not sold out, enough to finish the row plus one', () => {
+  it('locked slots: only bookable properties not owned, enough to finish the row plus one', () => {
     const {locked} = passportOf({verified: true, ownedProperties: [owned('a', 'Abode')], properties: props});
-    expect(locked.map(l => l.id)).toEqual(['m', 'v', 'g']);
+    // s sold out, g unknown count, c coming soon, k kiosk, l Altaira (Label) are left out
+    expect(locked.map(l => l.id)).toEqual(['m', 'v', 'e']);
     expect(locked[0].image).toBe('m.jpg');
     expect(locked[1].image).toBeNull();
   });

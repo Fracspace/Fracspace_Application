@@ -393,3 +393,32 @@ export const transferBody = (from, to) => ({
   toPropertyName: to?.name,
   action: 'transfer',
 });
+
+// ---- "can buy fractions now": Grow your passport + Passport unlock slots ----
+
+// The app's for-sale list (Redux `home.Properties`, the listing screen):
+// "Label" is Altaira (enquiry only) and "forKiosk" is kiosk-only.
+const FOR_SALE_TYPES = ['Domastic', 'International-Villa'];
+
+/**
+ * True when a getPropertyDetails row can be bought into right now: an app
+ * for-sale type, a known AvailableFractions above 0, and not coming soon
+ * (`badges` has "coming_soon" or `UpcommingProject` is true).
+ */
+export function isBookable(p) {
+  if (!p || !FOR_SALE_TYPES.includes(p.PropertyType)) {
+    return false;
+  }
+  const left = String(p.AvailableFractions ?? '').trim() === '' ? NaN : Number(p.AvailableFractions);
+  if (!(left > 0)) {
+    return false;
+  }
+  const soon = (Array.isArray(p.badges) && p.badges.includes('coming_soon')) || p.UpcommingProject === true;
+  return !soon;
+}
+
+/** Bookable properties the user doesn't hold yet, in list order. `ownedIds`: a Set of ids (any type). */
+export function bookableUnowned(properties, ownedIds = new Set()) {
+  const owned = new Set([...ownedIds].map(String));
+  return (Array.isArray(properties) ? properties : []).filter(p => p && p._id != null && !owned.has(String(p._id)) && isBookable(p));
+}

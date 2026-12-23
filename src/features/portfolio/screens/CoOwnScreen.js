@@ -8,7 +8,7 @@ import {Screen, SectionHeader, Text, colors, fonts, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, inrOrText, inrShort} from '@utils/money';
-import {earningsSource, holdingsOf} from '../logic';
+import {bookableUnowned, earningsSource, holdingsOf} from '../logic';
 import {usePortfolio} from '../hooks';
 import {recipeFor, useStampRecipes} from '@features/passport';
 import {DiscoverCard, EmptyPortfolio, HoldingCard, PassportCard} from '../components/Cards';
@@ -42,7 +42,7 @@ export function CoOwnScreen() {
   const stampRecipes = useStampRecipes();
   const holdings = useMemo(() => holdingsOf(ownedProperties, portfolio), [ownedProperties, portfolio]);
   const ownedIds = useMemo(() => new Set(holdings.map(h => h.id)), [holdings]);
-  const discover = useMemo(() => all.filter(p => !ownedIds.has(p._id)).slice(0, 8), [all, ownedIds]);
+  const discover = useMemo(() => bookableUnowned(all, ownedIds).slice(0, 8), [all, ownedIds]);
   const investedTotal = holdings.reduce((s, h) => s + h.invested, 0);
   const totals = portfolio?.totals;
 
