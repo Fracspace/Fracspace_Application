@@ -3,6 +3,8 @@
 import {useCallback, useContext, useRef, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import {AppContext} from '@legacy/index';
+import {useFlag} from '@services/flags';
+import {EKYC_FLAG, ekycOn} from './config';
 import {getKycPhoto} from './api';
 import {kycPhotoOf, photoState} from './logic';
 
@@ -32,4 +34,9 @@ export function useKycPhoto() {
 
   const value = server?.owner === owner ? server.value : null;
   return {...photoState(value, globalState), uploaded};
+}
+
+/** True while the new e-KYC is on (code switch + `account.ekyc` flag); re-renders when it flips. */
+export function useEkyc() {
+  return ekycOn(useFlag(EKYC_FLAG));
 }

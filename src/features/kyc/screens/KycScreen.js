@@ -9,7 +9,7 @@
 // checks, KYC switched off, the per-account store.
 //
 // Shown in the Wallet tab (`tab`) for unverified customers when
-// KYC_FLOW_ENABLED, and as the `Kyc` route from Profile.
+// the new e-KYC is on (useEkyc), and as the `Kyc` route (KycRoute) from Profile.
 import React, {useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Keyboard, Platform, RefreshControl, ScrollView, StatusBar, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';

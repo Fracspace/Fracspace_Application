@@ -25,7 +25,7 @@ import { applyStatusBarForRoute } from './Screen/utils/statusBar';
 import { trackEvent, trackScreen } from './Screen/utils/analytics';
 import { recoverOpenBookings, watchOpenBookings } from './Screen/Version2_O/SpecialSection/api/recover';
 import { fracNewsText, recoverFracBookings } from './src/features/book';
-import { isJourneyPush, journeyPushLink, refreshJourneyIfLive } from './src/features/journey';
+import { getServedPurchaseFlag, isJourneyPush, journeyClosed, journeyPushLink, refreshJourneyIfLive } from './src/features/journey';
 import './Screen/flags/flagStore'; // app flags: saved copy now, fresh copy in the background
 // New UI (Variant B): sheet + toast hosts, a pass-through while NEW_UI is off.
 import UIProviders from './src/app/UIProviders';
@@ -203,7 +203,8 @@ const App = () => {
     const raw = remoteMessage?.data;
     // Stay booking pushes carry {type: 'stay_booking', event, bookingId};
     // purchase pushes {type: 'onboarding_payment_…', caseId} (→ my_purchase).
-    const data = raw?.type === 'stay_booking' ? { ...raw, deep_link_value: 'stay_bookings' } : journeyPushLink(raw);
+    // Journey switched off (rollback): a purchase push just opens the app.
+    const data = raw?.type === 'stay_booking' ? { ...raw, deep_link_value: 'stay_bookings' } : journeyClosed(getServedPurchaseFlag()) ? raw : journeyPushLink(raw);
     if (!data?.deep_link_value) return;
     // 'notification_open' is reserved by Firebase (logEvent rejects it).
     trackEvent('push_open', {
@@ -379,7 +380,7 @@ const App = () => {
       // A stay shared from Stay Detail; deep_link_sub1 is its slug (or id).
       const stayId = data?.deep_link_sub1 || data?.af_sub1 || null;
       redirectData = stayId ? stayDetailLink(stayId) : STAYS_LIST;
-    } else if (data.deep_link_value === 'my_purchase' && NEW_UI) {
+    } else if (data.deep_link_value === 'my_purchase' && NEW_UI && !journeyClosed(getServedPurchaseFlag())) {
       // Customer journey (new UI only): a payment link from sales, a transfer
       // verified … deep_link_sub1 = the case id (cases[].id), optional.
       const caseId = data?.deep_link_sub1 || null;

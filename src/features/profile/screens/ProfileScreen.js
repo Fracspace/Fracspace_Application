@@ -15,6 +15,7 @@ import messaging from '@react-native-firebase/messaging';
 import {ConfirmDialog, Icon, PressScale, Row, RowGroup, Screen, Text, colors, fonts, useToast} from '@ui';
 import {refrerLink, useAccountActions} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
+import {useEkyc} from '@features/kyc';
 import {applyPhoto, applyProfile, errorText, fetchProfile, uploadProfilePhoto} from '../account';
 import {compStayProperties, docRoute, documentsOf, profileDraftOf, referralShareText} from '../logic';
 import {updateProfile} from '../api';
@@ -65,6 +66,7 @@ export function ProfileScreen() {
   const {user, globalState, setGlobalState} = useSession();
   const {logOut, deleteAccount, deleting} = useAccountActions();
   const referral = useReferral();
+  const ekyc = useEkyc(); // new e-KYC on (code switch + `account.ekyc` flag)
   const photoSheet = useRef(null);
   const [photo, setPhoto] = useState(undefined);
   const [uploading, setUploading] = useState(false);
@@ -149,7 +151,7 @@ export function ProfileScreen() {
   };
 
   // What the server-ordered sections (../sections) draw from.
-  const body = {user, docs, docsOpen, onDocuments, openDoc, stays, referral, shareInvite, go: (name, params) => nav.navigate(name, params)};
+  const body = {user, docs, docsOpen, onDocuments, openDoc, ekyc, stays, referral, shareInvite, go: (name, params) => nav.navigate(name, params)};
 
   return (
     <Screen scroll>

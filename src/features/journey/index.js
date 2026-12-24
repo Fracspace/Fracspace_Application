@@ -10,5 +10,6 @@ export {PurchaseReceiptScreen} from './screens/PurchaseReceiptScreen';
 export {PurchaseResultScreen} from './screens/PurchaseResultScreen';
 export {PurchaseCard} from './components/PurchaseCard';
 export {useJourney, refreshJourney, refreshJourneyIfLive} from './store';
-export {usePurchaseFlag, startPurchaseFlag} from './flag';
-export {journeySummary, journeyHero, journeyPushLink, isJourneyPush} from './logic';
+export {usePurchaseFlag, startPurchaseFlag, getServedPurchaseFlag} from './flag';
+export {withJourneySwitch} from './components/JourneySwitch';
+export {journeySummary, journeyHero, journeyPushLink, isJourneyPush, journeyClosed} from './logic';

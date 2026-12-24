@@ -16,10 +16,10 @@ import {CoOwnScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@featur
 import {ListingScreen, PhotoViewerScreen, PropertyScreen} from '@features/property';
 import {BookScreen, BookingResultScreen} from '@features/book';
 import {AltairaScreen} from '@features/altaira';
-import {KycScreen} from '@features/kyc';
+import {KycRoute} from '@features/kyc';
 import {PassportScreen} from '@features/passport';
 import {ListPropertyScreen} from '@features/listproperty';
-import {MyPurchaseScreen, PurchaseBankScreen, PurchasePayScreen, PurchaseReceiptScreen, PurchaseResultScreen} from '@features/journey';
+import {MyPurchaseScreen, PurchaseBankScreen, PurchasePayScreen, PurchaseReceiptScreen, PurchaseResultScreen, withJourneySwitch} from '@features/journey';
 import {NEW_UI} from './config';
 
 /**
@@ -79,15 +79,15 @@ export const NEW_ROUTES = NEW_UI
       {name: 'Postcard', component: withProviders(PostcardScreen)},
       {name: 'ExitV2', component: withProviders(ExitScreen)},
       {name: 'PhotoViewer', component: withProviders(PhotoViewerScreen)}, // property photos, params {images, index, title}
-      {name: 'Kyc', component: withProviders(KycScreen)}, // e-KYC from Profile (the Wallet tab hosts it for unverified users)
+      {name: 'Kyc', component: withProviders(KycRoute)}, // e-KYC from Profile (the Wallet tab hosts it for unverified users); old flow when switched off
       {name: 'Passport', component: withProviders(PassportScreen)}, // Co-own Passport (Home's fracspace://passport, Portfolio's passport card)
       {name: 'ListProperty', component: withProviders(ListPropertyScreen)}, // List a Property, from Profile's card
       // Customer journey (My purchase). Entry points come in step 3; for now fracspace://purchase.
-      {name: 'MyPurchase', component: withProviders(MyPurchaseScreen)}, // params {caseId?}
-      {name: 'PurchasePay', component: withProviders(PurchasePayScreen)}, // params {caseId}
-      {name: 'PurchaseBank', component: withProviders(PurchaseBankScreen)}, // params {caseId}
-      {name: 'PurchaseReceipt', component: withProviders(PurchaseReceiptScreen)}, // params {caseId}
-      {name: 'PurchaseResult', component: withProviders(PurchaseResultScreen)}, // params {caseId, amount, reference, mode}
+      {name: 'MyPurchase', component: withProviders(withJourneySwitch(MyPurchaseScreen))}, // params {caseId?}
+      {name: 'PurchasePay', component: withProviders(withJourneySwitch(PurchasePayScreen))}, // params {caseId}
+      {name: 'PurchaseBank', component: withProviders(withJourneySwitch(PurchaseBankScreen))}, // params {caseId}
+      {name: 'PurchaseReceipt', component: withProviders(withJourneySwitch(PurchaseReceiptScreen))}, // params {caseId}
+      {name: 'PurchaseResult', component: withProviders(withJourneySwitch(PurchaseResultScreen))}, // params {caseId, amount, reference, mode}
     ]
   : [];
 

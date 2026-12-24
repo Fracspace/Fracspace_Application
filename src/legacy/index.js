@@ -58,3 +58,8 @@ export {ProfilePic} from '../../Screen/Services/UserApi';
 export {default as useAccountActions} from '../../Screen/utils/useAccountActions';
 // Push token upload: the call the old Home page made (see features/home/usePushToken).
 export {updateFCMToken} from '../../Screen/Services/UserApi';
+// The old document upload (ProfileVerification), redrawn dark in
+// features/kyc/screens/DocumentsScreen: same endpoint, pickers and refresh.
+export {Verification, ProfileDetails} from '../../Screen/Services/UserApi';
+export {UPLOAD_PHOTO_OPTIONS} from '../../Screen/utils/photoPicker';
+export {default as DocumentPicker} from '../../Screen/utils/documentPicker';

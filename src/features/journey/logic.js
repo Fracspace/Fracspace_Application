@@ -6,6 +6,12 @@
 import {inr} from '@utils/money';
 
 export const PURCHASE_FLAG = 'account.purchase';
+
+/**
+ * Rollback: the server really answered 'hidden' (not a failed call), so the
+ * purchase screens, pushes and fracspace://purchase links go to Home instead.
+ */
+export const journeyClosed = served => served === 'hidden';
 const DEFAULT_REFRESH_MS = 300 * 1000;
 
 // ---- Stage 0: GET /app/flags ------------------------------------------------

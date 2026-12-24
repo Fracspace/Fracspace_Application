@@ -6,7 +6,6 @@ import {Image, Linking, Platform, StyleSheet, View} from 'react-native';
 import {registerSections} from '@sdui';
 import {Button, GlassCard, Icon, Pill, PressScale, Row, RowGroup, Text, colors, fonts, spacing} from '@ui';
 import {useHomeNav} from '@features/home';
-import {KYC_FLOW_ENABLED} from '@features/kyc';
 import {announcementOf, rowsFor, titleOf} from '../layout';
 import {CompStayCard} from '../components/CompStayCard';
 import {InviteCard} from '../components/InviteCard';
@@ -113,7 +112,7 @@ function ReferralSection({props, state, onTap}) {
  * "Verify your identity" (the KYC state, so the built-in label); else nothing.
  */
 function DocumentsRow({label, onTap}) {
-  const {user, docs, docsOpen, onDocuments, openDoc, go} = useProfile();
+  const {user, docs, docsOpen, onDocuments, openDoc, go, ekyc} = useProfile();
   if (docs) {
     return (
       <View>
@@ -146,15 +145,15 @@ function DocumentsRow({label, onTap}) {
       </View>
     );
   }
-  // New e-KYC (KYC_FLOW_ENABLED): not on the board, which only shows the Verified chip.
-  if (KYC_FLOW_ENABLED && !user?.verification) {
+  // New e-KYC (`ekyc`, see useEkyc): not on the board, which only shows the Verified chip.
+  if (ekyc && !user?.verification) {
     return <Row icon="shield" title="Verify your identity" chevron onPress={() => go('Kyc')} />;
   }
   return null;
 }
 
 /** True when the `documents` row draws something for this user. */
-export const documentsShown = ({docs, user}) => !!docs || (KYC_FLOW_ENABLED && !user?.verification);
+export const documentsShown = ({docs, user, ekyc}) => !!docs || (!!ekyc && !user?.verification);
 
 function AccountSection({props, state, onTap}) {
   const ctx = useProfile();

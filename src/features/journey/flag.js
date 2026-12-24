@@ -8,6 +8,10 @@
 // answers again, so Home doesn't show the announcements first and then swap
 // to the journey. `known` is false only on a first launch before any answer.
 //
+// `served` is the last answer the server actually gave (or the saved one),
+// never a failed call's 'hidden': the purchase screens close only when the
+// switch was really turned off (a rollback), not on a network blip mid-payment.
+//
 // Separate from the Hub's flag store (Screen/flags), which keeps its saved
 // copy when a call fails; this switch must fall back to hidden instead.
 import {useEffect, useSyncExternalStore} from 'react';
@@ -19,7 +23,7 @@ import {nextFlagsDelay, purchaseFlagOf} from './logic';
 const DEFAULT_REFRESH_MS = 300 * 1000;
 const KEY = 'journey:purchaseFlag:v1';
 
-let snap = {flag: 'hidden', known: false};
+let snap = {flag: 'hidden', known: false, served: null};
 let fetched = false;
 let started = false;
 let timer = null;
@@ -27,9 +31,9 @@ let inflight = null;
 let nextDelay = DEFAULT_REFRESH_MS;
 const listeners = new Set();
 
-function set(flag, known = true) {
-  if (flag !== snap.flag || known !== snap.known) {
-    snap = {flag, known};
+function set(flag, known = true, served = snap.served) {
+  if (flag !== snap.flag || known !== snap.known || served !== snap.served) {
+    snap = {flag, known, served};
     listeners.forEach(fn => fn());
   }
 }
@@ -46,7 +50,7 @@ export function refreshPurchaseFlag() {
       .then(d => {
         fetched = true;
         const f = purchaseFlagOf(d);
-        set(f);
+        set(f, true, f);
         nextDelay = nextFlagsDelay(d);
         AsyncStorage.setItem(KEY, f).catch(() => {});
       })
@@ -85,12 +89,15 @@ export function startPurchaseFlag() {
 AsyncStorage.getItem(KEY)
   .then(v => {
     if (!fetched && (v === 'live' || v === 'hidden')) {
-      set(v);
+      set(v, true, v);
     }
   })
   .catch(() => {});
 
 export const getPurchaseFlag = () => snap.flag;
+
+/** The server's last real answer ('live' | 'hidden'), or null before any. */
+export const getServedPurchaseFlag = () => snap.served;
 
 const subscribe = fn => {
   listeners.add(fn);
@@ -98,7 +105,7 @@ const subscribe = fn => {
 };
 const read = () => snap;
 
-/** {flag: 'live' | 'hidden', known}; re-renders when either changes. */
+/** {flag: 'live' | 'hidden', known, served}; re-renders when either changes. */
 export function usePurchaseFlagState() {
   useEffect(startPurchaseFlag, []);
   return useSyncExternalStore(subscribe, read);
@@ -112,7 +119,7 @@ export function usePurchaseFlag() {
 /** Tests only. */
 export function __resetPurchaseFlag() {
   clearTimeout(timer);
-  snap = {flag: 'hidden', known: false};
+  snap = {flag: 'hidden', known: false, served: null};
   fetched = false;
   started = false;
   timer = null;

@@ -7,6 +7,9 @@ export const FALLBACK = {
   'hub.stays': 'live',
   'hub.shop': 'coming_soon',
   'hub.concerts': 'live',
+  // New e-KYC (src/features/kyc). 'hidden' switches every unverified customer
+  // back to the old ProfileVerification upload; anything but 'hidden' keeps it.
+  'account.ekyc': 'live',
 };
 
 /** Dev builds only: force a state to try it, e.g. {'hub.concerts': 'hidden'}. */
