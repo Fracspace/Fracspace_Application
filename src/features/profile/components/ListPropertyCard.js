@@ -8,7 +8,7 @@ export function ListPropertyCard({onPress}) {
   return (
     <PressScale to={0.98} onPress={onPress} accessibilityRole="button" accessibilityLabel="List a Property with Fracspace">
       <GlassCard radius={22} padding={16} inset style={styles.card}>
-        <CornerGlow opacity={0.22} />
+        <CornerGlow opacity={0.22} id="lpxglow" />
         <View style={styles.ic}>
           <Icon name="homeAdd" size={24} color={colors.periwinkle} />
         </View>
