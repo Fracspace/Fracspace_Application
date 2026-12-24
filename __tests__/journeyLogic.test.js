@@ -85,7 +85,7 @@ describe('GET /onboarding/me', () => {
     expect(c.steps.map(s => [s.label, s.detail, s.state])).toEqual(GUIDE_CASE.steps.map(s => [s.label, s.detail, s.state]));
     expect(c.payNow).toEqual({url: 'https://u.payu.in/sample', amount: 300000, expiresAt: '2026-12-23T06:22:25.908Z'});
     expect(c.money).toMatchObject({paid: 400000, beingVerified: 0, balance: 600000, paidPercent: 40});
-    expect(caseActions(c)).toEqual({open: true, paused: false, payOnline: true, bankTransfer: true, canPay: true});
+    expect(caseActions(c)).toMatchObject({open: true, paused: false, payOnline: true, bankTransfer: true, canPay: true});
     expect(dealLine(c)).toBe('1 fraction · Hyderabad · ₹10,00,000');
   });
 
@@ -97,7 +97,7 @@ describe('GET /onboarding/me', () => {
   test('paused: no Pay and no bank details, even though bankTransfer is sent', () => {
     const c = cleanCase({...GUIDE_CASE, status: 'on_hold', statusLabel: 'Paused', payNow: null}, NOW);
     expect(c.bankTransfer).not.toBeNull();
-    expect(caseActions(c)).toEqual({open: false, paused: true, payOnline: false, bankTransfer: false, canPay: false});
+    expect(caseActions(c)).toMatchObject({open: false, paused: true, payOnline: false, bankTransfer: false, canPay: false});
   });
 
   test('a payNow past its expiresAt is not offered', () => {
@@ -113,7 +113,7 @@ describe('GET /onboarding/me', () => {
         status: 'archived_new',
         statusLabel: 'Something new',
         steps: [...GUIDE_CASE.steps, {key: 'x', label: 'New step', state: 'teleporting', detail: null}],
-        payments: [...GUIDE_CASE.payments, {id: 'z', direction: 'sideways', amount: 1, status: 'verified'}, {id: 'y', direction: 'in', amount: 5, status: 'rejected'}],
+        payments: [...GUIDE_CASE.payments, {id: 'z', direction: 'sideways', amount: 1, status: 'verified'}, {id: 'y', direction: 'in', amount: 5, status: 'cancelled'}],
         payNow: {url: 'http://u.payu.in/plain-http', amount: 5},
       },
       NOW,
@@ -368,4 +368,86 @@ test('PayU result page closes the payment sheet', () => {
   expect(isPayUResult('https://u.payu.in/AbCd123')).toBe(false);
   expect(isPayUResult('https://secure.payu.in/_payment')).toBe(false);
   expect(isPayUResult('https://evil.example/newResponse?payu.in')).toBe(false);
+});
+
+describe('paymentRequest (backend, 23 Dec)', () => {
+  const {cleanCase: clean, caseActions: actions, journeyHero: hero, journeyPushLink, isJourneyPush} = require('../src/features/journey/logic');
+  const BANK = {accountName: 'Fracspace', accountNumber: '123456789', ifsc: 'UTIB0000001', bankName: 'Axis', branch: null, upiId: null};
+  const REQ = {
+    id: 'r1',
+    amount: 25000,
+    method: 'bank',
+    methodLabel: 'Bank transfer',
+    state: 'open',
+    stateLabel: 'Waiting for your payment',
+    received: 0,
+    beingVerified: 0,
+    left: 25000,
+    dueDate: '2026-12-23T18:29:59.000Z',
+    note: null,
+    requestedAt: '2026-12-23T09:58:39.857Z',
+    payNow: null,
+    bankTransfer: BANK,
+    quoteReference: 'FS-00009',
+  };
+  const make = (r, extra = {}) => clean({...GUIDE_CASE, payNow: null, paymentRequest: r, ...extra}, NOW);
+
+  test('bank request: Pay ₹left opens the bank details, no Pay online', () => {
+    const c = make(REQ);
+    expect(c.paymentRequest).toMatchObject({amount: 25000, left: 25000, method: 'bank', quoteReference: 'FS-00009'});
+    const a = actions(c);
+    expect(a).toMatchObject({payOnline: false, bankTransfer: true, canPay: true, payAmount: 25000});
+    expect(a.bank.accountNumber).toBe('123456789');
+    const h = hero(c);
+    expect(h.cta.label).toBe('Pay ₹25,000');
+    expect(h.cta.to).toEqual({name: 'MyPurchase', params: {caseId: c.id}});
+    expect(h.meta).toContain('Waiting for your payment · Due');
+  });
+
+  test('part paid: what is left', () => {
+    const a = actions(make({...REQ, state: 'part_paid', received: 10000, left: 15000}));
+    expect(a.payAmount).toBe(15000);
+  });
+
+  test('online request: its own link; none while confirming or without a link', () => {
+    const link = {url: 'https://u.payu.in/req', amount: 25000, expiresAt: '2099-01-01T00:00:00.000Z'};
+    const c = make({...REQ, method: 'payu', payNow: link});
+    expect(actions(c)).toMatchObject({payOnline: true, payAmount: 25000, canPay: true});
+    expect(actions(c).link.url).toBe('https://u.payu.in/req');
+    expect(actions(c, {confirming: true}).canPay).toBe(false);
+    expect(actions(make({...REQ, method: 'payu', payNow: null})).canPay).toBe(false);
+  });
+
+  test('being_verified, link_closed and new states: stateLabel only', () => {
+    for (const state of ['being_verified', 'link_closed', 'something_new']) {
+      const c = make({...REQ, state, stateLabel: 'Label'});
+      expect(actions(c)).toMatchObject({canPay: false, payOnline: false, bankTransfer: false, payAmount: null});
+      expect(hero(c).cta.label).toBe('View my purchase');
+    }
+  });
+
+  test('no request: unchanged; paused case: nothing to pay', () => {
+    expect(make(null).paymentRequest).toBeNull();
+    expect(actions(make(REQ, {status: 'on_hold'})).canPay).toBe(false);
+  });
+
+  test('rejected receipts are kept with their reason; refunds never', () => {
+    const c = clean(
+      {
+        ...GUIDE_CASE,
+        payments: [
+          {id: 'x', direction: 'in', amount: 100, status: 'rejected', rejectedReason: 'UTR not found'},
+          {id: 'w', direction: 'refund', amount: 100, status: 'rejected'},
+        ],
+      },
+      NOW,
+    );
+    expect(c.payments.map(p => [p.id, p.rejectedReason])).toEqual([['x', 'UTR not found']]);
+  });
+
+  test('purchase pushes open My purchase for their case', () => {
+    expect(isJourneyPush({type: 'onboarding_payment_request'})).toBe(true);
+    expect(journeyPushLink({type: 'onboarding_payment_received', caseId: 'c1'})).toMatchObject({deep_link_value: 'my_purchase', deep_link_sub1: 'c1'});
+    expect(journeyPushLink({type: 'other', x: 1})).toEqual({type: 'other', x: 1});
+  });
 });

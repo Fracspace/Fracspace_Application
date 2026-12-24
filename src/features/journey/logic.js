@@ -26,7 +26,9 @@ export function nextFlagsDelay(data) {
 // ---- Stage 1: GET /onboarding/me --------------------------------------------
 
 const STEP_STATES = ['done', 'in_progress', 'waiting', 'locked'];
-const PAYMENT_STATUSES = ['verified', 'pending_verification']; // link_active is never listed: that is payNow
+// link_active is never listed: that is payNow. `rejected` (accounts didn't
+// accept a receipt) is shown with its reason and a way to send it again.
+const PAYMENT_STATUSES = ['verified', 'pending_verification', 'rejected'];
 const DIRECTIONS = ['in', 'refund'];
 
 const str = v => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -50,6 +52,7 @@ function cleanSteps(list) {
 function cleanPayments(list) {
   return (Array.isArray(list) ? list : [])
     .filter(p => p && PAYMENT_STATUSES.includes(p.status) && DIRECTIONS.includes(p.direction) && num(p.amount) != null)
+    .filter(p => p.status !== 'rejected' || p.direction === 'in')
     .map(p => ({
       id: str(p.id) || `${p.at}-${p.amount}`,
       direction: p.direction,
@@ -60,6 +63,7 @@ function cleanPayments(list) {
       receiptNo: str(p.receiptNo),
       reference: str(p.reference),
       at: time(p.at),
+      rejectedReason: p.status === 'rejected' ? str(p.rejectedReason) || str(p.rejectionReason) : null,
     }));
 }
 
@@ -79,6 +83,50 @@ function cleanBank(b) {
   return out.accountNumber || out.upiId ? out : null;
 }
 
+/** payNow {url, amount, expiresAt} → the same, or null when it can't be opened. */
+function cleanPayNow(pn, now) {
+  const url = httpsUrl(pn?.url);
+  const expiresAt = time(pn?.expiresAt);
+  // The server drops payNow at expiresAt; a copy read just before must not
+  // offer a dead link either.
+  return url && num(pn.amount) > 0 && !(expiresAt && Date.parse(expiresAt) <= now) ? {url, amount: num(pn.amount), expiresAt} : null;
+}
+
+// paymentRequest (backend, 23 Dec): what sales asked this customer to pay now.
+export const REQUEST_PAYABLE = ['open', 'part_paid'];
+const REQUEST_METHODS = ['bank', 'payu'];
+
+/**
+ * cases[].paymentRequest → {id, amount, method, methodLabel, state,
+ * stateLabel, received, beingVerified, left, dueDate, note, requestedAt,
+ * payNow, bankTransfer, quoteReference}, or null. An unknown method or state
+ * is kept (its stateLabel is shown) but never offers a pay button.
+ */
+export function cleanRequest(r, now = Date.now()) {
+  if (!r || typeof r !== 'object' || !(num(r.amount) > 0)) {
+    return null;
+  }
+  const amount = num(r.amount);
+  const left = num(r.left);
+  return {
+    id: str(r.id),
+    amount,
+    method: REQUEST_METHODS.includes(r.method) ? r.method : null,
+    methodLabel: str(r.methodLabel),
+    state: str(r.state),
+    stateLabel: str(r.stateLabel),
+    received: num(r.received) ?? 0,
+    beingVerified: num(r.beingVerified) ?? 0,
+    left: left != null && left >= 0 ? left : amount,
+    dueDate: time(r.dueDate),
+    note: str(r.note),
+    requestedAt: time(r.requestedAt),
+    payNow: cleanPayNow(r.payNow, now),
+    bankTransfer: cleanBank(r.bankTransfer),
+    quoteReference: str(r.quoteReference),
+  };
+}
+
 /**
  * One case from /onboarding/me → the fields the screens draw, or null when it
  * can't be drawn (no id). Unknown statuses keep their statusLabel; only
@@ -90,12 +138,6 @@ export function cleanCase(c, now = Date.now()) {
   }
   const m = c.money || {};
   const d = c.deal || {};
-  const pn = c.payNow;
-  const payUrl = httpsUrl(pn?.url);
-  const payExpires = time(pn?.expiresAt);
-  // The server drops payNow at expiresAt; a copy read just before must not
-  // offer a dead link either.
-  const payNow = payUrl && num(pn.amount) > 0 && !(payExpires && Date.parse(payExpires) <= now) ? {url: payUrl, amount: num(pn.amount), expiresAt: payExpires} : null;
   const np = c.nextPayment;
   const nextPayment = np && (time(np.date) || num(np.amount) > 0) ? {date: time(np.date), amount: num(np.amount) > 0 ? num(np.amount) : null} : null;
   return {
@@ -114,7 +156,8 @@ export function cleanCase(c, now = Date.now()) {
       fullyPaid: bool(m.fullyPaid),
     },
     nextPayment,
-    payNow,
+    payNow: cleanPayNow(c.payNow, now),
+    paymentRequest: cleanRequest(c.paymentRequest, now),
     bankTransfer: cleanBank(c.bankTransfer),
     kyc: c.kyc && str(c.kyc.label) ? {status: str(c.kyc.status), label: str(c.kyc.label), verified: bool(c.kyc.verified)} : null,
     steps: cleanSteps(c.steps),
@@ -140,15 +183,45 @@ export const kycTodo = c => !!c?.kyc && !c.kyc.verified && (c.kyc.status === 'no
  */
 export function caseActions(c, {confirming = false} = {}) {
   const open = c?.status === 'open';
+  const paused = c?.status === 'on_hold';
   const due = open && !c.money.fullyPaid;
+  const r = due ? c.paymentRequest || null : null;
+  if (r) {
+    // A payment request decides it (backend table, 23 Dec): open / part_paid
+    // offer its own way to pay; being_verified, link_closed and anything new
+    // show the stateLabel only.
+    const payable = REQUEST_PAYABLE.includes(r.state);
+    const bank = payable && r.method === 'bank' ? r.bankTransfer || c.bankTransfer : null;
+    const link = payable && r.method === 'payu' && !confirming ? r.payNow : null;
+    return {
+      open,
+      paused,
+      request: r,
+      payOnline: !!link,
+      link,
+      // Bank transfer stays the other way to pay next to an online request.
+      bankTransfer: !!bank || (!!link && !!c.bankTransfer),
+      bank: bank || (link ? c.bankTransfer : null),
+      canPay: !!bank || !!link,
+      payAmount: bank ? r.left : link ? link.amount : null,
+    };
+  }
+  const link = due && !confirming ? c.payNow : null;
   return {
     open,
-    paused: c?.status === 'on_hold',
-    payOnline: due && !!c.payNow && !confirming,
+    paused,
+    request: null,
+    payOnline: !!link,
+    link,
     bankTransfer: due && !!c.bankTransfer,
-    canPay: due && ((!!c.payNow && !confirming) || !!c.bankTransfer),
+    bank: due ? c.bankTransfer : null,
+    canPay: !!link || (due && !!c.bankTransfer),
+    payAmount: link ? link.amount : null,
   };
 }
+
+/** "Due 23 Dec", or null. */
+export const dueLabel = r => (r?.dueDate ? `Due ${dayLabel(r.dueDate)}` : null);
 
 /**
  * For other screens (Home card, Profile row in step 3): one line per case.
@@ -220,14 +293,22 @@ export function journeyHero(c, {confirming = false} = {}) {
   // Every way in from Home opens My purchase first (owner's call, 23 Dec):
   // the label says what's next, the customer acts from there.
   let cta = {label: HERO_TEXT.view, to: purchase};
+  const r = a.request;
   if (a.paused) {
     line = HERO_TEXT.paused;
+  } else if (r && confirming && r.method === 'payu') {
+    line = HERO_TEXT.confirming;
+  } else if (r) {
+    line = [r.stateLabel, dueLabel(r)].filter(Boolean).join(' · ') || line;
+    if (a.payAmount != null) {
+      cta = {label: HERO_TEXT.pay(money(a.payAmount)), to: purchase};
+    }
   } else if (money_ && confirming) {
     line = HERO_TEXT.confirming;
   } else if (verifying) {
     line = HERO_TEXT.verifying(money(c.money.beingVerified));
   } else if (money_ && a.payOnline) {
-    cta = {label: HERO_TEXT.pay(money(c.payNow.amount)), to: purchase};
+    cta = {label: HERO_TEXT.pay(money(a.link.amount)), to: purchase};
   } else if (money_ && a.canPay) {
     cta = {label: HERO_TEXT.makePayment, to: purchase};
   } else if (next.key === 'kyc' && kycTodo(c)) {
@@ -303,6 +384,16 @@ export function dealLine(c) {
 export function paymentSub(p) {
   return [dayLabel(p.at), p.receiptNo || p.reference].filter(Boolean).join(' · ');
 }
+
+// ---- Push ---------------------------------------------------------------------
+
+// Backend purchase pushes carry {type, caseId, caseNo, link, url}, no deep_link_value.
+export const JOURNEY_PUSH_TYPES = ['onboarding_payment_request', 'onboarding_payment_received'];
+export const isJourneyPush = data => JOURNEY_PUSH_TYPES.includes(data?.type);
+
+/** A purchase push → the deep link keys App.js routes (my_purchase + case id). */
+export const journeyPushLink = data =>
+  isJourneyPush(data) ? {...data, deep_link_value: 'my_purchase', deep_link_sub1: typeof data.caseId === 'string' && data.caseId ? data.caseId : undefined} : data;
 
 // ---- PayU page ---------------------------------------------------------------
 

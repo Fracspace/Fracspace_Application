@@ -7,13 +7,15 @@ import {Pressable, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {GlassCard, Header, Icon, Screen, Text, colors, fonts, spacing} from '@ui';
 import {useJourney, markPayUReturn, confirmState, refreshJourney} from '../store';
-import {caseActions, dayTimeLabel, money} from '../logic';
+import {caseActions, dayTimeLabel, dueLabel, money} from '../logic';
 import {J} from '../components/parts';
 import {PayUSheet} from '../components/PayUSheet';
 
 export const TEXT = {
   title: 'How would you like to pay?',
   balance: amount => `Your balance is ${amount}. Every payment counts toward your purchase.`,
+  requested: (amount, due) => `Requested amount ${amount}${due ? ` · ${due}` : ''}.`,
+  bankRequestSub: amount => `Pay ${amount} · upload the receipt after`,
   online: 'Pay online',
   onlineSub: expires => `Requested by Fracspace · link valid till ${expires}`,
   onlineHow: 'UPI, card or netbanking',
@@ -29,14 +31,15 @@ export function PurchasePayScreen({route}) {
   const c = j.cases.find(x => x.id === route?.params?.caseId);
   const [payu, setPayu] = useState(null);
   const a = caseActions(c, {confirming: confirmState(c, j.confirming) === 'confirming'});
+  const r = a.request;
 
   const openPayU = () => {
     // The copy on screen can be older than the link's expiry: never open a dead link.
-    if (c.payNow.expiresAt && Date.parse(c.payNow.expiresAt) <= Date.now()) {
+    if (a.link.expiresAt && Date.parse(a.link.expiresAt) <= Date.now()) {
       refreshJourney();
       return;
     }
-    setPayu({caseId: c.id, url: c.payNow.url, seen: c.payments.map(p => p.id)});
+    setPayu({caseId: c.id, url: a.link.url, seen: c.payments.map(p => p.id)});
   };
   const onPayUClose = () => {
     const {caseId, seen} = payu;
@@ -48,20 +51,31 @@ export function PurchasePayScreen({route}) {
   return (
     <Screen scroll withTabBar={false} header={<Header title="Make a payment" back />} contentStyle={s.pad}>
       <Text style={s.ttl}>{TEXT.title}</Text>
-      {c?.money.balance != null ? <Text style={s.lead}>{TEXT.balance(money(c.money.balance))}</Text> : null}
+      {r ? (
+        <Text style={s.lead}>{TEXT.requested(money(r.left), dueLabel(r))}</Text>
+      ) : c?.money.balance != null ? (
+        <Text style={s.lead}>{TEXT.balance(money(c.money.balance))}</Text>
+      ) : null}
 
       {a.payOnline ? (
         <Option
           icon="cash"
           title={TEXT.online}
-          sub={TEXT.onlineSub(dayTimeLabel(c.payNow.expiresAt))}
+          sub={TEXT.onlineSub(dayTimeLabel(a.link.expiresAt))}
           sub2={TEXT.onlineHow}
-          amount={money(c.payNow.amount)}
+          amount={money(a.link.amount)}
           onPress={openPayU}
         />
       ) : null}
-      {a.bankTransfer ? <Option icon="bank" title={TEXT.bank} sub={TEXT.bankSub} onPress={() => nav.navigate('PurchaseBank', {caseId: c.id})} /> : null}
-      {a.payOnline && a.bankTransfer ? <Text style={s.hint}>{TEXT.otherAmount}</Text> : null}
+      {a.bankTransfer ? (
+        <Option
+          icon="bank"
+          title={TEXT.bank}
+          sub={r?.method === 'bank' ? TEXT.bankRequestSub(money(r.left)) : TEXT.bankSub}
+          onPress={() => nav.navigate('PurchaseBank', {caseId: c.id})}
+        />
+      ) : null}
+      {a.payOnline && a.bankTransfer && !r ? <Text style={s.hint}>{TEXT.otherAmount}</Text> : null}
       {!a.canPay ? <Text style={s.hint}>{TEXT.nothing}</Text> : null}
 
       <PayUSheet open={payu} onClose={onPayUClose} />

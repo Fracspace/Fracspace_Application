@@ -25,6 +25,7 @@ import { applyStatusBarForRoute } from './Screen/utils/statusBar';
 import { trackEvent, trackScreen } from './Screen/utils/analytics';
 import { recoverOpenBookings, watchOpenBookings } from './Screen/Version2_O/SpecialSection/api/recover';
 import { fracNewsText, recoverFracBookings } from './src/features/book';
+import { isJourneyPush, journeyPushLink, refreshJourneyIfLive } from './src/features/journey';
 import './Screen/flags/flagStore'; // app flags: saved copy now, fresh copy in the background
 // New UI (Variant B): sheet + toast hosts, a pass-through while NEW_UI is off.
 import UIProviders from './src/app/UIProviders';
@@ -200,8 +201,9 @@ const App = () => {
   // See docs/DEVELOPER-GUIDE.md "Push notification deep links".
   const openFromNotification = (remoteMessage, appState) => {
     const raw = remoteMessage?.data;
-    // Stay booking pushes carry {type: 'stay_booking', event, bookingId}.
-    const data = raw?.type === 'stay_booking' ? { ...raw, deep_link_value: 'stay_bookings' } : raw;
+    // Stay booking pushes carry {type: 'stay_booking', event, bookingId};
+    // purchase pushes {type: 'onboarding_payment_…', caseId} (→ my_purchase).
+    const data = raw?.type === 'stay_booking' ? { ...raw, deep_link_value: 'stay_bookings' } : journeyPushLink(raw);
     if (!data?.deep_link_value) return;
     // 'notification_open' is reserved by Firebase (logEvent rejects it).
     trackEvent('push_open', {
@@ -218,6 +220,8 @@ const App = () => {
   // messages are skipped.
   useEffect(() => {
     const unsubscribe = messaging().onMessage(async remoteMessage => {
+      // A purchase push while the app is open: My purchase / Home read again.
+      if (NEW_UI && isJourneyPush(remoteMessage?.data)) refreshJourneyIfLive();
       const title = remoteMessage?.notification?.title;
       const body = remoteMessage?.notification?.body;
       if (title || body) {

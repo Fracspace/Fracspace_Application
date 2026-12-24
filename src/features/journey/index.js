@@ -11,4 +11,4 @@ export {PurchaseResultScreen} from './screens/PurchaseResultScreen';
 export {PurchaseCard} from './components/PurchaseCard';
 export {useJourney, refreshJourney, refreshJourneyIfLive} from './store';
 export {usePurchaseFlag, startPurchaseFlag} from './flag';
-export {journeySummary, journeyHero} from './logic';
+export {journeySummary, journeyHero, journeyPushLink, isJourneyPush} from './logic';

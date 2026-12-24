@@ -10,7 +10,7 @@ import {ActivityIndicator, Pressable, RefreshControl, StyleSheet, View} from 're
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {Button, GlassCard, Header, Icon, Screen, Text, colors, fonts, spacing} from '@ui';
 import {useJourney, clearConfirm, confirmState, refreshJourney} from '../store';
-import {caseActions, dayLabel, dayTimeLabel, dealLine, kycTodo as hasKycTodo, money, sessionGone} from '../logic';
+import {caseActions, dayLabel, dayTimeLabel, dealLine, dueLabel, kycTodo as hasKycTodo, money, sessionGone} from '../logic';
 import {SignInAgain} from '../components/SignInAgain';
 import {Banner, Eyebrow, J, JourneySteps, MoneyCard, PaymentRow} from '../components/parts';
 import {PurchaseCard} from '../components/PurchaseCard';
@@ -24,6 +24,11 @@ export const TEXT = {
   noCase: 'You don’t have a purchase in progress.',
   noPayments: 'No payments yet.',
   loadError: 'We couldn’t load your purchase.',
+  requested: 'PAYMENT REQUESTED',
+  received: amount => `${amount} received`,
+  verifyingShort: amount => `${amount} being verified`,
+  left: amount => `${amount} left to pay`,
+  pay: amount => `Pay ${amount}`,
 };
 
 const POLL_MS = 60 * 1000;
@@ -122,17 +127,19 @@ function CaseDetail({c, conf, nav}) {
 
       <MoneyCard m={m} />
 
+      {a.request ? <RequestCard r={a.request} a={a} onPay={() => nav.navigate(a.request.method === 'bank' ? 'PurchaseBank' : 'PurchasePay', {caseId: c.id})} /> : null}
+
       {conf === 'confirming' ? <Banner spin text={TEXT.confirming} /> : null}
       {conf === 'confirmed' ? <Banner tone="green" icon="check" title={TEXT.confirmed} /> : null}
       {m.beingVerified > 0 ? <Banner spin text={TEXT.verifying(money(m.beingVerified))} /> : null}
       {m.fullyPaid ? <Banner tone="green" icon="check" title={TEXT.paidInFull} /> : null}
       {a.paused ? <Banner tone="plain" icon="info" text={TEXT.paused} /> : null}
 
-      {a.canPay ? (
+      {a.canPay && !a.request ? (
         <View style={s.payWrap}>
           <Button title="Make a payment" variant="block" onPress={() => nav.navigate('PurchasePay', {caseId: c.id})} icon={<Icon name="arrowRight" size={16} color={colors.onInk} />} />
           {a.payOnline ? (
-            <Text style={s.note}>{`Requested by Fracspace · ${money(c.payNow.amount)} · link valid till ${dayTimeLabel(c.payNow.expiresAt)}`}</Text>
+            <Text style={s.note}>{`Requested by Fracspace · ${money(a.link.amount)} · link valid till ${dayTimeLabel(a.link.expiresAt)}`}</Text>
           ) : null}
         </View>
       ) : null}
@@ -176,7 +183,11 @@ function CaseDetail({c, conf, nav}) {
       {c.payments.length ? (
         <View style={s.pays}>
           {c.payments.map(p => (
-            <PaymentRow key={p.id} pay={p} />
+            <PaymentRow
+              key={p.id}
+              pay={p}
+              onResend={p.status === 'rejected' && a.bankTransfer ? () => nav.navigate('PurchaseReceipt', {caseId: c.id, amount: p.amount, mode: p.mode}) : undefined}
+            />
           ))}
         </View>
       ) : (
@@ -188,7 +199,39 @@ function CaseDetail({c, conf, nav}) {
   );
 }
 
+/**
+ * The payment sales asked for (paymentRequest): amount, its stateLabel, due
+ * date and note as sent, what's come in so far, and "Pay ₹…" while it's open
+ * (bank → the bank details; online → Make a payment, which opens its link).
+ */
+function RequestCard({r, a, onPay}) {
+  const parts = [r.received > 0 ? TEXT.received(money(r.received)) : null, r.beingVerified > 0 ? TEXT.verifyingShort(money(r.beingVerified)) : null, r.received > 0 || r.beingVerified > 0 ? TEXT.left(money(r.left)) : null].filter(Boolean);
+  return (
+    <GlassCard radius={20} style={s.req}>
+      <View style={s.ebRow}>
+        <Eyebrow>{TEXT.requested}</Eyebrow>
+        {r.stateLabel ? (
+          <View style={s.status}>
+            <Text style={s.statusT}>{r.stateLabel}</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={s.reqAmt}>{money(r.amount)}</Text>
+      <Text style={s.rowS}>{[r.methodLabel, dueLabel(r)].filter(Boolean).join(' · ')}</Text>
+      {parts.length ? <Text style={s.rowS}>{parts.join(' · ')}</Text> : null}
+      {r.note ? <Text style={s.reqNote}>{r.note}</Text> : null}
+      {a.payAmount != null ? (
+        <Button title={TEXT.pay(money(a.payAmount))} variant="block" onPress={onPay} style={s.reqCta} icon={<Icon name="arrowRight" size={16} color={colors.onInk} />} />
+      ) : null}
+    </GlassCard>
+  );
+}
+
 const s = StyleSheet.create({
+  req: {padding: 16, marginTop: 16},
+  reqAmt: {marginTop: 8, fontFamily: fonts.extrabold, fontSize: 30, lineHeight: 38, letterSpacing: -0.8, color: colors.white},
+  reqNote: {marginTop: 8, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, color: colors.textMuted},
+  reqCta: {marginTop: 14},
   pad: {paddingHorizontal: spacing.gutter, paddingTop: 8},
   flex: {flex: 1, minWidth: 0},
   center: {paddingTop: 80, alignItems: 'center'},

@@ -110,29 +110,54 @@ export function JourneySteps({steps}) {
 }
 
 /** `.pay`: one payment. Refunds are money out; verifying ones are amber. */
-export function PaymentRow({pay}) {
+export const PAY_TEXT = {
+  rejected: 'NOT ACCEPTED',
+  rejectedWhy: 'Our accounts team couldn’t match this payment.',
+  resend: 'Send it again',
+};
+
+/**
+ * `.pay`: one payment. A rejected receipt (money in that accounts didn't
+ * accept) says why, with "Send it again" (onResend) under it.
+ */
+export function PaymentRow({pay, onResend}) {
   const refund = pay.direction === 'refund';
   const ok = pay.status === 'verified';
-  const pill = refund ? 'REFUNDED' : ok ? 'RECEIVED' : 'VERIFYING';
+  const rejected = pay.status === 'rejected';
+  const pill = refund ? 'REFUNDED' : ok ? 'RECEIVED' : rejected ? PAY_TEXT.rejected : 'VERIFYING';
+  const tone = ok ? J.green : rejected ? J.error : J.amber;
   return (
-    <GlassCard radius={18} style={p.pay}>
-      <View style={p.ric}>
-        <Icon name={refund ? 'arrowUpRight' : pay.modeLabel === 'Online payment' ? 'cash' : 'bank'} size={18} color={J.blue} />
-      </View>
-      <View style={p.flex}>
-        <Text style={p.payT} numberOfLines={1}>
-          {refund ? 'Refund' : pay.modeLabel || 'Payment'}
-        </Text>
-        <Text style={p.paySub} numberOfLines={1}>
-          {paymentSub(pay)}
-        </Text>
-      </View>
-      <View style={p.payRight}>
-        <Text style={p.payAmt}>{`${refund ? '−' : ''}${money(pay.amount)}`}</Text>
-        <View style={[p.pill, ok ? p.pillG : p.pillA]}>
-          <Text style={[p.pillT, {color: ok ? J.green : J.amber}]}>{pill}</Text>
+    <GlassCard radius={18} style={p.payCard}>
+      <View style={p.pay}>
+        <View style={p.ric}>
+          <Icon name={refund ? 'arrowUpRight' : pay.modeLabel === 'Online payment' ? 'cash' : 'bank'} size={18} color={J.blue} />
+        </View>
+        <View style={p.flex}>
+          <Text style={p.payT} numberOfLines={1}>
+            {refund ? 'Refund' : pay.modeLabel || 'Payment'}
+          </Text>
+          <Text style={p.paySub} numberOfLines={1}>
+            {paymentSub(pay)}
+          </Text>
+        </View>
+        <View style={p.payRight}>
+          <Text style={[p.payAmt, rejected && p.struck]}>{`${refund ? '−' : ''}${money(pay.amount)}`}</Text>
+          <View style={[p.pill, ok ? p.pillG : rejected ? p.pillR : p.pillA]}>
+            <Text style={[p.pillT, {color: tone}]}>{pill}</Text>
+          </View>
         </View>
       </View>
+      {rejected ? (
+        <View style={p.rej}>
+          <Text style={p.rejT}>{pay.rejectedReason || PAY_TEXT.rejectedWhy}</Text>
+          {onResend ? (
+            <Pressable onPress={onResend} accessibilityRole="button" accessibilityLabel={PAY_TEXT.resend} hitSlop={8} style={p.resend}>
+              <Text style={p.resendT}>{PAY_TEXT.resend}</Text>
+              <Icon name="arrowRight" size={14} color={J.blue} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </GlassCard>
   );
 }
@@ -226,7 +251,14 @@ const p = StyleSheet.create({
   jsT: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
   jsS: {marginTop: 2, fontFamily: fonts.regular, fontSize: 11.5, color: colors.label},
 
-  pay: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14},
+  payCard: {padding: 14},
+  pay: {flexDirection: 'row', alignItems: 'center', gap: 12},
+  struck: {color: colors.label, textDecorationLine: 'line-through'},
+  pillR: {backgroundColor: 'rgba(255,154,142,0.12)'},
+  rej: {marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)'},
+  rejT: {fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.textMuted},
+  resend: {flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 8},
+  resendT: {fontFamily: fonts.bold, fontSize: 13, color: J.blue},
   ric: {width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(159,180,255,0.12)'},
   payT: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
   paySub: {marginTop: 2, fontFamily: fonts.medium, fontSize: 10.5, color: J.hint},

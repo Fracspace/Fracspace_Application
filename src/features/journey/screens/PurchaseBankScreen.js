@@ -7,11 +7,12 @@ import {StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {Button, GlassCard, Header, Icon, Screen, Text, colors, fonts, spacing} from '@ui';
 import {useJourney} from '../store';
-import {caseActions, money} from '../logic';
+import {caseActions, dueLabel, money} from '../logic';
 import {CopyRow, J} from '../components/parts';
 
 export const TEXT = {
   balanceLabel: 'Balance to pay',
+  requestedLabel: 'Requested amount',
   remarks: caseNo => `Write ${caseNo} in the transfer remarks. After paying, upload the receipt so our accounts team can match it.`,
   remarksNoCase: 'After paying, upload the receipt so our accounts team can match it.',
   cta: 'I’ve made the transfer',
@@ -33,22 +34,28 @@ export function PurchaseBankScreen({route}) {
   const nav = useNavigation();
   const j = useJourney();
   const c = j.cases.find(x => x.id === route?.params?.caseId);
-  const show = caseActions(c).bankTransfer;
+  const a = caseActions(c);
+  const show = a.bankTransfer && !!a.bank;
+  // A bank request: its amount left, its account and its reference to quote.
+  const r = a.request?.method === 'bank' ? a.request : null;
+  const amount = r ? r.left : c?.money.balance;
+  const ref = r?.quoteReference || c?.caseNo;
 
   return (
     <Screen scroll withTabBar={false} header={<Header title="Bank transfer" back />} contentStyle={s.pad}>
       {show ? (
         <>
-          {c.money.balance != null ? (
+          {amount != null ? (
             <>
-              <Text style={s.small}>{TEXT.balanceLabel}</Text>
+              <Text style={s.small}>{r ? TEXT.requestedLabel : TEXT.balanceLabel}</Text>
               <Text style={s.big} adjustsFontSizeToFit numberOfLines={1}>
-                {money(c.money.balance)}
+                {money(amount)}
               </Text>
+              {r && dueLabel(r) ? <Text style={s.small}>{dueLabel(r)}</Text> : null}
             </>
           ) : null}
           <GlassCard radius={22} style={s.card}>
-            {bankRows(c.bankTransfer).map(([label, value, mono], i) => (
+            {bankRows(a.bank).map(([label, value, mono], i) => (
               <CopyRow key={label} label={label} value={value} mono={mono} first={i === 0} />
             ))}
           </GlassCard>
@@ -56,7 +63,7 @@ export function PurchaseBankScreen({route}) {
             <View style={s.ric}>
               <Icon name="info" size={16} color={J.blue} />
             </View>
-            <Text style={s.rowText}>{c.caseNo ? TEXT.remarks(c.caseNo) : TEXT.remarksNoCase}</Text>
+            <Text style={s.rowText}>{ref ? TEXT.remarks(ref) : TEXT.remarksNoCase}</Text>
           </GlassCard>
           <Button
             title={TEXT.cta}

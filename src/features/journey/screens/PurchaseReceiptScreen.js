@@ -51,9 +51,14 @@ export function PurchaseReceiptScreen({route}) {
   const j = useJourney();
   const c = j.cases.find(x => x.id === route?.params?.caseId);
   const open = caseActions(c).open;
+  // Prefill: a rejected receipt sent again (route params), else what's left
+  // on a bank request. The customer can change it.
+  const req = caseActions(c).request;
+  const startAmount = route?.params?.amount ?? (req?.method === 'bank' ? req.left : null);
+  const startMode = MODES.some(x => x.key === route?.params?.mode) ? route.params.mode : 'bank_transfer';
 
-  const [mode, setMode] = useState('bank_transfer');
-  const [amount, setAmount] = useState('');
+  const [mode, setMode] = useState(startMode);
+  const [amount, setAmount] = useState(() => (startAmount > 0 ? String(startAmount) : ''));
   const [reference, setReference] = useState('');
   const [paidOn, setPaidOn] = useState(() => new Date());
   const [dateOpen, setDateOpen] = useState(false);

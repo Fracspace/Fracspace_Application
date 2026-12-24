@@ -156,7 +156,7 @@ export function confirmState(c, conf = state.confirming, now = Date.now()) {
     return null;
   }
   const seen = new Set(x.seen || []);
-  const fresh = c.payments.filter(p => p.direction === 'in' && p.mode === 'payu_link' && !seen.has(p.id));
+  const fresh = c.payments.filter(p => p.direction === 'in' && p.mode === 'payu_link' && p.status !== 'rejected' && !seen.has(p.id));
   if (fresh.some(p => p.status === 'verified')) {
     return 'confirmed';
   }
