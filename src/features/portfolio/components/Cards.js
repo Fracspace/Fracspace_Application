@@ -165,10 +165,55 @@ export function DiscoverCard({p, onPress}) {
   );
 }
 
+/** Empty-portfolio art: a villa cut into four shares, one lit up as "yours", floating over hills. */
+function EmptyArt() {
+  const p = useLoop(3600, {alternate: true});
+  const float = useAnimatedStyle(() => ({transform: [{translateY: kf(p.value, [[0, 0], [1, -6]])}]}));
+  const glow = useAnimatedStyle(() => ({opacity: kf(p.value, [[0, 0.55], [1, 1]])}));
+  return (
+    <View style={styles.art}>
+      <Svg width={240} height={190} viewBox="0 0 240 190" style={StyleSheet.absoluteFill}>
+        <Circle cx={120} cy={88} r={80} fill={colors.whiteA(0.03)} />
+        <Circle cx={120} cy={88} r={80} fill="none" stroke={colors.whiteA(0.1)} strokeWidth={1} strokeDasharray="3 6" />
+        <Ellipse cx={120} cy={168} rx={104} ry={16} fill="#1B1B20" />
+        <Ellipse cx={120} cy={170} rx={78} ry={10} fill="#202027" />
+        <Ellipse cx={120} cy={172} rx={62} ry={6} fill={colors.blackA(0.45)} />
+        <Circle cx={36} cy={44} r={2} fill={colors.gold} />
+        <Circle cx={206} cy={60} r={1.6} fill={colors.periwinkleSoft} />
+        <Circle cx={190} cy={26} r={1.2} fill={colors.whiteA(0.6)} />
+        <Path d="M50 92 l2 -6 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 Z" fill={colors.gold} opacity={0.8} />
+      </Svg>
+      <Animated.View style={[StyleSheet.absoluteFill, float]}>
+        <Svg width={240} height={190} viewBox="0 0 240 190">
+          {/* roof halves */}
+          <Path d="M66 92 L120 52 L120 92 Z" fill="#2E2E36" />
+          <Path d="M120 52 L174 92 L120 92 Z" fill="#26262D" />
+          <Path d="M60 94 L120 49 L180 94" fill="none" stroke={colors.whiteA(0.35)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          {/* four shares of the house */}
+          <Rect x={72} y={96} width={46} height={30} rx={3} fill="#24242B" stroke={colors.whiteA(0.14)} />
+          <Rect x={122} y={96} width={46} height={30} rx={3} fill="#24242B" stroke={colors.whiteA(0.14)} />
+          <Rect x={72} y={130} width={46} height={34} rx={3} fill="#24242B" stroke={colors.whiteA(0.14)} />
+          <Rect x={122} y={130} width={46} height={34} rx={3} fill={colors.periwinkle} />
+          {/* windows + door */}
+          <Rect x={86} y={104} width={18} height={14} rx={2} fill={colors.gold} opacity={0.75} />
+          <Rect x={136} y={104} width={18} height={14} rx={2} fill={colors.whiteA(0.12)} />
+          <Rect x={86} y={140} width={18} height={24} rx={2} fill={colors.whiteA(0.12)} />
+          <Rect x={137} y={140} width={16} height={24} rx={2} fill={colors.onInk} opacity={0.8} />
+          <Circle cx={149} cy={153} r={1.4} fill={colors.periwinkle} />
+        </Svg>
+      </Animated.View>
+      <Animated.View style={[styles.artTag, float, glow]}>
+        <Text style={styles.artTagText}>YOUR SHARE</Text>
+      </Animated.View>
+    </View>
+  );
+}
+
 export function EmptyPortfolio({onExplore}) {
   return (
     <View style={styles.empty}>
-      <Text style={styles.emptyTitle}>Your property portfolio is empty</Text>
+      <EmptyArt />
+      <Text style={styles.emptyTitle}>{'Your property portfolio\nis empty'}</Text>
       <Text variant="small" color="muted" center style={styles.emptyText}>
         Start exploring exclusive properties and grow your real estate assets with shared ownership.
       </Text>
@@ -229,8 +274,12 @@ const styles = StyleSheet.create({
   rmeta: {fontFamily: fonts.regular, fontSize: 12.5, color: colors.label, marginTop: 3},
   rprice: {fontFamily: fonts.extrabold, fontSize: 15, color: colors.white, marginTop: 6},
   rper: {fontFamily: fonts.medium, fontSize: 12, color: colors.muted},
-  empty: {alignItems: 'center', paddingHorizontal: 32, paddingTop: 60},
-  emptyTitle: {fontFamily: fonts.serif, fontSize: 28, lineHeight: 32, color: colors.white, textAlign: 'center'},
-  emptyText: {marginTop: 10, lineHeight: 20},
+  empty: {alignItems: 'center', paddingHorizontal: 32},
+  art: {width: 240, height: 190, marginBottom: 18},
+  artTag: {position: 'absolute', left: 146, top: 118, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.periwinkle},
+  artTagText: {fontFamily: fonts.extrabold, fontSize: 8, letterSpacing: 1.4, color: colors.onInk},
+  // Fixed two-line title + stretch: a one-line fit sat at the edge and Android dropped “empty”.
+  emptyTitle: {alignSelf: 'stretch', fontFamily: fonts.serif, fontSize: 28, lineHeight: 32, color: colors.white, textAlign: 'center'},
+  emptyText: {alignSelf: 'stretch', marginTop: 10, lineHeight: 20},
   emptyCta: {marginTop: 20, alignSelf: 'center'},
 });

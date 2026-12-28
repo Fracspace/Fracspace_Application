@@ -57,7 +57,7 @@ export function CoOwnScreen() {
   // Legacy rule: unverified users see the empty state even if they own property.
   if (!verified || !holdings.length) {
     return (
-      <Screen scroll>
+      <Screen scroll contentStyle={styles.centered}>
         <TopGlow />
         <EmptyPortfolio onExplore={explore} />
       </Screen>
@@ -128,6 +128,7 @@ export function CoOwnScreen() {
 
 const styles = StyleSheet.create({
   glow: {position: 'absolute', top: 0, left: 0},
+  centered: {flexGrow: 1, justifyContent: 'center'},
   title: {fontFamily: fonts.bold, fontSize: 17, lineHeight: 22, letterSpacing: -0.17, color: colors.text, textAlign: 'center', paddingTop: 28, paddingHorizontal: spacing.gutter},
   pad24: {paddingTop: 24, paddingHorizontal: spacing.gutter},
   pad14: {paddingTop: 14, paddingHorizontal: spacing.gutter},
