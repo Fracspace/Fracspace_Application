@@ -29,6 +29,9 @@ export const TEXT = {
 };
 
 const POLL_FOR_MS = 5 * 60 * 1000;
+// No word from the checkout after this long (the SDK never reported it
+// closed): offer a way back. The payment still reports itself when it does.
+export const STUCK_MS = 60 * 1000;
 
 export function PurchaseAppPayScreen({route}) {
   const nav = useNavigation();
@@ -36,6 +39,7 @@ export function PurchaseAppPayScreen({route}) {
   const {caseId, payment} = route?.params || {};
   const [r, setR] = useState(null); // cleanAppResult; null while the checkout is open
   const [slow, setSlow] = useState(false); // still pending after 5 minutes
+  const [stuck, setStuck] = useState(false); // checkout silent for STUCK_MS
   const started = useRef(false);
 
   useEffect(() => {
@@ -78,11 +82,20 @@ export function PurchaseAppPayScreen({route}) {
     nav.setOptions?.({gestureEnabled: false});
   }, [nav]);
 
-  // Android back while the checkout's answer is awaited: stay (PayU is open).
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => !r);
-    return () => sub.remove();
+    if (r) {
+      return;
+    }
+    const t = setTimeout(() => setStuck(true), STUCK_MS);
+    return () => clearTimeout(t);
   }, [r]);
+
+  // Android back while the checkout's answer is awaited: stay (PayU is open),
+  // unless it has been silent too long.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => !r && !stuck);
+    return () => sub.remove();
+  }, [r, stuck]);
 
   const done = () => backToPurchase(nav, caseId);
   if (!r) {
@@ -92,7 +105,13 @@ export function PurchaseAppPayScreen({route}) {
           <ActivityIndicator color={colors.ink} />
           <Text style={s.body}>{TEXT.paying}</Text>
           {payment?.amount ? <Text style={s.big}>{money(payment.amount)}</Text> : null}
+          {stuck ? <Text style={s.body}>{TEXT.slow}</Text> : null}
         </View>
+        {stuck ? (
+          <View style={[s.foot, {paddingBottom: insets.bottom + 20}]}>
+            <Button title={TEXT.back} variant="ghost" onPress={() => backToPurchase(nav, caseId)} />
+          </View>
+        ) : null}
       </Screen>
     );
   }

@@ -80,8 +80,8 @@ describe('customer journey switch', () => {
     await refreshPurchaseFlag();
     expect(getServedPurchaseFlag()).toBe('live');
     await refreshPurchaseFlag(); // fails
-    expect(getPurchaseFlag()).toBe('hidden'); // Home falls back as before
-    expect(getServedPurchaseFlag()).toBe('live'); // but open purchase screens stay
+    expect(getPurchaseFlag()).toBe('live'); // Home keeps the purchase header
+    expect(getServedPurchaseFlag()).toBe('live'); // and open purchase screens stay
     request.mockImplementationOnce(flags('hidden'));
     await refreshPurchaseFlag();
     expect(getServedPurchaseFlag()).toBe('hidden');

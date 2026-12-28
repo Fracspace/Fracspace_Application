@@ -1,8 +1,9 @@
 // The journey's switch: `account.purchase` from GET /app/flags (guide, Stage 0).
 // Read when first used, on every return to the foreground, every
 // refreshAfterSec while the app is open, and when nextChangeAt is due.
-// Any failure reads as `hidden` (the server's default), so an offline phone
-// looks like one before launch.
+// A failure keeps the last real answer; before any answer it reads as
+// `hidden` (the server's default), so a first launch offline looks like one
+// before launch. A real 'hidden' answer (a rollback) still hides at once.
 //
 // The last answer is kept on the phone and used at launch until the server
 // answers again, so Home doesn't show the announcements first and then swap
@@ -56,7 +57,10 @@ export function refreshPurchaseFlag() {
       })
       .catch(() => {
         fetched = true;
-        set('hidden'); // not saved: one failed call shouldn't hide it next launch
+        // A failed call keeps the last real answer (saved or served), so a
+        // slow network doesn't swap Home's purchase header for the
+        // announcements; with no answer yet it reads as hidden.
+        set(snap.served || 'hidden');
         nextDelay = DEFAULT_REFRESH_MS;
       })
       .finally(() => {

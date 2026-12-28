@@ -32,6 +32,7 @@ jest.mock('@legacy/index', () => ({
   ApiError: jest.requireActual('../Screen/Version2_O/SpecialSection/api/client').ApiError,
   AppContext: jest.requireActual('../Screen/Context/AppContext').AppContext,
   useAccountActions: () => ({logOut: global.__logOut}),
+  openPayU: jest.fn(() => new Promise(() => {})), // a checkout that never reports back
 }));
 jest.mock('@react-navigation/native', () => {
   const React = require('react');
@@ -52,7 +53,7 @@ import {PurchasePayScreen} from '../src/features/journey/screens/PurchasePayScre
 import {PurchaseBankScreen} from '../src/features/journey/screens/PurchaseBankScreen';
 import {PurchaseReceiptScreen} from '../src/features/journey/screens/PurchaseReceiptScreen';
 import {PurchaseResultScreen} from '../src/features/journey/screens/PurchaseResultScreen';
-import {PurchaseAppPayScreen} from '../src/features/journey/screens/PurchaseAppPayScreen';
+import {PurchaseAppPayScreen, STUCK_MS} from '../src/features/journey/screens/PurchaseAppPayScreen';
 
 jest.setTimeout(20000);
 const sleep = ms => act(() => new Promise(r => setTimeout(r, ms)));
@@ -112,7 +113,11 @@ describe('feature switch (GET /app/flags)', () => {
     JOURNEY_MOCK.on = false;
   });
 
-  test('live / hidden from the server, hidden on any error', async () => {
+  test('live / hidden from the server; an error keeps the last answer (hidden before any)', async () => {
+    request.mockImplementationOnce(() => Promise.reject(new ApiError(0, 'No internet connection.')));
+    await refreshPurchaseFlag();
+    expect(getPurchaseFlag()).toBe('hidden');
+
     request.mockImplementationOnce(() => Promise.resolve({flags: {'account.purchase': 'live'}, refreshAfterSec: 300}));
     await refreshPurchaseFlag();
     expect(request).toHaveBeenLastCalledWith('GET', '/app/flags', {timeout: 5000});
@@ -120,10 +125,8 @@ describe('feature switch (GET /app/flags)', () => {
 
     request.mockImplementationOnce(() => Promise.reject(new ApiError(0, 'No internet connection.')));
     await refreshPurchaseFlag();
-    expect(getPurchaseFlag()).toBe('hidden');
+    expect(getPurchaseFlag()).toBe('live'); // a slow network doesn't hide Home's header
 
-    request.mockImplementationOnce(() => Promise.resolve({flags: {'account.purchase': 'live'}}));
-    await refreshPurchaseFlag();
     request.mockImplementationOnce(() => Promise.resolve({flags: {'account.purchase': 'hidden'}}));
     await refreshPurchaseFlag();
     expect(getPurchaseFlag()).toBe('hidden');
@@ -448,6 +451,24 @@ describe('paying in the app on the mock (28 Dec)', () => {
     expect(t).toMatch(/Receipt FS-R-\d{5}/);
     await press(tree, 'Back to my purchase');
     expect(global.__nav.navigate).toHaveBeenCalledWith('MyPurchase', {caseId: ID});
+  });
+
+  test('a checkout that never reports back offers a way out after a minute', async () => {
+    JOURNEY_MOCK.on = false;
+    // Only the one-minute wait runs at once; every other timer is real.
+    const real = global.setTimeout;
+    const spy = jest.spyOn(global, 'setTimeout').mockImplementation((fn, ms, ...rest) => real(fn, ms === STUCK_MS ? 0 : ms, ...rest));
+    try {
+      const tree = open(PurchaseAppPayScreen, {caseId: ID, payment: {attemptId: 'A1', amount: 51000, sdk: {}}});
+      expect(texts(tree)).toContain('Complete your payment in PayU');
+      expect(texts(tree)).not.toContain('Back to my purchase');
+      await sleep(50);
+      expect(texts(tree)).toContain('It will show under My purchase once your bank confirms it.');
+      await press(tree, 'Back to my purchase');
+      expect(global.__nav.navigate).toHaveBeenCalledWith('MyPurchase', {caseId: ID});
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('result: failed offers Try again', async () => {
