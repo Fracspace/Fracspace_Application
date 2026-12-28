@@ -24,6 +24,7 @@ jest.mock('@legacy/index', () => ({
   ApiError: jest.requireActual('../Screen/Version2_O/SpecialSection/api/client').ApiError,
   AppContext: jest.requireActual('../Screen/Context/AppContext').AppContext,
   ProfilePic: jest.fn(),
+  trackKycStep: jest.fn(),
 }));
 jest.mock('@features/profile', () => {
   const logic = jest.requireActual('../src/features/profile/logic');

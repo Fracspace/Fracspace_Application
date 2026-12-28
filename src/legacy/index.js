@@ -49,7 +49,7 @@ export {PaymentPayU} from '../../Screen/Services/UserApi';
 // In-app PayU CheckoutPro (the Stays helper; frac bookings pass their own hash signer).
 export {openPayU} from '../../Screen/Version2_O/SpecialSection/StayReview/payu';
 export {profileDetailsById, labelProperty} from '../../Screen/redux/reducer/propertyReducer';
-export {trackPurchase, trackPaymentFailed} from '../../Screen/utils/analytics';
+export {trackPurchase, trackPaymentFailed, trackKycStep} from '../../Screen/utils/analytics';
 
 // KYC photo step (developer builds only): the old uploadProfilePic, which has
 // no token version yet. Logout and Delete Account stay the shared legacy hook,

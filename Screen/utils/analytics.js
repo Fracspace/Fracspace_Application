@@ -1,5 +1,6 @@
 import analytics from '@react-native-firebase/analytics';
 import crashlytics from '@react-native-firebase/crashlytics';
+import { presenceAction, presenceScreen, stopPresence } from './presence';
 
 /**
  * Firebase Analytics helpers. One place for how users and events are tracked.
@@ -41,14 +42,20 @@ export const clearAnalyticsUser = () => {
   safe(() => analytics().setUserId(null));
   safe(() => analytics().resetAnalyticsData());
   safe(() => crashlytics().setUserId(''));
+  // Live status: remove this user's record and sign out of Firebase.
+  safe(() => stopPresence());
 };
 
 /** method: 'phone_otp' (India, SMS) or 'email_otp' (other countries). */
-export const trackLogin = method => safe(() => analytics().logLogin({ method }));
+export const trackLogin = method => {
+  safe(() => analytics().logLogin({ method }));
+  presenceAction('login');
+};
 export const trackSignUp = method => safe(() => analytics().logSignUp({ method }));
 
 export const trackScreen = screenName => {
   if (!screenName) return;
+  presenceScreen(screenName);
   safe(() =>
     analytics().logScreenView({ screen_name: screenName, screen_class: screenName }),
   );
@@ -64,15 +71,18 @@ export const trackEvent = (name, params) => safe(() => analytics().logEvent(name
 // send them together, and only when the amount is known.
 const money = value => (Number.isFinite(value) ? { value, currency: 'INR' } : {});
 
-export const trackCheckoutStarted = (flow, value) =>
+export const trackCheckoutStarted = (flow, value) => {
+  presenceAction('checkout_started');
   safe(() =>
     analytics().logBeginCheckout({
       ...money(value),
       items: [{ item_category: flow }],
     }),
   );
+};
 
-export const trackPurchase = (flow, { value, transactionId } = {}) =>
+export const trackPurchase = (flow, { value, transactionId } = {}) => {
+  presenceAction('purchase');
   safe(() =>
     analytics().logPurchase({
       ...money(value),
@@ -80,9 +90,18 @@ export const trackPurchase = (flow, { value, transactionId } = {}) =>
       items: [{ item_category: flow }],
     }),
   );
+};
 
-export const trackPaymentFailed = (flow, reason) =>
+export const trackPaymentFailed = (flow, reason) => {
+  presenceAction('payment_failed');
   trackEvent('payment_failed', { flow, reason: String(reason || 'unknown').slice(0, 100) });
+};
 
 /** Any enquiry / interest form sent successfully. */
-export const trackLead = leadType => trackEvent('generate_lead', { lead_type: leadType });
+export const trackLead = leadType => {
+  presenceAction('lead');
+  trackEvent('generate_lead', { lead_type: leadType });
+};
+
+/** Live status only (no analytics event): 'kyc_started' | 'kyc_completed'. */
+export const trackKycStep = step => presenceAction(step);

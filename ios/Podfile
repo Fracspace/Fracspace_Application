@@ -25,6 +25,12 @@ target 'Fracspace' do
   pod 'GoogleDataTransport', :modular_headers => true
   pod 'nanopb', :modular_headers => true
   pod 'FirebaseABTesting', :modular_headers => true
+  # Live status (Realtime Database + Auth): FirebaseDatabase's ObjC deps.
+  pod 'leveldb-library', :modular_headers => true
+  pod 'FirebaseAppCheckInterop', :modular_headers => true
+  pod 'FirebaseAuthInterop', :modular_headers => true
+  pod 'RecaptchaInterop', :modular_headers => true
+  pod 'GTMSessionFetcher', :modular_headers => true
 
   use_react_native!(
     :path => config[:reactNativePath],

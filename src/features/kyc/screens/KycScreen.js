@@ -16,7 +16,7 @@ import {useNavigation} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import {Header, Icon, Text, colors, fonts, ls, spacing, useToast} from '@ui';
-import {AppContext} from '@legacy/index';
+import {AppContext, trackKycStep} from '@legacy/index';
 import {isDone, isStepLocked, useKyc} from '../store';
 import {bankDetailLines, blockedBy, isFailed, isFinished, isOpen, maskedValue, nextStep, requiredSteps, trustLine} from '../logic';
 import {K, KyButton, DoneBox, Note, StepCard} from '../components/parts';
@@ -124,6 +124,24 @@ export function KycScreen({tab = false}) {
       setOpen(isFinished(kyc) ? null : nextStep(kyc)?.type ?? null);
     }
   }, [kyc, open]);
+
+  // Live status (admin dashboard): started when an unfinished KYC opens,
+  // completed when it finishes on this screen.
+  const wasOpenUnfinished = useRef(false);
+  useEffect(() => {
+    if (!kyc) {
+      return;
+    }
+    if (!isFinished(kyc)) {
+      if (!wasOpenUnfinished.current) {
+        trackKycStep('kyc_started');
+      }
+      wasOpenUnfinished.current = true;
+    } else if (wasOpenUnfinished.current) {
+      wasOpenUnfinished.current = false;
+      trackKycStep('kyc_completed');
+    }
+  }, [kyc]);
 
   const reveal = useCallback(type => {
     setOpen(type);

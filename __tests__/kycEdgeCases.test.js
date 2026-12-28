@@ -25,6 +25,7 @@ jest.mock('@legacy/index', () => ({
   ApiError: jest.requireActual('../Screen/Version2_O/SpecialSection/api/client').ApiError,
   AppContext: jest.requireActual('../Screen/Context/AppContext').AppContext,
   ProfilePic: jest.fn(),
+  trackKycStep: jest.fn(),
 }));
 jest.mock('../src/features/kyc/api', () => ({
   DIGILOCKER_RETURN: 'https://portal.fracspace.com/kyc/return',

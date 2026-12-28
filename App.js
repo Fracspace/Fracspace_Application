@@ -23,6 +23,7 @@ import ErrorBoundary from './Screen/components/ErrorBoundary';
 import LaunchSplash from './Screen/components/LaunchSplash';
 import { applyStatusBarForRoute } from './Screen/utils/statusBar';
 import { trackEvent, trackScreen } from './Screen/utils/analytics';
+import { PresenceGate } from './Screen/utils/presence';
 import { recoverOpenBookings, watchOpenBookings } from './Screen/Version2_O/SpecialSection/api/recover';
 import { fracNewsText, recoverFracBookings } from './src/features/book';
 import { getServedPurchaseFlag, isJourneyPush, journeyClosed, journeyPushLink, refreshJourneyIfLive } from './src/features/journey';
@@ -625,6 +626,8 @@ const App = () => {
           <Provider store={store}>
             <AppProvider>
               <ErrorBoundary>
+              {/* Live status for the admin dashboard, while logged in. */}
+              <PresenceGate />
               <NavigationContainer
                 ref={navigationRef}
                 linking={linking}
