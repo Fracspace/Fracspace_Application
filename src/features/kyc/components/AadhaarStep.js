@@ -10,7 +10,7 @@ import {WebView} from 'react-native-webview';
 import {Icon, Text, colors, fonts} from '@ui';
 import {DIGILOCKER_RETURN, KYC_MOCK, setMockDigilockerOutcome, startDigilocker, syncDigilocker} from '../api';
 import {checkError, isStepLocked, refreshKyc, setKyc} from '../store';
-import {isFailed} from '../logic';
+import {DIGILOCKER_ERROR_PROBE, DIGILOCKER_PAGE_TIMEOUT_MS, DIGILOCKER_TROUBLE, isDigilockerError, isFailed, isPageLeaving} from '../logic';
 import {K, KyButton, Note, Why} from './parts';
 
 const SYNC_TRIES = 6;
@@ -68,12 +68,33 @@ export function AadhaarStep({step, onDone, onOff}) {
   const canGoBack = useRef(false);
   const returned = useRef(false);
   const alive = useRef(true);
+  const hung = useRef(null);
+  const ignoreLeave = useRef(0); // a blocked app link also fires the page's "leaving"
   useEffect(
     () => () => {
       alive.current = false;
+      clearTimeout(hung.current);
     },
     [],
   );
+
+  // A page that never arrives (28 Dec: DigiLocker's consent server stopped
+  // answering after the PIN): timed from the moment a page starts going to
+  // the next one, cleared when the next page has loaded.
+  const stopWaiting = () => {
+    clearTimeout(hung.current);
+    hung.current = null;
+  };
+  const waitForPage = () => {
+    stopWaiting();
+    hung.current = setTimeout(() => {
+      hung.current = null;
+      if (alive.current && !returned.current) {
+        setNote(DIGILOCKER_TROUBLE);
+        closeSheet();
+      }
+    }, DIGILOCKER_PAGE_TIMEOUT_MS);
+  };
 
   // The step failed earlier (e.g. no Aadhaar on that DigiLocker account).
   const earlier = isFailed(step?.status) ? step.message : null;
@@ -145,6 +166,7 @@ export function AadhaarStep({step, onDone, onOff}) {
       return;
     }
     returned.current = true;
+    stopWaiting();
     if (KYC_MOCK.on) {
       const m = /[?&]mock=(\w+)/.exec(url);
       setMockDigilockerOutcome(m ? m[1] : null);
@@ -153,7 +175,25 @@ export function AadhaarStep({step, onDone, onOff}) {
     sync(session.verificationId);
   };
 
+  // DigiLocker's server failed and left its raw JSON error on screen: close
+  // the page and say so, with the Try again button below.
+  const onPageMessage = e => {
+    const data = e?.nativeEvent?.data;
+    if (returned.current) {
+      return;
+    }
+    if (isPageLeaving(data)) {
+      if (Date.now() > ignoreLeave.current) {
+        waitForPage();
+      }
+    } else if (isDigilockerError(data)) {
+      setNote(DIGILOCKER_TROUBLE);
+      closeSheet();
+    }
+  };
+
   const closeSheet = () => {
+    stopWaiting();
     setPhase('intro');
     refreshKyc(); // the card may now show "started"
   };
@@ -243,8 +283,13 @@ export function AadhaarStep({step, onDone, onOff}) {
                   return false; // don't load our web page inside the app
                 }
                 // intent://, market:// etc. (DigiLocker offering its app) can't
-                // load in a WebView; stay on the web flow.
-                return /^(https?|about|data|blob):/i.test(req.url);
+                // load in a WebView; stay on the web flow (and don't time it).
+                const ok = /^(https?|about|data|blob):/i.test(req.url);
+                if (!ok) {
+                  stopWaiting();
+                  ignoreLeave.current = Date.now() + 2000;
+                }
+                return ok;
               }}
               onNavigationStateChange={nav => {
                 canGoBack.current = nav.canGoBack;
@@ -254,8 +299,16 @@ export function AadhaarStep({step, onDone, onOff}) {
                   setPageUrl(nav.url);
                 }
               }}
-              onLoadStart={() => setPageLoading(true)}
-              onLoadEnd={() => setPageLoading(false)}
+              injectedJavaScript={DIGILOCKER_ERROR_PROBE}
+              onMessage={onPageMessage}
+              onLoadStart={() => {
+                setPageLoading(true);
+                waitForPage();
+              }}
+              onLoadEnd={() => {
+                setPageLoading(false);
+                stopWaiting();
+              }}
               startInLoadingState
               renderLoading={() => (
                 <View style={st.webLoading}>

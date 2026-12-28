@@ -704,3 +704,31 @@ describe('Photo', () => {
     alert.mockRestore();
   });
 });
+
+describe("DigiLocker's own error page (28 Dec)", () => {
+  const {isDigilockerError, DIGILOCKER_ERROR_PROBE} = require('../src/features/kyc/logic');
+  const msg = (url, text) => JSON.stringify({kind: 'dl-page', url, text});
+  test('the bare JSON error after consent is caught', () => {
+    expect(isDigilockerError(msg('https://api.digitallocker.gov.in/public/oauth2/consent_callback?payload=x', '{"error":"internal_server_error","error_description":"Internal server error"}'))).toBe(true);
+    expect(isDigilockerError(msg('https://consent.digilocker.gov.in/x', '{"status":"error"}'))).toBe(true);
+  });
+  test('other pages, other sites and junk are left alone', () => {
+    expect(isDigilockerError(msg('https://verification.cashfree.com/dgl', '{"error":"x"}'))).toBe(false);
+    expect(isDigilockerError(msg('https://evil.com/?digilocker.gov.in', '{"error":"x"}'))).toBe(false);
+    expect(isDigilockerError(msg('https://accounts.digitallocker.gov.in/', 'Sign up'))).toBe(false);
+    expect(isDigilockerError(msg('https://accounts.digitallocker.gov.in/', '{"ok":true}'))).toBe(false);
+    expect(isDigilockerError('not json')).toBe(false);
+    expect(isDigilockerError(null)).toBe(false);
+  });
+  test('the page leaving is told apart from an error page', () => {
+    const {isPageLeaving, DIGILOCKER_PAGE_TIMEOUT_MS} = require('../src/features/kyc/logic');
+    expect(isPageLeaving(JSON.stringify({kind: 'dl-leave'}))).toBe(true);
+    expect(isPageLeaving(msg('https://api.digitallocker.gov.in/x', '{"error":"x"}'))).toBe(false);
+    expect(isPageLeaving('nope')).toBe(false);
+    expect(isDigilockerError(JSON.stringify({kind: 'dl-leave'}))).toBe(false);
+    expect(DIGILOCKER_PAGE_TIMEOUT_MS).toBe(45000);
+  });
+  test('the probe ends in true (required by react-native-webview)', () => {
+    expect(DIGILOCKER_ERROR_PROBE.trim().endsWith('true;')).toBe(true);
+  });
+});

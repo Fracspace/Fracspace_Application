@@ -164,3 +164,49 @@ export const firstName = n => {
   const w = (n || '').trim().split(/\s+/)[0];
   return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : '';
 };
+
+// ---- DigiLocker's own error pages -------------------------------------------
+// After consent, DigiLocker can answer with a bare JSON error page (seen
+// 28 Dec 2026: api.digitallocker.gov.in … {"error":"internal_server_error"}).
+// The WebView would sit on that raw text, so the app closes it instead.
+
+export const DIGILOCKER_TROUBLE = 'DigiLocker is having trouble right now. Please try again in a few minutes.';
+
+/**
+ * Injected into every page of the DigiLocker sheet:
+ * - posts the body text when it is a short JSON-looking page (an error page);
+ * - posts 'dl-leave' when the page starts going to the next one (a form sent,
+ *   a link), so the app can time a next page that never comes.
+ */
+export const DIGILOCKER_ERROR_PROBE = `(function(){try{var w=window.ReactNativeWebView;if(!w){return;}window.addEventListener('beforeunload',function(){w.postMessage(JSON.stringify({kind:'dl-leave'}));});var t=(document.body&&document.body.innerText||'').trim();if(t.charAt(0)==='{'&&t.length<2000){w.postMessage(JSON.stringify({kind:'dl-page',url:location.href,text:t}));}}catch(e){}})();true;`;
+
+/** How long a DigiLocker page may take to arrive before the app gives up (28 Dec: their consent server hung). */
+export const DIGILOCKER_PAGE_TIMEOUT_MS = 45 * 1000;
+
+/** A message from DIGILOCKER_ERROR_PROBE → true when the page is on its way to the next one. */
+export function isPageLeaving(raw) {
+  try {
+    return JSON.parse(raw)?.kind === 'dl-leave';
+  } catch (e) {
+    return false;
+  }
+}
+
+/** A message from DIGILOCKER_ERROR_PROBE → true when it is DigiLocker's JSON error page. */
+export function isDigilockerError(raw) {
+  let m;
+  try {
+    m = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  } catch (e) {
+    return false;
+  }
+  if (!m || m.kind !== 'dl-page' || !/^https:\/\/[^/?#]*digi(ta)?l?locker\.gov\.in([/?#]|$)/i.test(m.url || '')) {
+    return false;
+  }
+  try {
+    const body = JSON.parse(m.text);
+    return !!body && typeof body === 'object' && (typeof body.error === 'string' || body.status === 'error');
+  } catch (e) {
+    return false;
+  }
+}
