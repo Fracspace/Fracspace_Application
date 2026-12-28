@@ -6,7 +6,7 @@
 //   POST /wallet/bank-accounts {bankDetails}
 //   POST /otp/phone/send|verify, /otp/email/send|verify (to the account's own phone / email)
 import {request} from '@services/http/client';
-import {otpChannel, walletInfoOf, walletNoteOf, walletTransactionsOf, withdrawalBody} from './logic';
+import {isNoWallet, otpChannel, walletInfoOf, walletNoteOf, walletTransactionsOf, withdrawalBody} from './logic';
 
 const TIMEOUT_MS = 15000;
 const post = (path, body) => request('POST', `/users/me${path}`, {body, timeout: TIMEOUT_MS});
@@ -14,12 +14,20 @@ const post = (path, body) => request('POST', `/users/me${path}`, {body, timeout:
 /** The server's message from an ApiError, an axios error or a plain Error. */
 export const errorText = (e, fallback = 'Something went wrong. Please try again.') => e?.response?.data?.message || e?.message || fallback;
 
+// No wallet yet (404): shown as an empty wallet (₹0, no payouts, withdraw off).
+const orEmpty = empty => e => {
+  if (isNoWallet(e)) {
+    return empty;
+  }
+  throw e;
+};
+
 export async function fetchWallet() {
   const [info, tx] = await Promise.all([
     // The API's default order, shown as-is (owner, 7 Dec 2026; the old app
     // did the same).
-    request('GET', '/users/me/wallet', {timeout: TIMEOUT_MS}).then(walletInfoOf),
-    request('GET', '/users/me/wallet/transactions', {timeout: TIMEOUT_MS}).then(walletTransactionsOf),
+    request('GET', '/users/me/wallet', {timeout: TIMEOUT_MS}).then(walletInfoOf, orEmpty(null)),
+    request('GET', '/users/me/wallet/transactions', {timeout: TIMEOUT_MS}).then(walletTransactionsOf, orEmpty([])),
   ]);
   return {info, transactions: tx};
 }

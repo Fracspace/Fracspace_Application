@@ -280,6 +280,12 @@ export const otpChannel = phone => (String(phone || '').startsWith('+91') ? 'sms
 /** Wallet info object, or null. */
 export const walletInfoOf = d => (d && typeof d === 'object' && !Array.isArray(d) ? d : null);
 
+/**
+ * The server answers 404 ("Wallet not found") for an account that has no
+ * wallet yet. That is an empty wallet, not a failed load (owner, 28 Dec 2026).
+ */
+export const isNoWallet = e => e?.status === 404;
+
 /** Transactions list ([] when missing). */
 export function walletTransactionsOf(d) {
   const list = Array.isArray(d) ? d : d?.transactions;

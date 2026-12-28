@@ -6,6 +6,7 @@ import {
   chip,
   clock,
   groupHistory,
+  isNoWallet,
   lastQuarterLabel,
   limitMatters,
   otpChannel,
@@ -232,5 +233,15 @@ describe('walletNoteOf', () => {
   });
   it('the old getCarouselUi shape no longer shows a note', () => {
     expect(walletNoteOf({noteForWallet: {isVisible: true, message: 'Old'}})).toBeNull();
+  });
+});
+
+describe('isNoWallet (no wallet yet → empty wallet, 28 Dec)', () => {
+  it('is true only for a 404', () => {
+    expect(isNoWallet({status: 404, message: 'Wallet not found'})).toBe(true);
+    expect(isNoWallet({status: 0})).toBe(false);
+    expect(isNoWallet({status: 500})).toBe(false);
+    expect(isNoWallet({status: 401})).toBe(false);
+    expect(isNoWallet(null)).toBe(false);
   });
 });
