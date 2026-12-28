@@ -13,7 +13,7 @@ import {Button, E, GlassCard, Header, OtpSheet, Pill, Screen, Text, colors, font
 import {useSession} from '@hooks/useSession';
 import {useRefreshProfile} from '@hooks/useRefreshProfile';
 import {errorText, fetchExitQuestions, sendExitOtp, submitExitFeedback, verifyExit} from '../ownershipApi';
-import {questionKind} from '../logic';
+import {holdingsOfProperty, questionKind} from '../logic';
 
 const EMOJI = ['😍', '🙂', '😐', '🙁', '😞'];
 const REASON_EMOJI = [
@@ -25,6 +25,8 @@ const REASON_EMOJI = [
 ];
 const reasonEmoji = o => (REASON_EMOJI.find(([re]) => re.test(o)) || [])[1];
 const PHONE = '+91 98806 26111';
+// Exiting is by property: one request marks every purchase of it (backend, 28 Dec).
+export const exitAllText = (n, name) => `You have ${n} purchases of ${name || 'this property'}. This exit request covers all of them.`;
 
 function Question({q, i, value, onChange}) {
   const kind = questionKind(q);
@@ -132,12 +134,13 @@ export function ExitScreen({route}) {
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const otpRef = useRef(null);
-  const {email, user} = useSession();
+  const {email, user, ownedProperties} = useSession();
   const refreshProfile = useRefreshProfile();
   const owned = route?.params?.ownedProDetails || route?.params?.OwnedPropertyDetails;
   const property = owned?.propertyDetails || {};
   const phone = user?.phoneNumber || '';
   const fracs = owned?.totalSharesOwned?.length || 0;
+  const purchases = holdingsOfProperty(ownedProperties, property._id || owned?.propertyId);
 
   const [questions, setQuestions] = useState(null);
   const [answers, setAnswers] = useState({});
@@ -233,6 +236,7 @@ export function ExitScreen({route}) {
             <Text style={styles.warnText}>
               By requesting an exit you will be removed as an investor from this property and will no longer have access to its details or investment privileges once it’s processed.
             </Text>
+            {purchases > 1 ? <Text style={[styles.warnText, styles.warnAll]}>{exitAllText(purchases, property.name)}</Text> : null}
           </View>
           {questions?.length ? (
             <>
@@ -289,6 +293,7 @@ const styles = StyleSheet.create({
   intro: {fontSize: 13, lineHeight: 20, paddingTop: 4},
   warn: {marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,120,110,0.08)', borderWidth: 1, borderColor: 'rgba(255,120,110,0.25)'},
   warnText: {fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: colors.textSoft},
+  warnAll: {marginTop: 8, fontFamily: fonts.bold, color: colors.white},
   countRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 14},
   count: {fontFamily: fonts.bold, fontSize: 12, color: colors.white},
   bar: {height: 4, borderRadius: 2, backgroundColor: colors.borderSoft, marginTop: 8, overflow: 'hidden'},

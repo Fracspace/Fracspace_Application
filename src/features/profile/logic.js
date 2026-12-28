@@ -64,7 +64,9 @@ export function compStayProperties(ownedProperties) {
     .map(o => {
       const d = o.propertyDetails;
       return {id: d._id || o.propertyId || o._id || d.name, propertyId: d._id || o.propertyId || null, name: d.name, city: d.location || '', image: d.image?.Image1 || null, raw: o};
-    });
+    })
+    // A property bought twice is one place to stay (backend, 28 Dec).
+    .filter((p, i, all) => all.findIndex(q => q.id === p.id) === i);
 }
 
 /**

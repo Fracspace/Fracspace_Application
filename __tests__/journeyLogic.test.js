@@ -663,3 +663,58 @@ describe('pay in the app with the PayU SDK (backend, 28 Dec)', () => {
     expect(h.meta).toContain('₹40,000 is being confirmed.');
   });
 });
+
+describe('payment plan (backend, 28 Dec)', () => {
+  const L = require('../src/features/journey/logic');
+  // The guide's example: ₹4,00,000 paid on 20 Dec, before the due date.
+  const PLAN = {
+    total: 1000000, paid: 425000, beingVerified: 0, left: 575000,
+    fullPaymentBy: '2027-02-26T00:00:00.000Z', overdue: 0,
+    next: {no: 3, label: 'Part payment 2', dueDate: '2027-01-17T00:00:00.000Z', amount: 200000, overdue: false},
+    rows: [
+      {no: 1, kind: 'booking', label: 'Booking amount', dueDate: '2026-12-01T00:00:00.000Z', amount: 25000, paid: 25000, beingVerified: 0, left: 0, status: 'paid', statusLabel: 'Paid', paidAt: '2026-12-01T00:00:00.000Z'},
+      {no: 2, kind: 'part', label: 'Part payment 1', dueDate: '2027-01-02T00:00:00.000Z', amount: 300000, paid: 300000, beingVerified: 0, left: 0, status: 'paid', statusLabel: 'Paid', paidAt: '2026-12-20T00:00:00.000Z'},
+      {no: 3, kind: 'part', label: 'Part payment 2', dueDate: '2027-01-17T00:00:00.000Z', amount: 300000, paid: 100000, beingVerified: 0, left: 200000, status: 'part_paid', statusLabel: 'Part paid', paidAt: null},
+      {no: 4, kind: 'final', label: 'Final payment', dueDate: '2027-02-26T00:00:00.000Z', amount: 375000, paid: 0, beingVerified: 0, left: 375000, status: 'upcoming', statusLabel: 'Upcoming', paidAt: null},
+    ],
+  };
+  const now = new Date('2026-12-28T06:00:00.000Z');
+
+  test('the guide example is kept as sent', () => {
+    const p = L.cleanPaymentPlan(PLAN);
+    expect(p.rows.map(r => [r.key, r.status, r.left])).toEqual([['1', 'paid', 0], ['2', 'paid', 0], ['3', 'part_paid', 200000], ['4', 'upcoming', 375000]]);
+    expect(p.next).toEqual({label: 'Part payment 2', dueDate: '2027-01-17T00:00:00.000Z', amount: 200000, overdue: false});
+    expect([p.total, p.paid, p.left, p.overdue]).toEqual([1000000, 425000, 575000, 0]);
+    expect(L.cleanCase({...GUIDE_CASE, paymentPlan: PLAN}, NOW).paymentPlan.rows).toHaveLength(4);
+  });
+
+  test('older purchases (null), no rows or junk → no table', () => {
+    expect(L.cleanCase({...GUIDE_CASE, paymentPlan: null}, NOW).paymentPlan).toBeNull();
+    expect(L.cleanCase(GUIDE_CASE, NOW).paymentPlan).toBeNull();
+    expect(L.cleanPaymentPlan({rows: []})).toBeNull();
+    expect(L.cleanPaymentPlan('x')).toBeNull();
+    expect(L.cleanPaymentPlan({rows: [{label: 'No amount'}, null, {amount: 5}]})).toBeNull();
+  });
+
+  test('an unknown status is drawn as upcoming but keeps its label; next null when nothing is left', () => {
+    const p = L.cleanPaymentPlan({...PLAN, next: null, rows: [{...PLAN.rows[3], status: 'waived', statusLabel: 'Waived'}]});
+    expect(p.rows[0]).toMatchObject({status: 'upcoming', statusLabel: 'Waived'});
+    expect(p.next).toBeNull();
+  });
+
+  test('dates are days in UTC, never moved by the phone time zone', () => {
+    expect(L.planDay('2027-01-17T00:00:00.000Z', now)).toBe('17 Jan 2027');
+    expect(L.planDay('2026-12-01T00:00:00.000Z', now)).toBe('1 Dec');
+    expect(L.planDay(null, now)).toBe('');
+  });
+
+  test('the line under each row follows its status', () => {
+    const rows = L.cleanPaymentPlan(PLAN).rows;
+    expect(L.planRowSub(rows[1], now)).toBe('Paid on 20 Dec');
+    expect(L.planRowSub({...rows[1], paidAt: null}, now)).toBe('Paid');
+    expect(L.planRowSub(rows[2], now)).toBe('₹1,00,000 paid · ₹2,00,000 left');
+    expect(L.planRowSub(rows[3], now)).toBe('Due 26 Feb 2027');
+    expect(L.planRowSub({...rows[2], status: 'overdue'}, now)).toBe('₹2,00,000 left · Due 17 Jan 2027');
+    expect(L.planRowSub({...rows[3], status: 'being_verified'}, now)).toBe('Due 26 Feb 2027');
+  });
+});

@@ -180,7 +180,7 @@ describe('screens on the mock', () => {
     expect(t).toContain('Booking amount | Received | Full payment | ₹7,00,000 to go | KYC | Verified | Ownership documents | After full payment and KYC | Fractions in your portfolio | The last step');
     expect(t).toContain('Make a payment');
     expect(t).toMatch(/Requested by Fracspace · ₹3,00,000 · link valid till \d+ \w{3}, \d+:\d\d [ap]m/);
-    expect(t).toContain('Next payment');
+    expect(t).toContain('YOUR PAYMENT PLAN'); // the plan replaces the old Next payment row
     expect(t).not.toContain('Complete your KYC'); // KYC verified
     // Two verified rows; the link_active row is not listed.
     expect(t.match(/RECEIVED/g)).toHaveLength(2);
@@ -466,5 +466,55 @@ describe('paying in the app on the mock (28 Dec)', () => {
     const tree = open(MyPurchaseScreen, {});
     await sleep(700);
     expect(texts(tree)).toContain('₹40,000 is being confirmed');
+  });
+});
+
+describe('payment plan on My purchase (28 Dec)', () => {
+  const trees = [];
+  const open = s => {
+    JOURNEY_MOCK.scenario = s;
+    resetJourneyMock();
+    const t = mount(MyPurchaseScreen, {});
+    trees.push(t);
+    return t;
+  };
+  beforeEach(() => {
+    JOURNEY_MOCK.on = true;
+    global.__nav.setParams = jest.fn();
+  });
+  afterEach(async () => {
+    act(() => trees.splice(0).forEach(t => t.unmount()));
+    await sleep(300);
+  });
+  afterAll(() => {
+    JOURNEY_MOCK.on = false;
+    JOURNEY_MOCK.scenario = 'paying';
+  });
+
+  test('rows as sent, under the steps, with the next payment; the old next-payment row goes', async () => {
+    const tree = open('paying');
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('YOUR PAYMENT PLAN');
+    expect(t).toMatch(/Booking amount \| Paid on .* \| ₹25,000 \| Paid/);
+    expect(t).toMatch(/Part payment 1 \| ₹2,75,000 paid · ₹25,000 left \| ₹3,00,000 \| Part paid/);
+    expect(t).toMatch(/Next: Part payment 1 · ₹25,000 · due /);
+    expect(t).not.toContain('Next payment');
+    expect(t.indexOf('YOUR JOURNEY')).toBeLessThan(t.indexOf('YOUR PAYMENT PLAN'));
+  });
+
+  test('an older purchase with no plan: no table', async () => {
+    const tree = open('booking');
+    await sleep(700);
+    expect(texts(tree)).not.toContain('YOUR PAYMENT PLAN');
+  });
+
+  test('overdue rows say what is left; the next line is the overdue one', async () => {
+    const tree = open('late');
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toMatch(/Part payment 1 \| ₹25,000 left · Due .* \| ₹3,00,000 \| Overdue/);
+    expect(t).toMatch(/Part payment 2 \| ₹3,00,000 left · Due .* \| Overdue/);
+    expect(t).toMatch(/Next: Part payment 1 · ₹25,000 · due .* \| ₹3,25,000 overdue/);
   });
 });

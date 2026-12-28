@@ -311,6 +311,78 @@ export function cleanOwnership(o) {
   };
 }
 
+// ---- Payment plan: cases[].paymentPlan (guide, 28 Dec 2026) ----------------
+// Shown as sent: the server works the rows out again on every call (early,
+// part and bulk payments, refunds, a changed plan). Nothing is added up here.
+
+export const PLAN_STATUSES = ['paid', 'being_verified', 'part_paid', 'overdue', 'upcoming'];
+
+function cleanPlanRow(r, i) {
+  if (!r || !str(r.label) || num(r.amount) == null) {
+    return null;
+  }
+  return {
+    key: num(r.no) != null ? String(r.no) : String(i + 1),
+    label: str(r.label),
+    dueDate: time(r.dueDate),
+    amount: num(r.amount),
+    paid: num(r.paid) ?? 0,
+    beingVerified: num(r.beingVerified) ?? 0,
+    left: num(r.left),
+    // An unknown status is drawn like `upcoming`, with the server's label.
+    status: PLAN_STATUSES.includes(r.status) ? r.status : 'upcoming',
+    statusLabel: str(r.statusLabel),
+    paidAt: time(r.paidAt),
+  };
+}
+
+/** cases[].paymentPlan → {rows, next, total, paid, beingVerified, left, overdue, fullPaymentBy}, or null (older purchases). */
+export function cleanPaymentPlan(p) {
+  if (!p || typeof p !== 'object') {
+    return null;
+  }
+  const rows = (Array.isArray(p.rows) ? p.rows : []).map(cleanPlanRow).filter(Boolean);
+  if (!rows.length) {
+    return null;
+  }
+  const n = p.next;
+  return {
+    rows,
+    next: n && str(n.label) ? {label: str(n.label), dueDate: time(n.dueDate), amount: num(n.amount), overdue: bool(n.overdue)} : null,
+    total: num(p.total),
+    paid: num(p.paid),
+    beingVerified: num(p.beingVerified) ?? 0,
+    left: num(p.left),
+    overdue: num(p.overdue) ?? 0,
+    fullPaymentBy: time(p.fullPaymentBy),
+  };
+}
+
+/** A plan date (a day at 00:00 UTC) → "17 Jan" / "17 Jan 2027", read in UTC so no time zone moves it a day. */
+export function planDay(iso, now = new Date()) {
+  const d = new Date(iso);
+  if (!iso || !Number.isFinite(d.getTime())) {
+    return '';
+  }
+  const day = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return d.getUTCFullYear() === now.getFullYear() ? day : `${day} ${d.getUTCFullYear()}`;
+}
+
+/** The small line under a row's label, from its status. */
+export function planRowSub(r, now = new Date()) {
+  const due = r.dueDate ? `Due ${planDay(r.dueDate, now)}` : null;
+  switch (r.status) {
+    case 'paid':
+      return r.paidAt ? `Paid on ${planDay(r.paidAt, now)}` : 'Paid';
+    case 'part_paid':
+      return [`${money(r.paid)} paid`, r.left != null ? `${money(r.left)} left` : null].filter(Boolean).join(' · ');
+    case 'overdue':
+      return [r.left != null ? `${money(r.left)} left` : null, due].filter(Boolean).join(' · ');
+    default:
+      return due;
+  }
+}
+
 /** "PDF · 180 KB" / "JPG · 1.2 MB" (parts that are missing are left out). */
 export function fileLine(item) {
   const b = item?.sizeBytes;
@@ -370,6 +442,7 @@ export function cleanCase(c, now = Date.now()) {
       fullyPaid: bool(m.fullyPaid),
     },
     nextPayment,
+    paymentPlan: cleanPaymentPlan(c.paymentPlan),
     payNow: cleanPayNow(c.payNow, now),
     paymentRequest: cleanRequest(c.paymentRequest, now),
     payInApp: cleanPayInApp(c.payInApp),

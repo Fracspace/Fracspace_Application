@@ -137,7 +137,7 @@ export function passportOf({ownedProperties, verified, properties, portfolio, re
   const holdings = verified ? holdingsOf(ownedProperties, portfolio) : [];
   const byId = new Map();
   holdings.forEach(h => {
-    const key = String(h.id);
+    const key = String(h.propertyId);
     const prev = byId.get(key);
     const since = ownershipSince(h.raw)?.since || null;
     if (prev) {
@@ -155,7 +155,7 @@ export function passportOf({ownedProperties, verified, properties, portfolio, re
   const stamps = owned.map((h, i) =>
     withRecipe(
       {
-        id: String(h.id),
+        id: String(h.propertyId),
         name: h.name,
         label: displayName(h.name),
         word: stampWord(h.name),
@@ -266,7 +266,7 @@ export function recipeFor(recipes, holding) {
   if (!map || typeof map !== 'object') {
     return null;
   }
-  const ids = [holding?.raw?.propertyId, holding?.id].filter(v => v != null).map(String);
+  const ids = [holding?.raw?.propertyId, holding?.propertyId, holding?.id].filter(v => v != null).map(String);
   for (const id of ids) {
     if (map[id]) {
       return map[id];

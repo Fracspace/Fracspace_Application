@@ -8,7 +8,7 @@ import {Screen, SectionHeader, Text, colors, fonts, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, inrOrText, inrShort} from '@utils/money';
-import {bookableUnowned, earningsSource, holdingsOf} from '../logic';
+import {bookableUnowned, earningsSource, holdingsOf, onePerProperty} from '../logic';
 import {usePortfolio} from '../hooks';
 import {recipeFor, useStampRecipes} from '@features/passport';
 import {DiscoverCard, EmptyPortfolio, HoldingCard, PassportCard} from '../components/Cards';
@@ -41,7 +41,7 @@ export function CoOwnScreen() {
   const portfolio = usePortfolio();
   const stampRecipes = useStampRecipes();
   const holdings = useMemo(() => holdingsOf(ownedProperties, portfolio), [ownedProperties, portfolio]);
-  const ownedIds = useMemo(() => new Set(holdings.map(h => h.id)), [holdings]);
+  const ownedIds = useMemo(() => new Set(holdings.map(h => h.propertyId)), [holdings]);
   const discover = useMemo(() => bookableUnowned(all, ownedIds).slice(0, 8), [all, ownedIds]);
   const investedTotal = holdings.reduce((s, h) => s + h.invested, 0);
   const totals = portfolio?.totals;
@@ -72,7 +72,7 @@ export function CoOwnScreen() {
       </Animated.Text>
 
       <Animated.View entering={rise(1)} style={styles.pad24}>
-        <PassportCard holdings={holdings} recipeOf={h => recipeFor(stampRecipes, h)} onPress={() => nav.navigate('Passport')} />
+        <PassportCard holdings={onePerProperty(holdings)} recipeOf={h => recipeFor(stampRecipes, h)} onPress={() => nav.navigate('Passport')} />
       </Animated.View>
 
       <Animated.View entering={rise(2)} style={styles.pad14}>

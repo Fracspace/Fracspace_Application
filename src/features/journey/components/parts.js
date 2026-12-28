@@ -35,7 +35,26 @@ export function Eyebrow({children, style, mono}) {
 }
 
 /** `.stats`: PAID · VERIFYING · BALANCE, then the paid bar. */
-export function MoneyCard({m}) {
+export function MoneyCard({m, paidTitle}) {
+  // Paid in full with nothing left to check: one quiet card (a small green
+  // tick, what was paid) instead of the columns with two ₹0s and a separate banner.
+  if (paidTitle && m.fullyPaid && !(m.beingVerified > 0)) {
+    return (
+      <GlassCard radius={22} style={p.stats} accessible accessibilityLabel={`${paidTitle}, ${money(m.paid)}`}>
+        <View style={p.doneRow}>
+          <View style={p.doneBadge}>
+            <Icon name="check" size={20} color={J.green} />
+          </View>
+          <View style={p.doneText}>
+            <Text style={p.doneK}>{paidTitle.toUpperCase()}</Text>
+            <Text style={p.doneV} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              {money(m.paid)}
+            </Text>
+          </View>
+        </View>
+      </GlassCard>
+    );
+  }
   const cols = [
     ['PAID', money(m.paid), J.green],
     ['VERIFYING', money(m.beingVerified), J.amber],
@@ -139,7 +158,7 @@ export function PaymentRow({pay, onResend}) {
     <GlassCard radius={18} style={p.payCard}>
       <View style={p.pay}>
         <View style={p.ric}>
-          <Icon name={refund ? 'arrowUpRight' : pay.modeLabel === 'Online payment' ? 'cash' : 'bank'} size={18} color={J.blue} />
+          <Icon name={refund ? 'arrowUpRight' : pay.modeLabel === 'Online payment' || /^payu/.test(pay.mode || '') ? 'cash' : 'bank'} size={18} color={J.blue} />
         </View>
         <View style={p.flex}>
           <Text style={p.payT} numberOfLines={1}>
@@ -236,6 +255,11 @@ const p = StyleSheet.create({
   statV: {marginTop: 6, fontFamily: fonts.extrabold, fontSize: 16},
   bar: {height: 5, marginHorizontal: 14, marginBottom: 14, borderRadius: 3, backgroundColor: colors.whiteA(0.08), overflow: 'hidden'},
   barFill: {height: '100%', borderRadius: 3, backgroundColor: J.blue},
+  doneRow: {flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18},
+  doneBadge: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(110,231,160,0.12)'},
+  doneText: {flex: 1},
+  doneK: {fontFamily: fonts.extrabold, fontSize: 10.5, letterSpacing: ls(0.12, 10.5), color: colors.label},
+  doneV: {marginTop: 4, fontFamily: fonts.extrabold, fontSize: 28, lineHeight: 34, letterSpacing: -0.6, color: colors.white},
 
   ban: {flexDirection: 'row', gap: 12, alignItems: 'flex-start', marginTop: 14, padding: 14, borderRadius: 18, borderWidth: 1},
   banV: {backgroundColor: 'rgba(242,184,92,0.08)', borderColor: 'rgba(242,184,92,0.3)'},

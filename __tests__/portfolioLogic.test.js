@@ -156,3 +156,26 @@ describe('bookableUnowned', () => {
     expect(bookableUnowned([null, {}])).toEqual([]);
   });
 });
+
+describe('the same property bought again (backend, 28 Dec)', () => {
+  const L = require('../src/features/portfolio/logic');
+  const two = [
+    {_id: 'h1', status: 'active', propertyId: 'p1', propertyDetails: {_id: 'p1', name: 'Manipal River Club'}, totalInvestment: 1000000},
+    {_id: 'h2', status: 'active', propertyId: 'p1', propertyDetails: {_id: 'p1', name: 'Manipal River Club'}, totalInvestment: 500000},
+    {_id: 'h3', status: 'active', propertyDetails: {_id: 'p2', name: 'Abode'}},
+    {_id: 'h4', status: 'exited', propertyDetails: {_id: 'p1', name: 'Manipal River Club'}},
+  ];
+
+  test('one card per holding, keyed by holdingId, with its propertyId', () => {
+    const h = L.holdingsOf(two);
+    expect(h.map(x => [x.id, x.propertyId, x.invested])).toEqual([['h1', 'p1', 1000000], ['h2', 'p1', 500000], ['h3', 'p2', 0]]);
+    expect(L.holdingsOf([{status: 'active', propertyId: 'p9'}])[0]).toMatchObject({id: 'p9', propertyId: 'p9'});
+  });
+
+  test('the Passport teaser keeps one per property; the exit counts every active holding of it', () => {
+    expect(L.onePerProperty(L.holdingsOf(two)).map(x => x.id)).toEqual(['h1', 'h3']);
+    expect(L.holdingsOfProperty(two, 'p1')).toBe(2);
+    expect(L.holdingsOfProperty(two, 'p2')).toBe(1);
+    expect(L.holdingsOfProperty(two, null)).toBe(0);
+  });
+});

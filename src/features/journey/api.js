@@ -107,7 +107,9 @@ export async function checkoutApp(payment) {
 //   verifying (a transfer waiting) · paused · paid (fully paid) · multi (two cases)
 //   docs (documents ready, ownership waiting) · owned (completed, signed
 //   original waiting to be confirmed) · app (paying in the app, test account,
-//   an app payment request) · appwait (a payment still being confirmed)
+//   an app payment request) · appwait (a payment still being confirmed) ·
+//   late (a part payment overdue). Every case but `booking` has a payment
+//   plan (booking: an older purchase with none).
 // Mock in-app PayU: no checkout opens; amounts ending in 13 fail, 77 stay
 // pending, anything else succeeds after one pending poll.
 // Mock PayU: the page has Pay / Leave links; Pay marks the link paid ~3 s
@@ -141,7 +143,7 @@ function baseCase(over = {}) {
 
 const MOCK_CASES = {
   none: () => [],
-  booking: () => [baseCase({link: {id: 'l1', amount: 25000, expiresAt: iso(Date.now() + 2 * DAY)}, kycStatus: 'not_started'})],
+  booking: () => [baseCase({link: {id: 'l1', amount: 25000, expiresAt: iso(Date.now() + 2 * DAY)}, kycStatus: 'not_started', noPlan: true})],
   paying: () => [
     baseCase({
       kycStatus: 'verified',
@@ -181,6 +183,7 @@ const MOCK_CASES = {
   docs: () => [baseCase({...PAID_IN_FULL(), docs: 'ready', owned: false})],
   owned: () => [baseCase({...PAID_IN_FULL(), status: 'completed', docs: 'ready', signed: true, owned: true})],
   app: () => [{...MOCK_CASES.paying()[0], link: null, app: {test: true}, request: {id: 'r1', amount: 51000, method: 'app', state: 'open', due: Date.now() + 5 * DAY}}],
+  late: () => [{...MOCK_CASES.paying()[0], link: null, createdAt: iso(Date.now() - 40 * DAY)}],
   appwait: () => [{...MOCK_CASES.paying()[0], link: null, app: {processing: {attemptId: 'OPMOCKWAIT', amount: 40000, startedAt: iso(Date.now() - 60000)}}}],
   multi: () => [
     baseCase({id: 'c2', caseNo: 'FS-00007', property: {name: 'FRACSPACE LUMIERE', location: 'Goa'}, deal: {fractions: 2, totalPrice: 1800000, bookingAmount: 50000}, link: {id: 'l3', amount: 50000, expiresAt: iso(Date.now() + 3 * DAY)}}),
@@ -272,12 +275,55 @@ function present(c) {
       ...c.pays.map(p => ({...p, direction: 'in', modeLabel: MODE_LABELS[p.mode]})),
     ],
     freeCancellationUntil: c.freeCancellationUntil,
+    paymentPlan: c.noPlan ? null : mockPlan(c, paid, ver),
     paymentRequest: mockRequest(c, balance),
     payInApp: c.app ? mockPayInApp(c, balance, open && !fullyPaid) : undefined,
     documents: mockDocs(c),
     ownership: c.docs ? (c.owned ? {state: 'added', fractions: c.deal.fractions, addedAt: iso(Date.now()), holdingId: null, test: true} : {state: 'waiting', fractions: c.deal.fractions, addedAt: null, holdingId: null, test: true}) : undefined,
     createdAt: c.createdAt,
     updatedAt: iso(Date.now()),
+  };
+}
+
+// The backend's plan, roughly: payments fill the rows in order (early and
+// bulk payments spill into the next row), then what is being verified.
+function mockPlan(c, paid, ver) {
+  const total = c.deal.totalPrice;
+  const start = Date.parse(c.createdAt);
+  const day = ms => {
+    const d = new Date(ms);
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString();
+  };
+  const parts = [
+    {kind: 'booking', label: 'Booking amount', amount: c.deal.bookingAmount, due: start},
+    {kind: 'part', label: 'Part payment 1', amount: 300000, due: start + 20 * DAY},
+    {kind: 'part', label: 'Part payment 2', amount: 300000, due: start + 35 * DAY},
+  ];
+  parts.push({kind: 'final', label: 'Final payment', amount: total - parts.reduce((a, r) => a + r.amount, 0), due: start + 60 * DAY});
+  let p = paid;
+  let v = ver;
+  const lastPaid = c.pays.find(x => x.status === 'verified')?.at || null;
+  const rows = parts.map((r, i) => {
+    const rp = Math.min(p, r.amount);
+    p -= rp;
+    const rv = Math.min(v, r.amount - rp);
+    v -= rv;
+    const left = r.amount - rp;
+    const status = left === 0 ? 'paid' : rv > 0 ? 'being_verified' : r.due < Date.now() ? 'overdue' : rp > 0 ? 'part_paid' : 'upcoming';
+    const statusLabel = {paid: 'Paid', being_verified: 'We’re checking your payment', overdue: 'Overdue', part_paid: 'Part paid', upcoming: 'Upcoming'}[status];
+    return {no: i + 1, kind: r.kind, label: r.label, dueDate: day(r.due), amount: r.amount, paid: rp, beingVerified: rv, left, status, statusLabel, paidAt: left === 0 ? lastPaid && day(Date.parse(lastPaid)) : null};
+  });
+  const nextRow = rows.find(r => r.left > r.beingVerified);
+  const overdue = rows.filter(r => r.status === 'overdue').reduce((a, r) => a + r.left, 0);
+  return {
+    total,
+    paid,
+    beingVerified: ver,
+    left: total - paid,
+    fullPaymentBy: rows[rows.length - 1].dueDate,
+    overdue,
+    next: nextRow ? {no: nextRow.no, label: nextRow.label, dueDate: nextRow.dueDate, amount: nextRow.left - nextRow.beingVerified, overdue: nextRow.status === 'overdue'} : null,
+    rows,
   };
 }
 

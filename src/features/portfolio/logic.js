@@ -118,8 +118,13 @@ export function holdingsOf(ownedProperties = [], portfolio = null) {
     .map(o => {
       const d = o.propertyDetails || {};
       const f = figuresFor(portfolio, o);
+      const propertyId = d._id || o.propertyId || null;
       return {
-        id: d._id || o.propertyId || o._id,
+        // One card per purchase (holding): the same property can be bought
+        // twice (backend, 28 Dec). `id` is the holding (ownedProperties _id);
+        // `propertyId` is for the listing, stamps and guest bookings.
+        id: o._id || propertyId,
+        propertyId: propertyId ?? o._id,
         name: d.name || 'Property',
         city: d.location || '',
         image: d.image?.Image1 || null,
@@ -232,6 +237,16 @@ export function portfolioOf(data) {
     history: payoutRows(data?.history),
   };
 }
+
+/** The first holding of each property (the Passport teaser's stamps: one per property). */
+export function onePerProperty(holdings = []) {
+  const seen = new Set();
+  return holdings.filter(h => (seen.has(h.propertyId) ? false : seen.add(h.propertyId)));
+}
+
+/** How many active holdings share this property (an exit request covers all of them). */
+export const holdingsOfProperty = (ownedProperties = [], propertyId) =>
+  propertyId == null ? 0 : (ownedProperties || []).filter(o => o?.status === 'active' && String(o.propertyDetails?._id || o.propertyId) === String(propertyId)).length;
 
 /** The portfolio figures for one ownedProperties[] entry, or null. */
 export function figuresFor(portfolio, owned) {

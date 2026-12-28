@@ -96,7 +96,7 @@ function docLabel(url) {
 
 /**
  * Per-property investment (InvestmentV2B). Takes the legacy
- * `ownedProDetails` param, or `propertyId` to look it up in the session.
+ * `ownedProDetails` param, or `holdingId` (else `propertyId`) to look it up in the session.
  * Ownership %, yield, earnings, payouts and current value come from
  * GET /users/me/portfolio; each is hidden while it is null or not loaded.
  */
@@ -152,11 +152,16 @@ export function InvestmentScreen({route}) {
     if (p?.ownedProDetails) {
       return p.ownedProDetails;
     }
-    return (ownedProperties || []).find(o => (o.propertyDetails?._id || o.propertyId) === p?.propertyId) || null;
+    const list = ownedProperties || [];
+    // holdingId first: a property bought twice has two holdings (backend, 28 Dec).
+    if (p?.holdingId) {
+      return list.find(o => String(o?._id) === String(p.holdingId)) || null;
+    }
+    return list.find(o => (o.propertyDetails?._id || o.propertyId) === p?.propertyId) || null;
   }, [route?.params, ownedProperties]);
   const h = useMemo(() => (owned ? {...holdingsOf([{...owned, status: 'active'}], portfolio)[0], raw: owned} : null), [owned, portfolio]);
   const earningsFinal = !portfolio || portfolio.totals.complete;
-  const listing = useMemo(() => all.find(p => p._id === h?.id), [all, h]);
+  const listing = useMemo(() => all.find(p => p._id === h?.propertyId), [all, h]);
 
   useEffect(() => {
     if (!all.length) {
@@ -231,7 +236,7 @@ export function InvestmentScreen({route}) {
         <View>
           {guestsReady ? (
             <Animated.View style={[tab === 'guests' ? null : styles.behind, guestsFade]} {...panel(tab === 'guests')}>
-              <GuestBookings propertyId={h.id} complete={h.status >= 100} />
+              <GuestBookings propertyId={h.propertyId} complete={h.status >= 100} />
             </Animated.View>
           ) : null}
           <Animated.View style={[tab === 'inv' ? null : styles.behind, invFade]} {...panel(tab === 'inv')}>

@@ -18,6 +18,7 @@ import {DocumentsCard, OwnershipCard} from '../components/Documents';
 import {SignInAgain} from '../components/SignInAgain';
 import {Banner, Eyebrow, J, JourneySteps, MoneyCard, PaymentRow} from '../components/parts';
 import {PurchaseCard} from '../components/PurchaseCard';
+import {PLAN_TEXT, PaymentPlanCard} from '../components/PaymentPlan';
 
 export const TEXT = {
   confirming: 'We’ll confirm your payment in a few minutes',
@@ -227,7 +228,7 @@ function CaseDetail({c, conf, nav}) {
       <Text style={s.name}>{c.property.name}</Text>
       <Text style={s.deal}>{dealLine(c)}</Text>
 
-      <MoneyCard m={m} />
+      <MoneyCard m={m} paidTitle={TEXT.paidInFull} />
 
       {a.request ? (
         <RequestCard
@@ -238,12 +239,12 @@ function CaseDetail({c, conf, nav}) {
       ) : null}
 
       {a.processing ? <Banner wait text={TEXT.processing(money(a.processing.amount))} /> : null}
-      {a.appNote && !m.fullyPaid ? <Banner tone="plain" icon="info" text={a.appNote} /> : null}
+      {a.appNote && !m.fullyPaid && !(m.beingVerified > 0) && !a.processing ? <Banner tone="plain" icon="info" text={a.appNote} /> : null}
 
       {conf === 'confirming' ? <Banner spin text={TEXT.confirming} /> : null}
       {conf === 'confirmed' ? <Banner tone="green" icon="check" title={TEXT.confirmed} /> : null}
-      {m.beingVerified > 0 ? <Banner wait text={TEXT.verifying(money(m.beingVerified))} /> : null}
-      {m.fullyPaid ? <Banner tone="green" icon="check" title={TEXT.paidInFull} /> : null}
+      {m.beingVerified > 0 && !(a.request?.beingVerified >= m.beingVerified) ? <Banner wait text={TEXT.verifying(money(m.beingVerified))} /> : null}
+      {m.fullyPaid && m.beingVerified > 0 ? <Banner tone="green" icon="check" title={TEXT.paidInFull} /> : null}
       {a.paused ? <Banner tone="plain" icon="info" text={TEXT.paused} /> : null}
 
       {a.canPay && (!a.request || (a.inApp && a.payAmount == null)) ? (
@@ -255,7 +256,7 @@ function CaseDetail({c, conf, nav}) {
         </View>
       ) : null}
 
-      {c.nextPayment && a.open && !m.fullyPaid ? (
+      {!c.paymentPlan && c.nextPayment && a.open && !m.fullyPaid ? (
         <GlassCard radius={18} style={s.row}>
           <View style={s.ric}>
             <Icon name="calendar" size={18} color={J.blue} />
@@ -293,6 +294,13 @@ function CaseDetail({c, conf, nav}) {
         </>
       ) : null}
 
+      {c.paymentPlan ? (
+        <>
+          <Eyebrow style={s.sec}>{PLAN_TEXT.title}</Eyebrow>
+          <PaymentPlanCard plan={c.paymentPlan} />
+        </>
+      ) : null}
+
       {docsFirst ? null : last.documents}
 
       <Eyebrow style={s.sec}>PAYMENTS</Eyebrow>
@@ -321,7 +329,9 @@ function CaseDetail({c, conf, nav}) {
  * (bank → the bank details; online → Make a payment, which opens its link).
  */
 function RequestCard({r, a, onPay}) {
-  const parts = [r.received > 0 ? TEXT.received(money(r.received)) : null, r.beingVerified > 0 ? TEXT.verifyingShort(money(r.beingVerified)) : null, r.received > 0 || r.beingVerified > 0 ? TEXT.left(money(r.left)) : null].filter(Boolean);
+  // What is being verified is said once, as the clock line at the bottom
+  // (the screen then drops its own banner and the server's note).
+  const parts = [r.received > 0 ? TEXT.received(money(r.received)) : null, (r.received > 0 || r.beingVerified > 0) && r.left > 0 ? TEXT.left(money(r.left)) : null].filter(Boolean);
   return (
     <GlassCard radius={20} style={s.req}>
       <View style={s.ebRow}>
@@ -339,6 +349,12 @@ function RequestCard({r, a, onPay}) {
       {a.payAmount != null ? (
         <Button title={TEXT.pay(money(a.payAmount))} variant="block" onPress={onPay} style={s.reqCta} icon={<Icon name="arrowRight" size={16} color={colors.onInk} />} />
       ) : null}
+      {r.beingVerified > 0 ? (
+        <View style={s.reqWait}>
+          <Icon name="clock" size={15} color={J.amber} />
+          <Text style={s.reqWaitT}>{TEXT.verifying(money(r.beingVerified))}</Text>
+        </View>
+      ) : null}
     </GlassCard>
   );
 }
@@ -348,6 +364,8 @@ const s = StyleSheet.create({
   reqAmt: {marginTop: 8, fontFamily: fonts.extrabold, fontSize: 30, lineHeight: 38, letterSpacing: -0.8, color: colors.white},
   reqNote: {marginTop: 8, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, color: colors.textMuted},
   reqCta: {marginTop: 14},
+  reqWait: {flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 14, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.whiteA(0.1)},
+  reqWaitT: {flex: 1, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, color: J.amber},
   pad: {paddingHorizontal: spacing.gutter, paddingTop: 8},
   flex: {flex: 1, minWidth: 0},
   center: {paddingTop: 80, alignItems: 'center'},
