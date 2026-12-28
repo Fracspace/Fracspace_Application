@@ -54,6 +54,11 @@ const SHADE = {
   },
 };
 const SHADE_AT = [0, 0.2, 0.4, 0.66, 0.84, 0.97, 1];
+// The purchase header carries more text (kicker, title, three lines, next
+// step, CTA) over the property's own photo, often bright: its dark band
+// starts higher so all of it stays readable.
+const JOURNEY_SHADE = [colors.bgA(0.35), colors.bgA(0), colors.bgA(0.15), colors.bgA(0.6), colors.bgA(0.82), colors.bgA(0.94), colors.bg, colors.bg];
+const JOURNEY_SHADE_AT = [0, 0.16, 0.3, 0.44, 0.58, 0.74, 0.92, 1];
 
 /**
  * One slide's media. The current slide fades in over .9s while the previous
@@ -203,7 +208,7 @@ function JourneyHero({hero}) {
     <View style={[styles.anx, {height: HERO_H + topInset}]} accessibilityLabel="Your purchase">
       <ViewportGate style={[styles.media, {bottom: -BLEED}]}>
         {image ? <SlideMedia media={image} motion="ken-burns" active durationMs={12000} /> : null}
-        <LinearGradient colors={SHADE.dark.colors} locations={SHADE_AT} style={StyleSheet.absoluteFill} pointerEvents="none" />
+        <LinearGradient colors={JOURNEY_SHADE} locations={JOURNEY_SHADE_AT} style={StyleSheet.absoluteFill} pointerEvents="none" />
       </ViewportGate>
 
       <View style={styles.copy} pointerEvents="box-none">
@@ -218,12 +223,12 @@ function JourneyHero({hero}) {
             <Text style={[styles.title, {color: SHADE.dark.text}]} numberOfLines={2}>
               {hero.title}
             </Text>
-            <Text style={[styles.sub, {color: SHADE.dark.sub}]} numberOfLines={3}>
+            <Text style={[styles.sub, styles.lift, {color: SHADE.dark.sub}]} numberOfLines={3}>
               {hero.meta}
             </Text>
           </Animated.View>
           <View style={styles.jnowWrap}>
-            <Text style={styles.jnow} numberOfLines={1}>
+            <Text style={[styles.jnow, styles.lift]} numberOfLines={1}>
               {'Next · '}
               <Text style={styles.jnowB}>{hero.nextLabel}</Text>
             </Text>
@@ -463,6 +468,7 @@ const styles = StyleSheet.create({
   },
   noShadow: {textShadowRadius: 0},
   sub: {fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, maxWidth: 310},
+  lift: {textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 6},
   jbody: {gap: 14},
   jnowWrap: {gap: 8},
   jnow: {fontFamily: fonts.extrabold, fontSize: 10, letterSpacing: ls(0.14, 10), textTransform: 'uppercase', color: 'rgba(255,255,255,0.82)'},
