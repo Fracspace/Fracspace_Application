@@ -4,6 +4,7 @@
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+jest.mock('@features/portfolio', () => ({refreshPortfolio: jest.fn(() => Promise.resolve())}));
 jest.mock('react-native-reanimated', () => require('../jest/reanimatedMock'));
 jest.mock('@gorhom/bottom-sheet', () => require('@gorhom/bottom-sheet/mock'));
 jest.mock('react-native-svg', () => {
@@ -43,7 +44,7 @@ import renderer, {act} from 'react-test-renderer';
 import {request, ApiError} from '@legacy/index';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {AppContext} from '../Screen/Context/AppContext';
-import {JOURNEY_MOCK, MOCK_PAYU_RETURN, resetJourneyMock, submitTransfer} from '../src/features/journey/api';
+import {JOURNEY_MOCK, MOCK_PAYU_RETURN, resetJourneyMock, startAppPayment, submitTransfer} from '../src/features/journey/api';
 import {__resetPurchaseFlag, getPurchaseFlag, refreshPurchaseFlag} from '../src/features/journey/flag';
 import {__resetJourney} from '../src/features/journey/store';
 import {MyPurchaseScreen} from '../src/features/journey/screens/MyPurchaseScreen';
@@ -51,6 +52,7 @@ import {PurchasePayScreen} from '../src/features/journey/screens/PurchasePayScre
 import {PurchaseBankScreen} from '../src/features/journey/screens/PurchaseBankScreen';
 import {PurchaseReceiptScreen} from '../src/features/journey/screens/PurchaseReceiptScreen';
 import {PurchaseResultScreen} from '../src/features/journey/screens/PurchaseResultScreen';
+import {PurchaseAppPayScreen} from '../src/features/journey/screens/PurchaseAppPayScreen';
 
 jest.setTimeout(20000);
 const sleep = ms => act(() => new Promise(r => setTimeout(r, ms)));
@@ -362,5 +364,107 @@ describe('login gone (401)', () => {
     expect(t).not.toContain('Log in again');
     expect(t).toContain('We couldn’t load your purchase.');
     request.mockImplementation(() => Promise.reject(new Error('no network in tests')));
+  });
+});
+
+describe('paying in the app on the mock (28 Dec)', () => {
+  const ID = '6750a1c2e4b0a1f2d3c40100';
+  beforeEach(() => {
+    JOURNEY_MOCK.on = true;
+    JOURNEY_MOCK.scenario = 'app';
+    global.__nav.setOptions = jest.fn();
+    global.__nav.setParams = jest.fn();
+  });
+  // Unmounted after each test: the screens poll and refresh on their own.
+  const trees = [];
+  const open = (Screen, params) => {
+    const t = mount(Screen, params);
+    trees.push(t);
+    return t;
+  };
+  afterEach(async () => {
+    act(() => trees.splice(0).forEach(t => t.unmount()));
+    await sleep(800);
+  });
+  afterAll(() => {
+    JOURNEY_MOCK.on = false;
+    JOURNEY_MOCK.scenario = 'paying';
+  });
+
+  test('My purchase: an app request opens the pay screen with what is left', async () => {
+    const tree = open(MyPurchaseScreen, {});
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('PAYMENT REQUESTED');
+    expect(t).not.toMatch(/link valid till/);
+    await press(tree, 'Pay ₹51,000');
+    expect(global.__nav.navigate).toHaveBeenCalledWith('PurchasePay', {caseId: ID, amount: 51000});
+  });
+
+  test('a payWith "app" push opens the pay screen once the case is read', async () => {
+    open(MyPurchaseScreen, {caseId: ID, pay: true});
+    await sleep(700);
+    expect(global.__nav.navigate).toHaveBeenCalledWith('PurchasePay', {caseId: ID, amount: 51000});
+    expect(global.__nav.setParams).toHaveBeenCalledWith({pay: undefined});
+  });
+
+  test('pay screen: ready amounts, a typed amount, the test line, bank transfer below', async () => {
+    const tree = open(PurchasePayScreen, {caseId: ID, amount: 51000});
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('Pay in the app');
+    expect(t).toContain('Requested by Fracspace | Due');
+    expect(t).toContain('Full balance | ₹7,00,000');
+    expect(t).toContain('Test account: PayU charges ₹1');
+    expect(t).toContain('Bank transfer or UPI');
+    expect(t).not.toContain('Pay online');
+    const input = tree.root.findByProps({accessibilityLabel: 'Amount to pay'});
+    act(() => input.props.onChangeText('500'));
+    expect(texts(tree)).toContain('The smallest amount you can pay here is ₹1,000');
+    act(() => input.props.onChangeText('51000'));
+    await press(tree, 'Pay ₹51,000');
+    await sleep(1000);
+    expect(global.__nav.navigate).toHaveBeenCalledWith('PurchaseAppPay', expect.objectContaining({caseId: ID, payment: expect.objectContaining({amount: 51000})}));
+  });
+
+  test('start errors show the server message', async () => {
+    const tree = open(PurchasePayScreen, {caseId: ID});
+    await sleep(700);
+    const input = tree.root.findByProps({accessibilityLabel: 'Amount to pay'});
+    act(() => input.props.onChangeText('800000'));
+    expect(texts(tree)).toContain('You can pay up to ₹7,00,000 here');
+  });
+
+  test('result: pending, then paid only when the server says success', async () => {
+    const {payment} = await act(() => startAppPayment(ID, 51000));
+    const tree = open(PurchaseAppPayScreen, {caseId: ID, payment});
+    expect(texts(tree)).toContain('Complete your payment in PayU');
+    await sleep(2000);
+    expect(texts(tree)).toContain('BEING CONFIRMED');
+    await sleep(2600);
+    const t = texts(tree);
+    expect(t).toContain('PAYMENT RECEIVED');
+    expect(t).toContain('₹51,000 received. ₹6,49,000 is left to pay.');
+    expect(t).toMatch(/Receipt FS-R-\d{5}/);
+    await press(tree, 'Back to my purchase');
+    expect(global.__nav.navigate).toHaveBeenCalledWith('MyPurchase', {caseId: ID});
+  });
+
+  test('result: failed offers Try again', async () => {
+    const {payment} = await act(() => startAppPayment(ID, 51013));
+    const tree = open(PurchaseAppPayScreen, {caseId: ID, payment});
+    await sleep(2000);
+    const t = texts(tree);
+    expect(t).toContain('NOT PAID');
+    expect(t).toContain('The payment didn’t go through. No money was taken.');
+    await press(tree, 'Try again');
+    expect(global.__nav.goBack).toHaveBeenCalled();
+  });
+
+  test('a payment still being confirmed shows on My purchase', async () => {
+    JOURNEY_MOCK.scenario = 'appwait';
+    const tree = open(MyPurchaseScreen, {});
+    await sleep(700);
+    expect(texts(tree)).toContain('₹40,000 is being confirmed');
   });
 });

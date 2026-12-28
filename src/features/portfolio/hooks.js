@@ -32,6 +32,15 @@ function load(key) {
 }
 
 /**
+ * Reads the portfolio again for the account already loaded (My purchase,
+ * when fractions were just added). Nothing loaded yet: the next screen
+ * that shows it reads it anyway.
+ */
+export function refreshPortfolio() {
+  return cached.key ? load(cached.key) : Promise.resolve();
+}
+
+/**
  * The signed-in user's portfolio (portfolioOf shape), or null until it loads
  * or when it fails. Refetched each time the screen gains focus.
  */

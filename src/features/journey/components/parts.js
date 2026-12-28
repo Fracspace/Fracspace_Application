@@ -60,13 +60,22 @@ export function MoneyCard({m}) {
   );
 }
 
-/** `.ban`: amber (spinner) for waiting, green for done, plain for notes. */
-export function Banner({tone = 'amber', spin, icon, title, text, children}) {
+/**
+ * `.ban`: amber for waiting, green for done, plain for notes. `spin` for a
+ * wait of minutes; `wait` (a still clock badge) for one that can take a day,
+ * like the accounts team's check, where a spinner looks stuck.
+ */
+export function Banner({tone = 'amber', spin, wait, icon, title, text, children}) {
   const green = tone === 'green';
   const plain = tone === 'plain';
   return (
     <View style={[p.ban, green ? p.banOk : plain ? p.banPlain : p.banV]} accessibilityRole="summary">
       {spin ? <ActivityIndicator size="small" color={J.amber} style={p.banSpin} /> : null}
+      {wait ? (
+        <View style={p.banWait}>
+          <Icon name="clock" size={16} color={J.amber} />
+        </View>
+      ) : null}
       {icon ? <Icon name={icon} size={18} color={green ? J.green : plain ? J.blue : J.amber} /> : null}
       <View style={p.flex}>
         {title ? <Text style={p.banTitle}>{title}</Text> : null}
@@ -233,6 +242,7 @@ const p = StyleSheet.create({
   banOk: {backgroundColor: 'rgba(110,231,160,0.07)', borderColor: 'rgba(110,231,160,0.28)'},
   banPlain: {backgroundColor: colors.whiteA(0.03), borderColor: colors.borderSoft},
   banSpin: {marginTop: 1},
+  banWait: {width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(242,184,92,0.14)'},
   banTitle: {fontFamily: fonts.bold, fontSize: 14, color: colors.white, marginBottom: 2},
   banText: {fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 19, color: '#F4D9A8'},
   banTextOk: {color: colors.textMuted},

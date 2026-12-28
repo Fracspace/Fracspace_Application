@@ -5,7 +5,14 @@
 //   GET  /app/flags               x-api-key      account.purchase: live | hidden
 //   GET  /onboarding/me           token          {hasCase, cases[]}
 //   POST /onboarding/me/payments  token, multipart  "I've made a bank transfer"
-import {request, ApiError} from '@legacy/index';
+//   GET  /onboarding/me/documents/:id/link   token  {url, expiresAt, fileName, fileType}
+//   POST /onboarding/me/documents/acknowledge  token  {caseId} → {documents}
+//   POST /onboarding/me/app-payments            token  {caseId, amount} → {payment, money, repeated}
+//   POST /onboarding/me/app-payments/hash       token  PayU hash for the SDK
+//   POST /onboarding/me/app-payments/:id/result token  {outcome, payload} → result
+//   GET  /onboarding/me/app-payments/:id        token  same answer, for polling
+import {openPayU, request, ApiError} from '@legacy/index';
+import {appHashPath, appOutcome, cleanAppResult, closedBeforePaying} from './logic';
 
 /**
  * true = everything below answers from the in-memory mock and never calls the
@@ -47,10 +54,62 @@ export function submitTransfer({fields, file}) {
   return request('POST', '/onboarding/me/payments', {body: form, timeout: 60000, headers: {'Content-Type': 'multipart/form-data'}});
 }
 
+/**
+ * A fresh signed link for one document (works ~5 minutes; asked for on every
+ * open, never stored). Asking marks the document as opened on the server.
+ */
+export const getDocumentLink = documentId =>
+  mocked() ? mock.link(documentId) : request('GET', `/onboarding/me/documents/${encodeURIComponent(documentId)}/link`, {timeout: 15000});
+
+/** "I have received my documents" → {documents} (the case's new documents). */
+export const acknowledgeDocuments = caseId =>
+  mocked() ? mock.acknowledge(caseId) : request('POST', '/onboarding/me/documents/acknowledge', {body: {caseId}, timeout: 15000});
+
+// ---- Pay in the app with the PayU SDK (28 Dec) ------------------------------
+
+const APP = '/onboarding/me/app-payments';
+const appPath = id => `${APP}/${encodeURIComponent(id)}`;
+
+/** Starts a payment (checks nothing was just paid). Up to 30 s. → {payment, money, repeated} */
+export const startAppPayment = (caseId, amount) =>
+  mocked() ? mock.appStart(caseId, amount) : request('POST', APP, {body: {caseId, amount}, timeout: 30000});
+
+export const getAppPayment = attemptId => (mocked() ? mock.appStatus(attemptId) : request('GET', appPath(attemptId), {timeout: 15000})).then(cleanAppResult);
+
+const sendAppResult = (attemptId, sdk) => {
+  const {event, ...payload} = sdk || {};
+  const body = {outcome: appOutcome(sdk), payload: {event, ...payload}};
+  return (mocked() ? mock.appResult(attemptId, body) : request('POST', `${appPath(attemptId)}/result`, {body, timeout: 30000})).then(cleanAppResult);
+};
+
+/**
+ * Opens PayU CheckoutPro for a started payment, then tells the server how it
+ * closed. → cleanAppResult. If that report can't reach the server, the answer
+ * is pending, and the screen asks with the status call.
+ */
+export async function checkoutApp(payment) {
+  const sdk = mocked()
+    ? await mock.appCheckout(payment)
+    : await openPayU(payment, {signHash: body => request('POST', appHashPath(payment.sdk), {body, timeout: 15000})});
+  if (__DEV__) {
+    console.log('[journey] app pay sdk', sdk?.event, payment.attemptId);
+  }
+  try {
+    return closedBeforePaying(sdk, await sendAppResult(payment.attemptId, sdk));
+  } catch (e) {
+    return closedBeforePaying(sdk, cleanAppResult({next: 'pending', shouldPoll: true, pollAfterMs: 3000}));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Mock backend, shaped like the guide's examples. Scenarios:
 //   none · booking (nothing paid, booking link open) · paying (guide example)
 //   verifying (a transfer waiting) · paused · paid (fully paid) · multi (two cases)
+//   docs (documents ready, ownership waiting) · owned (completed, signed
+//   original waiting to be confirmed) · app (paying in the app, test account,
+//   an app payment request) · appwait (a payment still being confirmed)
+// Mock in-app PayU: no checkout opens; amounts ending in 13 fail, 77 stay
+// pending, anything else succeeds after one pending poll.
 // Mock PayU: the page has Pay / Leave links; Pay marks the link paid ~3 s
 // after the sheet closes. Mock transfers: reference ending 000 → duplicate.
 // ---------------------------------------------------------------------------
@@ -119,13 +178,58 @@ const MOCK_CASES = {
       ],
     }),
   ],
+  docs: () => [baseCase({...PAID_IN_FULL(), docs: 'ready', owned: false})],
+  owned: () => [baseCase({...PAID_IN_FULL(), status: 'completed', docs: 'ready', signed: true, owned: true})],
+  app: () => [{...MOCK_CASES.paying()[0], link: null, app: {test: true}, request: {id: 'r1', amount: 51000, method: 'app', state: 'open', due: Date.now() + 5 * DAY}}],
+  appwait: () => [{...MOCK_CASES.paying()[0], link: null, app: {processing: {attemptId: 'OPMOCKWAIT', amount: 40000, startedAt: iso(Date.now() - 60000)}}}],
   multi: () => [
     baseCase({id: 'c2', caseNo: 'FS-00007', property: {name: 'FRACSPACE LUMIERE', location: 'Goa'}, deal: {fractions: 2, totalPrice: 1800000, bookingAmount: 50000}, link: {id: 'l3', amount: 50000, expiresAt: iso(Date.now() + 3 * DAY)}}),
     ...MOCK_CASES.paying(),
   ],
 };
 
-const MODE_LABELS = {payu_link: 'Online payment', bank_transfer: 'Bank transfer', upi: 'UPI', cheque: 'Cheque'};
+function PAID_IN_FULL() {
+  return {
+    kycStatus: 'verified',
+    pays: [
+      {id: 'p4', amount: 975000, mode: 'bank_transfer', status: 'verified', receiptNo: 'FS-R-00020', reference: 'UTR551200999', at: iso(Date.now() - 9 * DAY)},
+      {id: 'p1', amount: 25000, mode: 'payu_link', status: 'verified', receiptNo: 'FS-R-00004', reference: 'RRN5510044', at: iso(Date.now() - 30 * DAY)},
+    ],
+  };
+}
+
+// A public sample PDF for the mock viewer (the Altaira concept note the app already links).
+const MOCK_PDF = 'https://d1nj26fz89n9xw.cloudfront.net/fracspace_properties_images/altaira/Altaira++-+Concept+Proposal+(28th+Nov+2025)_compressed_compressed.pdf';
+
+function mockDocs(c) {
+  if (!c.docs) {
+    return undefined;
+  }
+  const at = iso(Date.now() - DAY);
+  const v = c.signed ? 2 : 1;
+  const tag = c.signed ? 'Signed' : 'Unsigned copy';
+  const items = [
+    {id: `agr${v}`, kind: 'agreement', title: 'Fractional ownership agreement', fileType: 'pdf', sizeBytes: 184220, version: v, issuedAt: at, signed: !!c.signed, statusLabel: tag},
+    {id: 'all1', kind: 'allotment_letter', title: 'Allotment letter', fileType: 'pdf', sizeBytes: 48210, version: 1, issuedAt: at, signed: false, statusLabel: 'Unsigned copy'},
+    {id: 'pay1', kind: 'payment_certificate', title: 'Payment certificate', fileType: 'png', sizeBytes: 2486, version: 1, issuedAt: at, signed: false, statusLabel: null},
+  ].map(i => ({...i, opened: !!(c.opened || {})[i.id]}));
+  const ack = c.docs === 'acknowledged';
+  return {
+    state: c.docs,
+    stateLabel: ack ? 'Received' : 'Ready',
+    message: ack
+      ? 'You have confirmed receiving your ownership documents. You can open them here any time.'
+      : 'Your ownership documents are ready. Open each one, check your details, and confirm you have received them.',
+    items,
+    signing: c.signed ? 'signed' : 'waiting',
+    signingLabel: c.signed ? null : 'The signed original will appear here once signing is complete.',
+    sentAt: at,
+    acknowledgedAt: ack ? iso(Date.now()) : null,
+    canAcknowledge: !ack,
+  };
+}
+
+const MODE_LABELS = {payu_app: 'Paid in the app', payu_link: 'Online payment', bank_transfer: 'Bank transfer', upi: 'UPI', cheque: 'Cheque'};
 const KYC_LABELS = {not_started: 'Not started', in_progress: 'In progress', pending_review: 'Being reviewed', verified: 'Verified', rejected: 'Needs attention'};
 const STATUS_LABELS = {open: 'In progress', on_hold: 'Paused', completed: 'Completed'};
 
@@ -156,16 +260,68 @@ function present(c) {
       {key: 'booking', label: 'Booking amount', state: bookingPaid ? 'done' : 'waiting', detail: bookingPaid ? 'Received' : `Pay ${rupees(c.deal.bookingAmount)} to confirm your booking`, at: null},
       {key: 'payment', label: 'Full payment', state: fullyPaid ? 'done' : paid > 0 ? 'in_progress' : 'waiting', detail: fullyPaid ? 'Paid in full' : `${rupees(balance)} to go`, at: null},
       {key: 'kyc', label: 'KYC', state: kycOk ? 'done' : c.kycStatus === 'not_started' ? 'waiting' : 'in_progress', detail: KYC_LABELS[c.kycStatus], at: null},
-      {key: 'documents', label: 'Ownership documents', state: fullyPaid && kycOk ? 'in_progress' : 'locked', detail: fullyPaid && kycOk ? 'Being prepared' : 'After full payment and KYC', at: null},
-      {key: 'ownership', label: 'Fractions in your portfolio', state: 'locked', detail: 'The last step', at: null},
+      c.docs === 'acknowledged' || c.status === 'completed'
+        ? {key: 'documents', label: 'Ownership documents', state: 'done', detail: 'Received', at: null}
+        : {key: 'documents', label: 'Ownership documents', state: fullyPaid && kycOk ? 'in_progress' : 'locked', detail: c.docs === 'ready' ? 'Ready: open and confirm' : fullyPaid && kycOk ? 'Being prepared' : 'After full payment and KYC', at: null},
+      c.owned
+        ? {key: 'ownership', label: 'Fractions in your portfolio', state: 'done', detail: `${c.deal.fractions} ${c.deal.fractions === 1 ? 'fraction' : 'fractions'} added`, at: null}
+        : {key: 'ownership', label: 'Fractions in your portfolio', state: c.docs ? 'in_progress' : 'locked', detail: c.docs ? 'Being added to your portfolio' : 'The last step', at: null},
     ],
     payments: [
       ...(linkLive ? [{id: c.link.id, direction: 'in', amount: c.link.amount, mode: 'payu_link', modeLabel: 'Online payment', status: 'link_active', receiptNo: null, reference: null, at: iso(Date.now())}] : []),
       ...c.pays.map(p => ({...p, direction: 'in', modeLabel: MODE_LABELS[p.mode]})),
     ],
     freeCancellationUntil: c.freeCancellationUntil,
+    paymentRequest: mockRequest(c, balance),
+    payInApp: c.app ? mockPayInApp(c, balance, open && !fullyPaid) : undefined,
+    documents: mockDocs(c),
+    ownership: c.docs ? (c.owned ? {state: 'added', fractions: c.deal.fractions, addedAt: iso(Date.now()), holdingId: null, test: true} : {state: 'waiting', fractions: c.deal.fractions, addedAt: null, holdingId: null, test: true}) : undefined,
     createdAt: c.createdAt,
     updatedAt: iso(Date.now()),
+  };
+}
+
+function mockRequest(c, balance) {
+  const r = c.request;
+  if (!r) {
+    return null;
+  }
+  const got = c.pays.filter(p => p.status === 'verified' && p.at >= iso(r.at || 0) && p.forRequest).reduce((a, p) => a + p.amount, 0);
+  const left = Math.max(0, Math.min(balance, r.amount - got));
+  return {
+    id: r.id,
+    amount: r.amount,
+    method: r.method,
+    methodLabel: r.method === 'app' ? 'Pay in the app' : null,
+    state: left > 0 ? (got > 0 ? 'part_paid' : 'open') : 'paid',
+    stateLabel: left > 0 ? (got > 0 ? 'Part paid' : 'Waiting for payment') : 'Paid',
+    received: got,
+    beingVerified: 0,
+    left,
+    dueDate: iso(r.due),
+    note: 'Second instalment as agreed.',
+    requestedAt: iso(Date.now() - DAY),
+  };
+}
+
+function mockPayInApp(c, balance, due) {
+  const req = mockRequest(c, balance);
+  const amounts = [
+    ...(req && req.left > 0 ? [{key: 'requested', label: 'Requested by Fracspace', amount: req.left, dueDate: req.dueDate}] : []),
+    {key: 'balance', label: 'Full balance', amount: balance, dueDate: null},
+  ];
+  const processing = c.app.processing || null;
+  const available = due && !processing;
+  return {
+    available,
+    reason: !due ? 'fully_paid' : processing ? 'payment_processing' : null,
+    message: !due ? 'This purchase is paid in full.' : processing ? 'Your last payment is still being confirmed.' : null,
+    left: balance,
+    minAmount: 1000,
+    maxAmount: balance,
+    amounts: available ? amounts : [],
+    processing,
+    testCharge: c.app.test ? 1 : null,
   };
 }
 
@@ -210,6 +366,103 @@ const mock = (() => {
         c.link = null;
         setTimeout(() => c.pays.unshift({id: `pp${Date.now()}`, amount: link.amount, mode: 'payu_link', status: 'verified', receiptNo: `FS-R-${String(Date.now()).slice(-5)}`, reference: `RRN${String(Date.now()).slice(-7)}`, at: iso(Date.now())}), 3000);
       }
+    },
+    async appStart(caseId, amount) {
+      await wait(900);
+      load();
+      const c = cases.find(x => x.id === caseId);
+      if (!c?.app) {
+        throw err(403, 'app_pay_off', 'Paying in the app isn’t available right now.');
+      }
+      const balance = present(c).money.balance;
+      if (!(amount >= 1000)) {
+        throw err(400, 'amount_too_low', 'The smallest amount you can pay in the app is ₹1,000.');
+      }
+      if (amount > balance) {
+        throw err(400, 'amount_too_high', `You can pay up to ${rupees(balance)}.`);
+      }
+      if (c.app.processing) {
+        throw err(409, 'payment_processing', 'Your last payment is still being confirmed.');
+      }
+      const attemptId = `OPMOCK${String(Date.now()).slice(-8)}`;
+      c.app.attempts = {...(c.app.attempts || {}), [attemptId]: {amount, polls: 0, outcome: null}};
+      return {
+        payment: {attemptId, gateway: 'payu', mode: 'test', status: 'pending', amount, chosenAmount: amount, test: true, sdk: {txnid: attemptId, amount: amount.toFixed(2), hashEndpoint: '/api/v1/onboarding/me/app-payments/hash'}, checkoutConfig: {}},
+        money: present(c).money,
+        repeated: false,
+      };
+    },
+    async appCheckout(payment) {
+      await wait(1200);
+      return {event: payment.amount % 100 === 13 ? 'onPaymentFailure' : 'onPaymentSuccess', isTxnInitiated: true};
+    },
+    async appResult(attemptId, body) {
+      await wait(600);
+      return this.appAnswer(attemptId, body.outcome);
+    },
+    async appStatus(attemptId) {
+      await wait(400);
+      return this.appAnswer(attemptId);
+    },
+    appAnswer(attemptId, outcome) {
+      load();
+      const c = cases.find(x => x.app?.attempts?.[attemptId] || x.app?.processing?.attemptId === attemptId);
+      const a = c?.app?.attempts?.[attemptId] || (c ? {amount: c.app.processing.amount, polls: 0, outcome: 'success'} : null);
+      if (!a) {
+        throw err(404, 'payment_not_found', 'We couldn’t find that payment');
+      }
+      if (outcome) {
+        a.outcome = outcome;
+      }
+      if (a.outcome !== 'success') {
+        return {next: 'failed', shouldPoll: false, pollAfterMs: null, message: 'The payment didn’t go through. No money was taken.', payment: {attemptId, status: 'failed', amount: a.amount}};
+      }
+      if (a.amount % 100 === 77 || a.polls++ < 1) {
+        return {next: 'pending', shouldPoll: true, pollAfterMs: 2000, message: 'We’re confirming your payment with your bank. This can take a few minutes.', payment: {attemptId, status: 'pending', amount: a.amount}};
+      }
+      if (!a.done) {
+        a.done = true;
+        c.app.processing = null;
+        c.pays.unshift({id: `pa${Date.now()}`, amount: a.amount, mode: 'payu_app', status: 'verified', receiptNo: `FS-R-${String(Date.now()).slice(-5)}`, reference: attemptId, at: iso(Date.now()), forRequest: true});
+      }
+      const m = present(c).money;
+      return {
+        next: 'success',
+        shouldPoll: false,
+        pollAfterMs: null,
+        message: `${rupees(a.amount)} received. ${rupees(m.balance)} is left to pay.`,
+        payment: {attemptId, status: 'success', amount: a.amount, receiptNo: c.pays[0].receiptNo, verified: true},
+        money: m,
+      };
+    },
+    async link(documentId) {
+      await wait(400);
+      load();
+      const c = cases.find(x => mockDocs(x)?.items.some(i => i.id === documentId));
+      if (!c) {
+        throw err(404, 'document_not_found', 'This document has been replaced by a newer version');
+      }
+      c.opened = {...(c.opened || {}), [documentId]: true};
+      const png = documentId === 'pay1';
+      return {
+        url: png ? 'https://reactnative.dev/img/tiny_logo.png' : MOCK_PDF,
+        expiresAt: iso(Date.now() + 5 * 60000),
+        fileName: png ? 'certificate.png' : 'agreement.pdf',
+        fileType: png ? 'png' : 'pdf',
+      };
+    },
+    async acknowledge(caseId) {
+      await wait(700);
+      load();
+      const c = cases.find(x => x.id === caseId);
+      if (!c) {
+        throw err(404, 'case_not_found', 'We couldn’t find that purchase');
+      }
+      if (!c.docs) {
+        throw err(409, 'documents_not_ready', 'Your documents haven’t been sent yet');
+      }
+      c.docs = 'acknowledged';
+      return {documents: mockDocs(c)};
     },
     async submit(fields, file) {
       await wait(1200);

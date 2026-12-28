@@ -5,9 +5,11 @@
 // replaces the announcements carousel (src/features/home/sections/AnnouncementsSection.js).
 export {MyPurchaseScreen} from './screens/MyPurchaseScreen';
 export {PurchasePayScreen} from './screens/PurchasePayScreen';
+export {PurchaseAppPayScreen} from './screens/PurchaseAppPayScreen';
 export {PurchaseBankScreen} from './screens/PurchaseBankScreen';
 export {PurchaseReceiptScreen} from './screens/PurchaseReceiptScreen';
 export {PurchaseResultScreen} from './screens/PurchaseResultScreen';
+export {PurchaseDocumentScreen} from './screens/PurchaseDocumentScreen';
 export {PurchaseCard} from './components/PurchaseCard';
 export {useJourney, refreshJourney, refreshJourneyIfLive} from './store';
 export {usePurchaseFlag, startPurchaseFlag, getServedPurchaseFlag} from './flag';

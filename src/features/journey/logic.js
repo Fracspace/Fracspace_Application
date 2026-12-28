@@ -100,7 +100,7 @@ function cleanPayNow(pn, now) {
 
 // paymentRequest (backend, 23 Dec): what sales asked this customer to pay now.
 export const REQUEST_PAYABLE = ['open', 'part_paid'];
-const REQUEST_METHODS = ['bank', 'payu'];
+const REQUEST_METHODS = ['bank', 'payu', 'app']; // app: pay in the app (28 Dec)
 
 /**
  * cases[].paymentRequest → {id, amount, method, methodLabel, state,
@@ -130,6 +130,214 @@ export function cleanRequest(r, now = Date.now()) {
     payNow: cleanPayNow(r.payNow, now),
     bankTransfer: cleanBank(r.bankTransfer),
     quoteReference: str(r.quoteReference),
+  };
+}
+
+// ---- Pay in the app with the PayU SDK (backend, 28 Dec 2026) ----------------
+
+const APP_AMOUNT_KEYS = ['requested', 'overdue', 'next', 'booking', 'balance'];
+
+/**
+ * cases[].payInApp → {available, reason, message, left, minAmount,
+ * maxAmount, amounts[{key, label, amount, dueDate}], processing
+ * {attemptId, amount, startedAt} | null, testCharge}, or null. Missing means
+ * off (the API isn't released yet), so the app works the old way.
+ */
+export function cleanPayInApp(p) {
+  if (!p || typeof p !== 'object') {
+    return null;
+  }
+  const pr = p.processing;
+  const min = num(p.minAmount);
+  const max = num(p.maxAmount);
+  return {
+    available: bool(p.available),
+    reason: str(p.reason),
+    message: str(p.message),
+    left: num(p.left),
+    minAmount: min != null && min > 0 ? min : 1,
+    maxAmount: max != null && max > 0 ? max : null,
+    amounts: (Array.isArray(p.amounts) ? p.amounts : [])
+      .filter(a => a && num(a.amount) > 0 && str(a.label))
+      .map(a => ({key: APP_AMOUNT_KEYS.includes(a.key) ? a.key : str(a.key) || 'other', label: str(a.label), amount: num(a.amount), dueDate: time(a.dueDate)})),
+    processing: pr && typeof pr === 'object' && num(pr.amount) > 0 ? {attemptId: str(pr.attemptId), amount: num(pr.amount), startedAt: time(pr.startedAt)} : null,
+    testCharge: num(p.testCharge) > 0 ? num(p.testCharge) : null,
+  };
+}
+
+/** A typed amount against payInApp's limits → an error line, or null when it can be paid. */
+export function appAmountError(amount, p) {
+  if (!(amount > 0)) {
+    return APP_TEXT.enterAmount;
+  }
+  if (p?.minAmount && amount < p.minAmount) {
+    return APP_TEXT.min(money(p.minAmount));
+  }
+  if (p?.maxAmount && amount > p.maxAmount) {
+    return APP_TEXT.max(money(p.maxAmount));
+  }
+  return null;
+}
+
+export const APP_TEXT = {
+  enterAmount: 'Enter an amount',
+  min: m => `The smallest amount you can pay here is ${m}`,
+  max: m => `You can pay up to ${m} here`,
+};
+
+/** The SDK path for the hash call, from payment.sdk.hashEndpoint, kept under app-payments. */
+export function appHashPath(sdk) {
+  const p = (str(sdk?.hashEndpoint) || '').replace(/^\/api\/v1(?=\/)/, '');
+  return /^\/onboarding\/me\/app-payments\/[\w/-]+$/.test(p) ? p : '/onboarding/me/app-payments/hash';
+}
+
+const APP_NEXT = ['success', 'pending', 'failed'];
+const APP_POLL_MIN = 1000;
+const APP_POLL_MAX = 15000;
+
+/**
+ * Result / status answer → {next, shouldPoll, pollAfterMs, message, payment,
+ * money}. Only next "success" means paid; anything unreadable is pending.
+ */
+export function cleanAppResult(d) {
+  const next = APP_NEXT.includes(d?.next) ? d.next : 'pending';
+  const wait = num(d?.pollAfterMs);
+  const p = d?.payment || {};
+  return {
+    next,
+    shouldPoll: next === 'pending' && d?.shouldPoll !== false,
+    pollAfterMs: wait == null ? 3000 : Math.min(APP_POLL_MAX, Math.max(APP_POLL_MIN, wait)),
+    message: str(d?.message),
+    payment: {attemptId: str(p.attemptId), amount: num(p.amount), receiptNo: str(p.receiptNo), verified: p.verified !== false},
+  };
+}
+
+/**
+ * The SDK's close event → the `outcome` the result call takes. A checkout
+ * closed before any payment started (cancel, isTxnInitiated false) is a
+ * failure the customer can retry at once.
+ */
+const OUTCOME = {onPaymentSuccess: 'success', onPaymentFailure: 'failure', onPaymentCancel: 'cancelled', onError: 'error'};
+export const appOutcome = sdk => OUTCOME[sdk?.event] || 'error';
+export function closedBeforePaying(sdk, r) {
+  return sdk?.event === 'onPaymentCancel' && sdk?.isTxnInitiated === false && r?.next === 'pending' ? {...r, next: 'failed', shouldPoll: false} : r;
+}
+
+// Start-payment errors (guide table): where the message goes and what follows.
+const APP_FIELD_CODES = ['invalid_amount', 'amount_too_low', 'amount_too_high'];
+const APP_REREAD = ['app_pay_off', 'case_not_found', 'payment_just_received', 'payment_processing', 'case_not_open', 'fully_paid', 'nothing_to_collect'];
+const APP_RETRY = ['case_busy', 'gateway_unavailable', 'payment_check_failed'];
+
+/** A failed start → {field: 'amount'|null, message, reread, retry, signIn}. The message is always the server's when it sent one. */
+export function appPayError(e) {
+  const said = e?.message && e.message !== 'Something went wrong' ? e.message : null;
+  if (e?.status === 0) {
+    return {field: null, message: said || 'No internet connection. Check your network and try again.', reread: true, retry: true};
+  }
+  if (e?.status === 401) {
+    return {field: null, message: said || 'Sign in again', signIn: sessionGone(e)};
+  }
+  return {
+    field: APP_FIELD_CODES.includes(e?.code) ? 'amount' : null,
+    message: said || 'Something went wrong. Please try again.',
+    reread: APP_REREAD.includes(e?.code) || e?.status === 404,
+    retry: APP_RETRY.includes(e?.code) || e?.status >= 500,
+  };
+}
+
+// ---- Stage 6: documents and ownership (live 28 Dec 2026) ----------------------
+
+// documents.state: the screen is drawn from it, never from the texts. A state
+// the app doesn't know is treated like locked.
+export const DOC_STATES = ['locked', 'preparing', 'ready', 'acknowledged'];
+const DOC_TYPES = ['pdf', 'jpg', 'png'];
+
+/**
+ * cases[].documents → {state, stateLabel, message, items[], signing,
+ * signingLabel, sentAt, acknowledgedAt, canAcknowledge}, or null when the
+ * case has none (the plain step shows). items: {id, kind, title, fileType,
+ * sizeBytes, version, issuedAt, opened, signed, statusLabel}.
+ */
+export function cleanDocuments(d) {
+  if (!d || typeof d !== 'object') {
+    return null;
+  }
+  const state = DOC_STATES.includes(d.state) ? d.state : 'locked';
+  const items = (Array.isArray(d.items) ? d.items : [])
+    .filter(i => i && str(i.id) && str(i.title))
+    .map(i => ({
+      id: str(i.id),
+      kind: str(i.kind),
+      title: str(i.title),
+      fileType: DOC_TYPES.includes(String(i.fileType).toLowerCase()) ? String(i.fileType).toLowerCase() : str(i.fileType),
+      sizeBytes: num(i.sizeBytes),
+      version: num(i.version),
+      issuedAt: time(i.issuedAt),
+      opened: bool(i.opened),
+      signed: bool(i.signed),
+      statusLabel: str(i.statusLabel),
+    }));
+  const known = state === 'ready' || state === 'acknowledged';
+  return {
+    state,
+    stateLabel: str(d.stateLabel),
+    message: str(d.message),
+    // Only a sent set of documents is listed (preparing has none).
+    items: known ? items : [],
+    signing: str(d.signing),
+    signingLabel: str(d.signingLabel),
+    sentAt: time(d.sentAt),
+    acknowledgedAt: time(d.acknowledgedAt),
+    // Always follow canAcknowledge, never the case status (signed original
+    // and corrected documents ask again, even on a completed case).
+    canAcknowledge: known && bool(d.canAcknowledge),
+  };
+}
+
+export const OWNERSHIP_STATES = ['locked', 'waiting', 'added'];
+
+/** cases[].ownership → {state, fractions, addedAt, holdingId, test}, or null. */
+export function cleanOwnership(o) {
+  if (!o || typeof o !== 'object') {
+    return null;
+  }
+  return {
+    state: OWNERSHIP_STATES.includes(o.state) ? o.state : 'locked',
+    fractions: num(o.fractions),
+    addedAt: time(o.addedAt),
+    // Test accounts get holdingId null: shown as done, with no button.
+    holdingId: o.test === true ? null : str(o.holdingId),
+    test: bool(o.test),
+  };
+}
+
+/** "PDF · 180 KB" / "JPG · 1.2 MB" (parts that are missing are left out). */
+export function fileLine(item) {
+  const b = item?.sizeBytes;
+  const size = b == null || b < 0 ? null : b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.round(b / 1024)} KB` : `${(b / (1024 * 1024)).toFixed(1)} MB`;
+  return [item?.fileType ? item.fileType.toUpperCase() : null, size].filter(Boolean).join(' · ');
+}
+
+/**
+ * A failed document call (link or confirm) → {message, reread, signIn,
+ * gone}. The server's message is shown; 404 means the document was replaced
+ * or the purchase changed, so the case is read again.
+ */
+export function documentError(e) {
+  const said = e?.message && e.message !== 'Something went wrong' ? e.message : null;
+  if (e?.status === 0) {
+    return {message: said || 'No internet connection. Check your network and try again.', reread: false};
+  }
+  if (e?.status === 401) {
+    return {message: said || 'Sign in again', signIn: sessionGone(e)};
+  }
+  if (e?.status === 503 || e?.code === 'proof_storage_off') {
+    return {message: 'Try again later', reread: false};
+  }
+  return {
+    message: said || 'Something went wrong. Please try again.',
+    reread: e?.status === 404 || e?.code === 'documents_not_ready',
+    gone: e?.status === 404,
   };
 }
 
@@ -164,11 +372,14 @@ export function cleanCase(c, now = Date.now()) {
     nextPayment,
     payNow: cleanPayNow(c.payNow, now),
     paymentRequest: cleanRequest(c.paymentRequest, now),
+    payInApp: cleanPayInApp(c.payInApp),
     bankTransfer: cleanBank(c.bankTransfer),
     kyc: c.kyc && str(c.kyc.label) ? {status: str(c.kyc.status), label: str(c.kyc.label), verified: bool(c.kyc.verified)} : null,
     steps: cleanSteps(c.steps),
     payments: cleanPayments(c.payments),
     freeCancellationUntil: time(c.freeCancellationUntil),
+    documents: cleanDocuments(c.documents),
+    ownership: cleanOwnership(c.ownership),
   };
 }
 
@@ -191,6 +402,13 @@ export function caseActions(c, {confirming = false} = {}) {
   const open = c?.status === 'open';
   const paused = c?.status === 'on_hold';
   const due = open && !c.money.fullyPaid;
+  // Paying in the app (28 Dec): when it's available it replaces the PayU
+  // link; bank transfer stays next to it (UPI and card limits).
+  const app = due ? c.payInApp : null;
+  const inApp = !!app?.available;
+  // Its message, unless it's off for this customer, or the "being confirmed" line already says it.
+  const appNote = app && !app.available && app.reason !== 'app_pay_off' && !(app.reason === 'payment_processing' && app.processing) ? app.message : null;
+  const processing = app?.processing || null;
   const r = due ? c.paymentRequest || null : null;
   if (r) {
     // A payment request decides it (backend table, 23 Dec): open / part_paid
@@ -198,30 +416,38 @@ export function caseActions(c, {confirming = false} = {}) {
     // show the stateLabel only.
     const payable = REQUEST_PAYABLE.includes(r.state);
     const bank = payable && r.method === 'bank' ? r.bankTransfer || c.bankTransfer : null;
-    const link = payable && r.method === 'payu' && !confirming ? r.payNow : null;
+    const link = payable && r.method === 'payu' && !confirming && !inApp ? r.payNow : null;
+    const appPay = payable && r.method !== 'bank' && inApp;
+    const other = !bank && (link || inApp) ? c.bankTransfer : null;
     return {
       open,
       paused,
       request: r,
+      inApp,
+      appNote,
+      processing,
       payOnline: !!link,
       link,
       // Bank transfer stays the other way to pay next to an online request.
-      bankTransfer: !!bank || (!!link && !!c.bankTransfer),
-      bank: bank || (link ? c.bankTransfer : null),
-      canPay: !!bank || !!link,
-      payAmount: bank ? r.left : link ? link.amount : null,
+      bankTransfer: !!(bank || other),
+      bank: bank || other,
+      canPay: !!bank || !!link || inApp,
+      payAmount: bank ? r.left : link ? link.amount : appPay ? r.left : null,
     };
   }
-  const link = due && !confirming ? c.payNow : null;
+  const link = due && !confirming && !inApp ? c.payNow : null;
   return {
     open,
     paused,
     request: null,
+    inApp,
+    appNote,
+    processing,
     payOnline: !!link,
     link,
     bankTransfer: due && !!c.bankTransfer,
     bank: due ? c.bankTransfer : null,
-    canPay: !!link || (due && !!c.bankTransfer),
+    canPay: inApp || !!link || (due && !!c.bankTransfer),
     payAmount: link ? link.amount : null,
   };
 }
@@ -264,6 +490,7 @@ export const HERO_TEXT = {
   documents: 'Paid in full and KYC verified. Your ownership documents are being prepared.',
   ownership: 'Your fraction is being added to your portfolio.',
   verifying: amount => `${amount} is being verified. We’ll update this once it’s confirmed.`,
+  processing: amount => `${amount} is being confirmed.`,
   paused: 'This purchase is paused. Please contact your sales executive.',
   view: 'View my purchase',
   makePayment: 'Make a payment',
@@ -311,6 +538,8 @@ export function journeyHero(c, {confirming = false} = {}) {
     }
   } else if (money_ && confirming) {
     line = HERO_TEXT.confirming;
+  } else if (money_ && a.processing) {
+    line = HERO_TEXT.processing(money(a.processing.amount)); // paid in the app, the bank hasn't confirmed
   } else if (verifying) {
     line = HERO_TEXT.verifying(money(c.money.beingVerified));
   } else if (money_ && a.payOnline) {
@@ -319,6 +548,8 @@ export function journeyHero(c, {confirming = false} = {}) {
     cta = {label: HERO_TEXT.makePayment, to: purchase};
   } else if (next.key === 'kyc' && kycTodo(c)) {
     cta = {label: HERO_TEXT.kycCta, to: purchase};
+  } else if (next.key === 'documents' && c.documents?.canAcknowledge) {
+    line = c.documents.message || line; // ready: the server's "open and confirm" line
   }
 
   const done = c.steps.filter(s => s.state === 'done').length;
@@ -394,12 +625,21 @@ export function paymentSub(p) {
 // ---- Push ---------------------------------------------------------------------
 
 // Backend purchase pushes carry {type, caseId, caseNo, link, url}, no deep_link_value.
-export const JOURNEY_PUSH_TYPES = ['onboarding_payment_request', 'onboarding_payment_received'];
+export const JOURNEY_PUSH_TYPES = ['onboarding_payment_request', 'onboarding_payment_reminder', 'onboarding_payment_received', 'onboarding_documents_ready', 'onboarding_ownership_added'];
 export const isJourneyPush = data => JOURNEY_PUSH_TYPES.includes(data?.type);
 
 /** A purchase push → the deep link keys App.js routes (my_purchase + case id). */
+// payWith "app" (28 Dec): a payment request or reminder opens the pay screen
+// (deep_link_sub2 'pay'), with what is left to pay filled in.
 export const journeyPushLink = data =>
-  isJourneyPush(data) ? {...data, deep_link_value: 'my_purchase', deep_link_sub1: typeof data.caseId === 'string' && data.caseId ? data.caseId : undefined} : data;
+  isJourneyPush(data)
+    ? {
+        ...data,
+        deep_link_value: 'my_purchase',
+        deep_link_sub1: typeof data.caseId === 'string' && data.caseId ? data.caseId : undefined,
+        deep_link_sub2: data.payWith === 'app' && data.caseId ? 'pay' : undefined,
+      }
+    : data;
 
 // ---- PayU page ---------------------------------------------------------------
 

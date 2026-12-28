@@ -56,6 +56,10 @@ function useOpenNotification() {
         return link && Linking.openURL(link);
       case 'inAppNav':
         return r.screen && nav.navigate(r.screen);
+      case 'fractionPurchase':
+        // Purchase journey (payment request, received, documents, fractions
+        // added): My purchase, not the button's link (guide, Push notifications).
+        return nav.navigate('MyPurchase');
       default:
         return link && Linking.openURL(link);
     }

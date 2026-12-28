@@ -15,5 +15,6 @@ export function useRefreshProfile() {
     if (user && (user._id || user.email)) {
       setGlobalState?.(prev => ({...prev, userDetails: user}));
     }
+    return user;
   }, [setGlobalState]);
 }

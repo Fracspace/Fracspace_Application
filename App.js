@@ -384,8 +384,9 @@ const App = () => {
     } else if (data.deep_link_value === 'my_purchase' && NEW_UI && !journeyClosed(getServedPurchaseFlag())) {
       // Customer journey (new UI only): a payment link from sales, a transfer
       // verified … deep_link_sub1 = the case id (cases[].id), optional.
+      // deep_link_sub2 'pay' (payWith "app" pushes): open the pay screen.
       const caseId = data?.deep_link_sub1 || null;
-      redirectData = { screen: 'MyPurchase', params: caseId ? { caseId } : {} };
+      redirectData = { screen: 'MyPurchase', params: caseId ? { caseId, ...(data?.deep_link_sub2 === 'pay' ? { pay: true } : {}) } : {} };
     } else if (data.deep_link_value === 'dreamscape_section') {
       redirectData = {
         screen: 'BottomNavigations',

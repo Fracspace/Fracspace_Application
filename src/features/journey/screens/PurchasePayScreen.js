@@ -1,14 +1,17 @@
-// Make a payment (board screen 2), adjusted: the app can't create a PayU
-// link, so "Pay online" is only the link sales sent (payNow), at its amount.
-// Any other amount goes by bank transfer / UPI with a receipt.
-// Route `PurchasePay`, params {caseId}.
+// Make a payment (board screen 2). When paying in the app is on
+// (cases[].payInApp, 28 Dec) the customer picks or types an amount and pays
+// with PayU CheckoutPro here; otherwise "Pay online" is only the link sales
+// sent (payNow), at its amount. Bank transfer / UPI with a receipt is always
+// the other way.
+// Route `PurchasePay`, params {caseId, amount?} (amount: what to fill in).
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, Pressable, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
-import {GlassCard, Header, Icon, Screen, Text, colors, fonts, spacing} from '@ui';
+import {Button, GlassCard, Header, Icon, Screen, Text, colors, fonts, spacing} from '@ui';
 import {useJourney, markPayUReturn, confirmState, refreshJourney} from '../store';
-import {caseActions, dayTimeLabel, dueLabel, money} from '../logic';
-import {J} from '../components/parts';
+import {appAmountError, appPayError, caseActions, dayTimeLabel, dueLabel, money, parseAmount} from '../logic';
+import {startAppPayment} from '../api';
+import {Banner, Field, Input, J} from '../components/parts';
 import {PayUSheet} from '../components/PayUSheet';
 
 export const TEXT = {
@@ -23,6 +26,14 @@ export const TEXT = {
   bankSub: 'Any amount up to your balance · upload the receipt after',
   otherAmount: 'Want to pay a different amount? Use bank transfer or UPI and upload the receipt.',
   nothing: 'There’s nothing to pay here right now.',
+  // Paying in the app
+  app: 'Pay in the app',
+  appHow: 'UPI, card or netbanking',
+  typed: 'Or enter an amount',
+  pay: amount => `Pay ${amount}`,
+  test: 'Test account: PayU charges ₹1',
+  processing: amount => `${amount} is being confirmed`,
+  bankAlt: 'Paying a large amount? UPI and many cards have a daily limit, so a bank transfer may be easier.',
 };
 
 export function PurchasePayScreen({route}) {
@@ -57,6 +68,10 @@ export function PurchasePayScreen({route}) {
         <Text style={s.lead}>{TEXT.balance(money(c.money.balance))}</Text>
       ) : null}
 
+      {a.processing ? <Banner wait text={TEXT.processing(money(a.processing.amount))} /> : null}
+      {a.appNote ? <Banner tone="plain" icon="info" text={a.appNote} /> : null}
+      {a.inApp ? <AppPay c={c} start={route?.params?.amount ?? (a.payAmount != null && !a.bank ? a.payAmount : null)} nav={nav} /> : null}
+
       {a.payOnline ? (
         <Option
           icon="cash"
@@ -76,6 +91,7 @@ export function PurchasePayScreen({route}) {
         />
       ) : null}
       {a.payOnline && a.bankTransfer && !r ? <Text style={s.hint}>{TEXT.otherAmount}</Text> : null}
+      {a.inApp && a.bankTransfer ? <Text style={s.hint}>{TEXT.bankAlt}</Text> : null}
       {!a.canPay ? <Text style={s.hint}>{TEXT.nothing}</Text> : null}
 
       <PayUSheet open={payu} onClose={onPayUClose} />
@@ -84,7 +100,7 @@ export function PurchasePayScreen({route}) {
 }
 
 /** Back to this case's My purchase (popTo: navigate no longer goes back in v7). */
-const FLOW = ['PurchasePay', 'PurchaseBank', 'PurchaseReceipt', 'PurchaseResult'];
+const FLOW = ['PurchasePay', 'PurchaseAppPay', 'PurchaseBank', 'PurchaseReceipt', 'PurchaseResult'];
 
 /**
  * Back to this case's My purchase, with the payment screens taken off the
@@ -104,6 +120,105 @@ export function backToPurchase(nav, caseId) {
   const top = before[before.length - 1];
   const next = top?.name === 'MyPurchase' ? before : [...before, {name: 'MyPurchase', params: {caseId}}];
   nav.reset({...st, index: next.length - 1, routes: next});
+}
+
+/**
+ * Ready amounts from payInApp.amounts (as sent, most useful first), a typed
+ * amount within its limits, and Pay: starts the payment (up to 30 s), then
+ * PurchaseAppPay opens the checkout. Start errors show under the amount or
+ * as a banner, with the case read again when it changed.
+ */
+function AppPay({c, start, nav}) {
+  const p = c.payInApp;
+  const first = start ?? p.amounts[0]?.amount ?? null;
+  const [text, setText] = useState(first != null ? String(first) : '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null); // {field, message}
+  const amount = parseAmount(text);
+  const bad = text ? appAmountError(amount, p) : null;
+
+  const pay = async () => {
+    const why = appAmountError(amount, p);
+    if (why) {
+      setError({field: 'amount', message: why});
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await startAppPayment(c.id, amount);
+      nav.navigate('PurchaseAppPay', {caseId: c.id, payment: res.payment});
+    } catch (e) {
+      const x = appPayError(e);
+      setError(x);
+      if (x.reread) {
+        refreshJourney({fresh: true});
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <GlassCard radius={20} style={s.app}>
+      <View style={s.appHead}>
+        <View style={s.ric}>
+          <Icon name="cash" size={18} color={J.blue} />
+        </View>
+        <View style={s.flex}>
+          <Text style={s.optT}>{TEXT.app}</Text>
+          <Text style={s.optS}>{TEXT.appHow}</Text>
+        </View>
+      </View>
+      {p.amounts.map(x => {
+        const on = amount === x.amount;
+        return (
+          <Pressable
+            key={`${x.key}-${x.amount}`}
+            onPress={() => {
+              setText(String(x.amount));
+              setError(null);
+            }}
+            accessibilityRole="radio"
+            accessibilityState={{selected: on}}
+            accessibilityLabel={[x.label, money(x.amount), dueLabel(x)].filter(Boolean).join('. ')}
+            style={[s.chip, on && s.chipOn]}>
+            <View style={s.flex}>
+              <Text style={s.chipT}>{x.label}</Text>
+              {x.dueDate ? <Text style={s.optS}>{dueLabel(x)}</Text> : null}
+            </View>
+            <Text style={s.chipA}>{money(x.amount)}</Text>
+          </Pressable>
+        );
+      })}
+      <View style={s.typed}>
+        <Field label={TEXT.typed} error={error?.field === 'amount' ? error.message : bad}>
+          <Input
+            prefix="₹"
+            value={text}
+            onChangeText={t => {
+              setText(t.replace(/[^\d.,]/g, ''));
+              setError(null);
+            }}
+            keyboardType="decimal-pad"
+            placeholder="Enter amount"
+            accessibilityLabel="Amount to pay"
+            error={!!(error?.field === 'amount' || bad)}
+          />
+        </Field>
+      </View>
+      {error && error.field !== 'amount' ? <Banner tone="plain" icon="info" text={error.message} /> : null}
+      {p.testCharge ? <Text style={s.test}>{TEXT.test}</Text> : null}
+      <Button
+        title={busy ? ' ' : TEXT.pay(amount > 0 ? money(amount) : '')}
+        variant="block"
+        disabled={busy || !amount || !!bad}
+        onPress={pay}
+        style={s.payBtn}
+        icon={busy ? <ActivityIndicator color={colors.onInk} /> : <Icon name="arrowRight" size={16} color={colors.onInk} />}
+      />
+    </GlassCard>
+  );
 }
 
 function Option({icon, title, sub, sub2, amount, onPress}) {
@@ -134,5 +249,14 @@ const s = StyleSheet.create({
   optT: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
   optS: {marginTop: 2, fontFamily: fonts.regular, fontSize: 11.5, lineHeight: 16, color: colors.label},
   amt: {fontFamily: fonts.extrabold, fontSize: 18, color: colors.white},
+  app: {padding: 16, marginTop: 16},
+  appHead: {flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6},
+  chip: {flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft},
+  chipOn: {borderColor: J.blue, backgroundColor: 'rgba(159,180,255,0.08)'},
+  chipT: {fontFamily: fonts.semibold, fontSize: 13, color: colors.white},
+  chipA: {fontFamily: fonts.extrabold, fontSize: 15, color: colors.white},
+  typed: {marginTop: 14},
+  test: {marginTop: 12, fontFamily: fonts.semibold, fontSize: 11.5, color: J.amber},
+  payBtn: {marginTop: 14},
   hint: {marginTop: 16, fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: J.hint},
 });

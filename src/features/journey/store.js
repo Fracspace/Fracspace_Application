@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useFocusEffect} from '@react-navigation/native';
 import {AppContext} from '@legacy/index';
 import {useReconnect} from '@hooks/useReconnect';
-import {getOnboarding} from './api';
+import {acknowledgeDocuments, getOnboarding} from './api';
 import {cleanOnboarding, heroCase, journeySummary} from './logic';
 import {getPurchaseFlag, refreshPurchaseFlag, usePurchaseFlagState} from './flag';
 
@@ -127,6 +127,15 @@ export function refreshJourney({fresh = false} = {}) {
     inflight = p;
   }
   return inflight;
+}
+
+/**
+ * "I have received my documents" for one case, then a fresh read so the
+ * steps and Home follow. Throws the ApiError (see documentError).
+ */
+export async function confirmDocuments(caseId) {
+  await acknowledgeDocuments(caseId);
+  await refreshJourney({fresh: true});
 }
 
 /** Home's pull-to-refresh: the switch, then the purchase only if it is live. */

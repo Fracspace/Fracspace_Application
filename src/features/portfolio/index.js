@@ -4,4 +4,4 @@ export {TransferScreen} from './screens/TransferScreen';
 export {ExitScreen} from './screens/ExitScreen';
 // Used by the Co-own Passport (features/passport).
 export {holdingsOf, shortCity, pctLabel, bookableUnowned, ownershipSince} from './logic';
-export {usePortfolio} from './hooks';
+export {usePortfolio, refreshPortfolio} from './hooks';

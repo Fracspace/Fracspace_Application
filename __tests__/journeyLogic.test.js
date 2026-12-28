@@ -451,3 +451,215 @@ describe('paymentRequest (backend, 23 Dec)', () => {
     expect(journeyPushLink({type: 'other', x: 1})).toEqual({type: 'other', x: 1});
   });
 });
+
+describe('documents and ownership (backend, 28 Dec)', () => {
+  const L = require('../src/features/journey/logic');
+  // The guide's own sample (Stage 6).
+  const DOCS = {
+    state: 'ready',
+    stateLabel: 'Ready',
+    message: 'Your ownership documents are ready. Open each one, check your details, and confirm you have received them.',
+    items: [
+      {id: '6b2ba7195b31c6df6f096510', kind: 'agreement', title: 'Fractional ownership agreement', fileType: 'pdf', sizeBytes: 184220, version: 1, issuedAt: '2026-12-23T10:48:57.238Z', opened: false, signed: false, statusLabel: 'Unsigned copy'},
+      {id: '6b2ba7195b31c6df6f096535', kind: 'allotment_letter', title: 'Allotment letter', fileType: 'pdf', sizeBytes: 48210, version: 1, issuedAt: '2026-12-23T10:48:57.238Z', opened: false, signed: false, statusLabel: 'Unsigned copy'},
+      {id: '6b2ba7195b31c6df6f096549', kind: 'payment_certificate', title: 'Payment certificate', fileType: 'pdf', sizeBytes: 2486, version: 1, issuedAt: '2026-12-23T10:48:57.238Z', opened: false, signed: false, statusLabel: null},
+    ],
+    signing: 'waiting',
+    signingLabel: 'The signed original will appear here once signing is complete.',
+    sentAt: '2026-12-23T10:48:57.238Z',
+    acknowledgedAt: null,
+    canAcknowledge: true,
+  };
+
+  test('ready: the list, tags and confirm button as sent', () => {
+    const d = L.cleanDocuments(DOCS);
+    expect(d).toMatchObject({state: 'ready', canAcknowledge: true, signing: 'waiting'});
+    expect(d.items).toHaveLength(3);
+    expect(d.items[0]).toMatchObject({title: 'Fractional ownership agreement', fileType: 'pdf', opened: false, statusLabel: 'Unsigned copy'});
+    expect(d.items[2].statusLabel).toBeNull();
+    expect(L.fileLine(d.items[0])).toBe('PDF · 180 KB');
+    expect(L.fileLine(d.items[2])).toBe('PDF · 2 KB');
+    expect(L.fileLine({fileType: 'png', sizeBytes: 1572864})).toBe('PNG · 1.5 MB');
+  });
+
+  test('unknown state is locked; missing object is null (plain step)', () => {
+    expect(L.cleanDocuments({...DOCS, state: 'archived'})).toMatchObject({state: 'locked', items: [], canAcknowledge: false});
+    expect(L.cleanDocuments(undefined)).toBeNull();
+    expect(L.cleanDocuments({state: 'preparing', canAcknowledge: true, items: DOCS.items})).toMatchObject({items: [], canAcknowledge: false});
+  });
+
+  test('confirm button follows canAcknowledge, also on a completed case', () => {
+    const d = L.cleanDocuments({...DOCS, canAcknowledge: false});
+    expect(d.canAcknowledge).toBe(false);
+    const signed = L.cleanDocuments({...DOCS, items: [{...DOCS.items[0], id: 'new', version: 2, signed: true, statusLabel: 'Signed'}], signing: 'signed'});
+    expect(signed.canAcknowledge).toBe(true);
+    expect(signed.items[0].signed).toBe(true);
+  });
+
+  test('ownership: added with a holding; a test account has no button', () => {
+    expect(L.cleanOwnership({state: 'added', fractions: 1, addedAt: '2026-12-23T10:48:58.198Z', holdingId: '6b2ba71a5b31c6df6f096939', test: false})).toMatchObject({state: 'added', holdingId: '6b2ba71a5b31c6df6f096939'});
+    expect(L.cleanOwnership({state: 'added', fractions: 1, holdingId: 'x', test: true}).holdingId).toBeNull();
+    expect(L.cleanOwnership({state: 'later'}).state).toBe('locked');
+    expect(L.cleanOwnership(null)).toBeNull();
+  });
+
+  test('cleanCase keeps both objects', () => {
+    const c = L.cleanCase({id: 'c1', documents: DOCS, ownership: {state: 'waiting'}});
+    expect(c.documents.state).toBe('ready');
+    expect(c.ownership.state).toBe('waiting');
+    expect(L.cleanCase({id: 'c1'}).documents).toBeNull();
+  });
+
+  test('document errors: 404 re-reads, 503 try later, 409 shows the message', () => {
+    const E = (status, code, message) => Object.assign(new Error(message), {status, code});
+    expect(L.documentError(E(404, 'document_not_found', 'Replaced'))).toMatchObject({message: 'Replaced', reread: true, gone: true});
+    expect(L.documentError(E(503, 'proof_storage_off', 'x'))).toMatchObject({message: 'Try again later', reread: false});
+    expect(L.documentError(E(409, 'documents_not_ready', 'Not sent yet'))).toMatchObject({message: 'Not sent yet', reread: true});
+    expect(L.documentError(E(401, null, 'Invalid token.'))).toMatchObject({signIn: true});
+  });
+
+  test('the two new pushes open My purchase on their case', () => {
+    expect(L.journeyPushLink({type: 'onboarding_documents_ready', caseId: 'c9'})).toMatchObject({deep_link_value: 'my_purchase', deep_link_sub1: 'c9'});
+    expect(L.isJourneyPush({type: 'onboarding_ownership_added'})).toBe(true);
+  });
+
+  test('Home hero: documents ready shows the server line', () => {
+    const steps = [
+      {key: 'booking', label: 'Booking amount', state: 'done', detail: 'Received'},
+      {key: 'payment', label: 'Full payment', state: 'done', detail: 'Paid in full'},
+      {key: 'kyc', label: 'KYC', state: 'done', detail: 'Verified'},
+      {key: 'documents', label: 'Ownership documents', state: 'in_progress', detail: 'Ready: open and confirm'},
+      {key: 'ownership', label: 'Fractions in your portfolio', state: 'in_progress', detail: 'Being added to your portfolio'},
+    ];
+    const c = L.cleanCase({id: 'c1', status: 'open', money: {paid: 10, balance: 0, fullyPaid: true, bookingPaid: true}, steps, documents: DOCS});
+    expect(L.journeyHero(c).meta).toContain('Your ownership documents are ready.');
+  });
+});
+
+describe('pay in the app with the PayU SDK (backend, 28 Dec)', () => {
+  const L = require('../src/features/journey/logic');
+  // The guide's payInApp sample.
+  const PAY_IN_APP = {
+    available: true,
+    reason: null,
+    message: null,
+    left: 1460000,
+    minAmount: 1000,
+    maxAmount: 1460000,
+    amounts: [
+      {key: 'requested', label: 'Requested by Fracspace', amount: 51000, dueDate: '2027-01-02T18:29:59.000Z'},
+      {key: 'balance', label: 'Full balance', amount: 1460000, dueDate: null},
+    ],
+    processing: null,
+    testCharge: null,
+  };
+  const withApp = (app, over = {}) => L.cleanCase({...GUIDE_CASE, payInApp: app, ...over}, NOW);
+
+  it('reads payInApp as sent; missing means off', () => {
+    const p = L.cleanPayInApp(PAY_IN_APP);
+    expect(p.available).toBe(true);
+    expect(p.amounts.map(a => [a.key, a.amount])).toEqual([
+      ['requested', 51000],
+      ['balance', 1460000],
+    ]);
+    expect(p.minAmount).toBe(1000);
+    expect(L.cleanPayInApp(undefined)).toBeNull();
+    expect(L.cleanCase(GUIDE_CASE, NOW).payInApp).toBeNull();
+    expect(L.cleanPayInApp({available: true, amounts: [{key: 'x', amount: 0, label: 'Zero'}, {amount: 5}], testCharge: 1}).amounts).toEqual([]);
+    expect(L.cleanPayInApp({available: true, testCharge: 1}).testCharge).toBe(1);
+  });
+
+  it('replaces the PayU link when available; bank transfer stays', () => {
+    const off = L.caseActions(L.cleanCase(GUIDE_CASE, NOW));
+    expect(off.inApp).toBe(false);
+    const a = L.caseActions(withApp(PAY_IN_APP));
+    expect(a.inApp).toBe(true);
+    expect(a.payOnline).toBe(false);
+    expect(a.link).toBeNull();
+    expect(a.canPay).toBe(true);
+    expect(a.bankTransfer).toBe(!!L.cleanCase(GUIDE_CASE, NOW).bankTransfer);
+  });
+
+  it('app_pay_off shows nothing and keeps the link; other reasons show the message', () => {
+    const off = L.caseActions(withApp({...PAY_IN_APP, available: false, reason: 'app_pay_off', message: 'Off'}));
+    expect(off.inApp).toBe(false);
+    expect(off.appNote).toBeNull();
+    expect(off.link).toEqual(L.cleanCase(GUIDE_CASE, NOW).payNow);
+    const busy = L.caseActions(withApp({...PAY_IN_APP, available: false, reason: 'nothing_to_collect', message: 'Nothing to pay right now.'}));
+    expect(busy.appNote).toBe('Nothing to pay right now.');
+  });
+
+  it('processing: the being-confirmed line, not the same message twice', () => {
+    const p = {...PAY_IN_APP, available: false, reason: 'payment_processing', message: 'Still confirming', processing: {attemptId: 'OP1', amount: 40000, startedAt: '2026-12-22T05:58:00.000Z'}};
+    const a = L.caseActions(withApp(p));
+    expect(a.processing.amount).toBe(40000);
+    expect(a.appNote).toBeNull();
+    expect(a.canPay).toBe(true); // bank transfer is still there
+  });
+
+  it('a request paid in the app: Pay fills in what is left', () => {
+    const req = {id: 'r1', amount: 51000, method: 'app', state: 'open', stateLabel: 'Waiting for payment', left: 51000};
+    const a = L.caseActions(withApp(PAY_IN_APP, {paymentRequest: req}));
+    expect(a.request.method).toBe('app');
+    expect(a.payAmount).toBe(51000);
+    expect(a.inApp).toBe(true);
+    // Paying in the app off: an app request offers no Pay button of its own.
+    const off = L.caseActions(withApp(undefined, {paymentRequest: req}));
+    expect(off.payAmount).toBeNull();
+  });
+
+  it('checks a typed amount against the limits', () => {
+    const p = L.cleanPayInApp(PAY_IN_APP);
+    expect(L.appAmountError(null, p)).toBe('Enter an amount');
+    expect(L.appAmountError(500, p)).toMatch('₹1,000');
+    expect(L.appAmountError(2000000, p)).toMatch('₹14,60,000');
+    expect(L.appAmountError(51000, p)).toBeNull();
+  });
+
+  it('keeps the hash call under app-payments', () => {
+    expect(L.appHashPath({hashEndpoint: '/api/v1/onboarding/me/app-payments/hash'})).toBe('/onboarding/me/app-payments/hash');
+    expect(L.appHashPath({hashEndpoint: 'https://evil.example/hash'})).toBe('/onboarding/me/app-payments/hash');
+    expect(L.appHashPath({})).toBe('/onboarding/me/app-payments/hash');
+  });
+
+  it('only next "success" is paid; anything unreadable is pending', () => {
+    const ok = L.cleanAppResult({next: 'success', shouldPoll: false, message: '₹1,50,000 received.', payment: {amount: 150000, receiptNo: 'FS-R-00023', verified: true}});
+    expect(ok).toMatchObject({next: 'success', shouldPoll: false, payment: {receiptNo: 'FS-R-00023', verified: true}});
+    const odd = L.cleanAppResult({next: 'paid'});
+    expect(odd.next).toBe('pending');
+    expect(odd.shouldPoll).toBe(true);
+    expect(L.cleanAppResult({next: 'pending', pollAfterMs: 50}).pollAfterMs).toBe(1000);
+    expect(L.cleanAppResult({next: 'failed', shouldPoll: true}).shouldPoll).toBe(false);
+  });
+
+  it('maps SDK events to outcomes; a checkout closed before paying is failed', () => {
+    expect(L.appOutcome({event: 'onPaymentSuccess'})).toBe('success');
+    expect(L.appOutcome({event: 'onPaymentCancel'})).toBe('cancelled');
+    expect(L.appOutcome({})).toBe('error');
+    const pending = L.cleanAppResult({next: 'pending'});
+    expect(L.closedBeforePaying({event: 'onPaymentCancel', isTxnInitiated: false}, pending).next).toBe('failed');
+    expect(L.closedBeforePaying({event: 'onPaymentCancel', isTxnInitiated: true}, pending).next).toBe('pending');
+  });
+
+  it('start errors: amount under the field, the rest as a banner, re-read when the case changed', () => {
+    const E = (status, code, message) => ({status, code, message});
+    expect(L.appPayError(E(400, 'amount_too_low', 'At least ₹1,000'))).toMatchObject({field: 'amount', message: 'At least ₹1,000'});
+    expect(L.appPayError(E(409, 'payment_just_received', 'We just received ₹25,000. Nothing was charged.'))).toMatchObject({field: null, reread: true});
+    expect(L.appPayError(E(403, 'app_pay_off', 'Off'))).toMatchObject({reread: true});
+    expect(L.appPayError(E(409, 'case_busy', 'Try again'))).toMatchObject({retry: true, reread: false});
+    expect(L.appPayError(E(503, 'gateway_unavailable', 'PayU is down'))).toMatchObject({retry: true});
+    expect(L.appPayError(E(0, undefined, undefined))).toMatchObject({retry: true, reread: true});
+  });
+
+  it('reminder push; payWith "app" opens the pay screen', () => {
+    expect(L.isJourneyPush({type: 'onboarding_payment_reminder'})).toBe(true);
+    expect(L.journeyPushLink({type: 'onboarding_payment_reminder', caseId: 'c1', payWith: 'app'})).toMatchObject({deep_link_value: 'my_purchase', deep_link_sub1: 'c1', deep_link_sub2: 'pay'});
+    expect(L.journeyPushLink({type: 'onboarding_payment_request', caseId: 'c1', payWith: 'payu'}).deep_link_sub2).toBeUndefined();
+  });
+
+  it('Home hero says a payment is being confirmed', () => {
+    const p = {...PAY_IN_APP, processing: {attemptId: 'OP1', amount: 40000, startedAt: null}};
+    const h = L.journeyHero(withApp(p));
+    expect(h.meta).toContain('₹40,000 is being confirmed.');
+  });
+});

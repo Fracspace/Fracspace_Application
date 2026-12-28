@@ -50,9 +50,12 @@ export function openPayU(payment, {signHash = payuHash} = {}) {
             }
             if (!warned) {
               warned = true;
+              // Purchase payments (409 amount_changed): paid another way while
+              // the checkout was open; the server's message says so.
+              const said = err?.code === 'amount_changed' && err?.message;
               Alert.alert(
                 'Payment could not start',
-                'Please close the payment screen and try again.' +
+                (said || 'Please close the payment screen and try again.') +
                   (__DEV__ ? `\n\n[dev] ${hashName}: ${err?.message || 'no hash'}` : ''),
               );
             }
@@ -87,7 +90,8 @@ export function openPayU(payment, {signHash = payuHash} = {}) {
           userCredential: sdk.userCredential,
           additionalParam: {payment: sdk.hashes?.payment},
         },
-        payUCheckoutProConfig: {merchantName: 'Fracspace'},
+        // checkoutConfig: the ways to pay the server switched on (purchase payments).
+        payUCheckoutProConfig: {merchantName: 'Fracspace', ...(payment.checkoutConfig || {})},
       });
     } catch (e) {
       finish({event: 'onError', errorMsg: e?.message || 'Could not open PayU'});

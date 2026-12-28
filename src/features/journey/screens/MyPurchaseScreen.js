@@ -5,12 +5,16 @@
 //
 // Data: GET /onboarding/me through useJourney() (focus, pull-to-refresh,
 // foreground, reconnect, return from PayU).
-import React, {useCallback} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Pressable, RefreshControl, StyleSheet, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {Button, GlassCard, Header, Icon, Screen, Text, colors, fonts, spacing} from '@ui';
-import {useJourney, clearConfirm, confirmState, refreshJourney} from '../store';
-import {caseActions, dayLabel, dayTimeLabel, dealLine, dueLabel, kycTodo as hasKycTodo, money, sessionGone} from '../logic';
+import {useSession} from '@hooks/useSession';
+import {useRefreshProfile} from '@hooks/useRefreshProfile';
+import {refreshPortfolio} from '@features/portfolio';
+import {useJourney, clearConfirm, confirmDocuments, confirmState, refreshJourney} from '../store';
+import {caseActions, dayLabel, dayTimeLabel, dealLine, documentError, dueLabel, kycTodo as hasKycTodo, money, sessionGone} from '../logic';
+import {DocumentsCard, OwnershipCard} from '../components/Documents';
 import {SignInAgain} from '../components/SignInAgain';
 import {Banner, Eyebrow, J, JourneySteps, MoneyCard, PaymentRow} from '../components/parts';
 import {PurchaseCard} from '../components/PurchaseCard';
@@ -29,6 +33,7 @@ export const TEXT = {
   verifyingShort: amount => `${amount} being verified`,
   left: amount => `${amount} left to pay`,
   pay: amount => `Pay ${amount}`,
+  processing: amount => `${amount} is being confirmed`,
 };
 
 const POLL_MS = 60 * 1000;
@@ -39,18 +44,36 @@ export function MyPurchaseScreen({route}) {
   const caseId = route?.params?.caseId;
   const c = caseId ? j.cases.find(x => x.id === caseId) : j.cases.length === 1 ? j.cases[0] : null;
   const conf = confirmState(c, j.confirming);
+  const processing = !!c?.payInApp?.processing;
 
-  // While a PayU payment is being confirmed, look again every minute, only
-  // while this screen is the one showing.
+  // While a PayU payment is being confirmed (link or in the app), look again
+  // every minute, only while this screen is the one showing.
   useFocusEffect(
     useCallback(() => {
-      if (conf !== 'confirming') {
+      if (conf !== 'confirming' && !processing) {
         return;
       }
       const t = setInterval(refreshJourney, POLL_MS);
       return () => clearInterval(t);
-    }, [conf]),
+    }, [conf, processing]),
   );
+
+  // A payment request / reminder push with payWith "app" (params.pay): open
+  // the pay screen once the case is read, with what is left filled in. When
+  // paying in the app is off, this screen stays.
+  const wantPay = !!route?.params?.pay;
+  const payOpened = useRef(false);
+  useEffect(() => {
+    if (!wantPay || !c || payOpened.current) {
+      return;
+    }
+    payOpened.current = true;
+    nav.setParams?.({pay: undefined});
+    const a = caseActions(c);
+    if (a.inApp) {
+      nav.navigate('PurchasePay', {caseId: c.id, amount: a.request?.left ?? undefined});
+    }
+  }, [wantPay, c, nav]);
 
   // "Payment successful" is said once: it goes when the customer leaves this
   // screen (e.g. to make the next payment), not 15 minutes later.
@@ -108,10 +131,89 @@ export function MyPurchaseScreen({route}) {
   );
 }
 
+// Cases whose added fractions were already read into Portfolio this run.
+const synced = new Set();
+
+/**
+ * The documents card and the fractions-added card, with their actions:
+ * open a document (fresh link each time), confirm receipt, open the holding.
+ * When ownership turns `added`, the profile (ownedProperties) and Portfolio
+ * are read again once.
+ */
+function useLastSteps(c, nav) {
+  const {ownedProperties} = useSession();
+  const refreshProfile = useRefreshProfile();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const added = c.ownership?.state === 'added';
+  const caseId = c.id;
+
+  useEffect(() => {
+    if (added && !synced.has(caseId)) {
+      synced.add(caseId);
+      refreshProfile().catch(() => {});
+      refreshPortfolio();
+    }
+  }, [added, caseId, refreshProfile]);
+
+  const open = item => nav.navigate('PurchaseDocument', {documentId: item.id, title: item.title});
+
+  const confirm = () => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    confirmDocuments(caseId)
+      .catch(e => {
+        const x = documentError(e);
+        setError(x.message);
+        if (x.reread) {
+          refreshJourney();
+        }
+      })
+      .finally(() => setBusy(false));
+  };
+
+  const holding = id => ownedProperties.find(o => o && String(o._id) === id);
+  const viewHolding = async () => {
+    const id = c.ownership?.holdingId;
+    let owned = holding(id);
+    if (!owned) {
+      setOpening(true);
+      try {
+        const user = await refreshProfile();
+        owned = (user?.ownedProperties || []).find(o => o && String(o._id) === id);
+      } catch (e) {
+        // fall through to the Portfolio tab
+      }
+      setOpening(false);
+    }
+    if (owned) {
+      nav.navigate('Dashboard', {ownedProDetails: owned});
+    } else {
+      nav.navigate('BottomNavigations', {screen: 'DashboardStack'});
+    }
+  };
+
+  const stepDetail = key => c.steps.find(x => x.key === key);
+  return {
+    documents: (
+      <DocumentsCard docs={c.documents} label={stepDetail('documents')?.label} onOpen={open} onConfirm={confirm} busy={busy} error={error} />
+    ),
+    ownership: <OwnershipCard own={c.ownership} detail={stepDetail('ownership')?.state === 'done' ? stepDetail('ownership').detail : null} onView={viewHolding} opening={opening} />,
+  };
+}
+
 function CaseDetail({c, conf, nav}) {
   const a = caseActions(c, {confirming: conf === 'confirming'});
   const m = c.money;
   const kycTodo = hasKycTodo(c); // not when under review / not approved: nothing to do there
+  const last = useLastSteps(c, nav);
+  // Documents waiting to be confirmed come first (a push opens them here);
+  // otherwise they sit with the fractions under the journey.
+  const docsFirst = !!c.documents?.canAcknowledge;
   return (
     <View>
       <View style={s.ebRow}>
@@ -127,15 +229,24 @@ function CaseDetail({c, conf, nav}) {
 
       <MoneyCard m={m} />
 
-      {a.request ? <RequestCard r={a.request} a={a} onPay={() => nav.navigate(a.request.method === 'bank' ? 'PurchaseBank' : 'PurchasePay', {caseId: c.id})} /> : null}
+      {a.request ? (
+        <RequestCard
+          r={a.request}
+          a={a}
+          onPay={() => (a.request.method === 'bank' ? nav.navigate('PurchaseBank', {caseId: c.id}) : nav.navigate('PurchasePay', {caseId: c.id, amount: a.inApp ? a.payAmount : undefined}))}
+        />
+      ) : null}
+
+      {a.processing ? <Banner wait text={TEXT.processing(money(a.processing.amount))} /> : null}
+      {a.appNote && !m.fullyPaid ? <Banner tone="plain" icon="info" text={a.appNote} /> : null}
 
       {conf === 'confirming' ? <Banner spin text={TEXT.confirming} /> : null}
       {conf === 'confirmed' ? <Banner tone="green" icon="check" title={TEXT.confirmed} /> : null}
-      {m.beingVerified > 0 ? <Banner spin text={TEXT.verifying(money(m.beingVerified))} /> : null}
+      {m.beingVerified > 0 ? <Banner wait text={TEXT.verifying(money(m.beingVerified))} /> : null}
       {m.fullyPaid ? <Banner tone="green" icon="check" title={TEXT.paidInFull} /> : null}
       {a.paused ? <Banner tone="plain" icon="info" text={TEXT.paused} /> : null}
 
-      {a.canPay && !a.request ? (
+      {a.canPay && (!a.request || (a.inApp && a.payAmount == null)) ? (
         <View style={s.payWrap}>
           <Button title="Make a payment" variant="block" onPress={() => nav.navigate('PurchasePay', {caseId: c.id})} icon={<Icon name="arrowRight" size={16} color={colors.onInk} />} />
           {a.payOnline ? (
@@ -172,12 +283,17 @@ function CaseDetail({c, conf, nav}) {
         </Pressable>
       ) : null}
 
+      {docsFirst ? last.documents : null}
+      {last.ownership}
+
       {c.steps.length ? (
         <>
           <Eyebrow style={s.sec}>YOUR JOURNEY</Eyebrow>
           <JourneySteps steps={c.steps} />
         </>
       ) : null}
+
+      {docsFirst ? null : last.documents}
 
       <Eyebrow style={s.sec}>PAYMENTS</Eyebrow>
       {c.payments.length ? (

@@ -19,7 +19,7 @@ import {AltairaScreen} from '@features/altaira';
 import {KycRoute} from '@features/kyc';
 import {PassportScreen} from '@features/passport';
 import {ListPropertyScreen} from '@features/listproperty';
-import {MyPurchaseScreen, PurchaseBankScreen, PurchasePayScreen, PurchaseReceiptScreen, PurchaseResultScreen, withJourneySwitch} from '@features/journey';
+import {MyPurchaseScreen, PurchaseAppPayScreen, PurchaseBankScreen, PurchaseDocumentScreen, PurchasePayScreen, PurchaseReceiptScreen, PurchaseResultScreen, withJourneySwitch} from '@features/journey';
 import {NEW_UI} from './config';
 
 /**
@@ -85,9 +85,11 @@ export const NEW_ROUTES = NEW_UI
       // Customer journey (My purchase). Entry points come in step 3; for now fracspace://purchase.
       {name: 'MyPurchase', component: withProviders(withJourneySwitch(MyPurchaseScreen))}, // params {caseId?}
       {name: 'PurchasePay', component: withProviders(withJourneySwitch(PurchasePayScreen))}, // params {caseId}
+      {name: 'PurchaseAppPay', component: withProviders(withJourneySwitch(PurchaseAppPayScreen))}, // params {caseId, payment}
       {name: 'PurchaseBank', component: withProviders(withJourneySwitch(PurchaseBankScreen))}, // params {caseId}
       {name: 'PurchaseReceipt', component: withProviders(withJourneySwitch(PurchaseReceiptScreen))}, // params {caseId}
       {name: 'PurchaseResult', component: withProviders(withJourneySwitch(PurchaseResultScreen))}, // params {caseId, amount, reference, mode}
+      {name: 'PurchaseDocument', component: withProviders(withJourneySwitch(PurchaseDocumentScreen))}, // params {documentId, title}
     ]
   : [];
 
