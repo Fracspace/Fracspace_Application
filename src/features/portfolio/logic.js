@@ -138,6 +138,7 @@ export function holdingsOf(ownedProperties = [], portfolio = null) {
         payouts: f?.payouts ?? [],
         status: num(d.PropertyStatus),
         exit: pendingLabel(o),
+        notice: exitNotice(o),
         raw: o,
       };
     });
@@ -161,6 +162,70 @@ export function pendingLabel(o) {
     return 'Exit request in process';
   }
   return o.exitStatus === 'requested' ? 'Exit request in process' : 'Request in process';
+}
+
+export const EXIT_NOTICE_DAYS = 90;
+
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const nextDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+const isWeekday = d => d.getDay() !== 0 && d.getDay() !== 6;
+
+/** Mon–Fri days after `from` up to and including `to` (0 if `to` isn't later). Holidays aren't known here. */
+export function businessDaysBetween(from, to) {
+  let d = startOfDay(from);
+  const end = startOfDay(to);
+  let n = 0;
+  while (d < end) {
+    d = nextDay(d);
+    if (isWeekday(d)) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+/** `from` plus `days` Mon–Fri days. */
+export function addBusinessDays(from, days) {
+  let d = startOfDay(from);
+  let left = days;
+  while (left > 0) {
+    d = nextDay(d);
+    if (isWeekday(d)) {
+      left -= 1;
+    }
+  }
+  return d;
+}
+
+const dateOrNull = v => {
+  if (!v) {
+    return null;
+  }
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * The exit notice for a holding with a pending exit, or null.
+ * Backend (asked): `exitDueAt` (notice end, holidays counted) and/or
+ * `exitRequestedAt`. Without either, only the 90-business-day notice is shown
+ * (`dated: false`); with them, days left / done and the expected date.
+ */
+export function exitNotice(o, now = new Date()) {
+  if (!PENDING.has(o?.exitStatus) || o.requestType === 'transfer') {
+    return null;
+  }
+  if (o.requestType !== 'exit' && o.exitStatus !== 'requested') {
+    return null;
+  }
+  const total = EXIT_NOTICE_DAYS;
+  const requested = dateOrNull(o.exitRequestedAt);
+  const due = dateOrNull(o.exitDueAt) || (requested ? addBusinessDays(requested, total) : null);
+  if (!due) {
+    return {total, dated: false, left: null, done: null, dueAt: null};
+  }
+  const left = Math.min(total, businessDaysBetween(now, due));
+  return {total, dated: true, left, done: total - left, dueAt: due};
 }
 
 // ---- GET /users/me/portfolio ------------------------------------------------

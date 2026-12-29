@@ -5,9 +5,9 @@
 // label parses to an FY quarter.
 import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
-import Animated, {FadeIn, FadeInLeft, FadeInRight, useAnimatedProps, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
-import Svg, {Circle} from 'react-native-svg';
-import {E, GlassCard, Icon, PressScale, SegmentedTabs, Text, colors, fonts, radii} from '@ui';
+import Animated, {FadeIn, FadeInLeft, FadeInRight, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
+import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
+import {E, GlassCard, Icon, PressScale, SegmentedTabs, Text, colors, fonts, kf, radii, useLoop} from '@ui';
 import {inr} from '@utils/money';
 import {arcs, ek, pages, quarterlySeries, yearlySeries} from '../logic';
 
@@ -37,6 +37,40 @@ function Arc({start, len, color, dim, selected, delay, replay}) {
       transform="rotate(-90 66 66)"
       animatedProps={props}
     />
+  );
+}
+
+/** No-payout art: a coin stack in the donut's blues, a coin dropping in, and a clock badge. */
+function PayoutArt() {
+  const p = useLoop(2600, {alternate: true});
+  const drop = useAnimatedStyle(() => ({transform: [{translateY: kf(p.value, [[0, -4], [1, 2]])}], opacity: kf(p.value, [[0, 0.7], [1, 1]])}));
+  const coin = (y, c) => (
+    <>
+      <Rect x={30} y={y} width={36} height={8} fill={c} />
+      <Ellipse cx={48} cy={y + 8} rx={18} ry={5} fill={c} />
+      <Ellipse cx={48} cy={y} rx={18} ry={5} fill={c} stroke={colors.whiteA(0.25)} strokeWidth={0.8} />
+    </>
+  );
+  return (
+    <View style={styles.art}>
+      <Svg width={96} height={72} viewBox="0 0 96 72" style={StyleSheet.absoluteFill}>
+        <Ellipse cx={48} cy={64} rx={30} ry={4} fill={colors.blackA(0.4)} />
+        {coin(50, '#2B3790')}
+        {coin(42, '#4553BA')}
+        {coin(34, '#7480D8')}
+        <Circle cx={76} cy={22} r={11} fill={colors.bgRaised} stroke={colors.gold} strokeWidth={1.6} />
+        <Path d="M76 16 V22 L80 25" stroke={colors.gold} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <Circle cx={18} cy={20} r={1.6} fill={colors.periwinkleSoft} />
+        <Path d="M22 34 l1.5 -4 l1.5 4 l4 1.5 l-4 1.5 l-1.5 4 l-1.5 -4 l-4 -1.5 Z" fill={colors.gold} opacity={0.8} />
+      </Svg>
+      <Animated.View style={[StyleSheet.absoluteFill, drop]}>
+        <Svg width={96} height={72} viewBox="0 0 96 72">
+          <Ellipse cx={48} cy={14} rx={12} ry={12} fill="#AEB6EF" stroke={colors.whiteA(0.4)} strokeWidth={0.8} />
+          <Ellipse cx={48} cy={14} rx={7.5} ry={7.5} fill="none" stroke="#4553BA" strokeWidth={1.2} />
+          <Path d="M44.5 10.5 h7 M44.5 13.5 h7 M46 10.5 c3.5 0 3.5 6 0 6 l4.5 4.5" stroke="#2B3790" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </Svg>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -103,6 +137,7 @@ export function EarningsCard({rows, invested, earned, title = 'Earnings', foot =
 
       {quarters.length === 0 ? (
         <View style={styles.none}>
+          <PayoutArt />
           <Text style={styles.noneTitle}>Your first payout is on its way</Text>
           <Text variant="caption" center>
             Your payout is scheduled and will be released soon.
@@ -194,7 +229,8 @@ const styles = StyleSheet.create({
   card: {padding: 18},
   head: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10},
   seg: {},
-  none: {alignItems: 'center', gap: 6, paddingVertical: 22},
+  none: {alignItems: 'center', gap: 6, paddingTop: 14, paddingBottom: 22},
+  art: {width: 96, height: 72, marginBottom: 6},
   noneTitle: {fontFamily: fonts.bold, fontSize: 14, color: colors.white},
   row: {flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 14},
   donut: {width: 132, height: 132},

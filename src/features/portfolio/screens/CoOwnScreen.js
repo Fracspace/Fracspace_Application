@@ -11,7 +11,7 @@ import {inr, inrOrText, inrShort} from '@utils/money';
 import {bookableUnowned, earningsSource, holdingsOf, onePerProperty} from '../logic';
 import {usePortfolio} from '../hooks';
 import {recipeFor, useStampRecipes} from '@features/passport';
-import {DiscoverCard, EmptyPortfolio, HoldingCard, PassportCard} from '../components/Cards';
+import {DiscoverCard, EmptyPortfolio, ExitNoticeCard, HoldingCard, PassportCard} from '../components/Cards';
 import {EarningsCard} from '../components/EarningsCard';
 
 function TopGlow() {
@@ -84,6 +84,14 @@ export function CoOwnScreen() {
           earned={totals?.currentAmount != null ? inr(totals.currentAmount) : inrOrText(user?.currentAmount) || null}
         />
       </Animated.View>
+
+      {holdings
+        .filter(h => h.notice)
+        .map(h => (
+          <Animated.View key={`notice-${h.id}`} entering={rise(3)} style={styles.pad14}>
+            <ExitNoticeCard h={h} />
+          </Animated.View>
+        ))}
 
       <Animated.View entering={rise(3)}>
         <View style={styles.propsHead}>

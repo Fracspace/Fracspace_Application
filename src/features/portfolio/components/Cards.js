@@ -4,7 +4,7 @@ import {Image, StyleSheet, View} from 'react-native';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
-import {Button, Icon, Pill, PressScale, Text, colors, fonts, kf, radii, useLoop} from '@ui';
+import {Button, GlassCard, Icon, Pill, PressScale, Text, colors, fonts, kf, radii, useLoop} from '@ui';
 import {inr, priceLabel} from '@utils/money';
 import {shortCity} from '../logic';
 
@@ -101,13 +101,19 @@ export function PassportCard({holdings, onPress, recipeOf = () => null}) {
 
 /** `.ppc`: a property you own (210 wide). */
 export function HoldingCard({h, onPress}) {
+  const blocked = !!h.exit && !h.notice;
   return (
-    <PressScale to={0.97} onPress={h.exit ? undefined : onPress} accessibilityRole="button" accessibilityLabel={h.name} accessibilityState={{disabled: !!h.exit}}>
+    // An exit in its notice period stays openable (the property screen blocks selling); other pending requests don't.
+    <PressScale to={0.97} onPress={blocked ? undefined : onPress} accessibilityRole="button" accessibilityLabel={h.name} accessibilityState={{disabled: blocked}}>
       <View style={styles.ppc}>
         <LinearGradient colors={[colors.glassTop, colors.glassMid, colors.glassBottom]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
         <View style={styles.ppcImg}>
           {h.image ? <Image source={{uri: h.image}} style={StyleSheet.absoluteFill} /> : null}
-          {h.exit ? (
+          {h.notice ? (
+            <View style={styles.exitTag}>
+              <Pill variant="photo" label={h.notice.dated ? `Exiting · ${h.notice.left} days left` : 'Exiting'} />
+            </View>
+          ) : h.exit ? (
             <View style={styles.exitShade}>
               <Pill variant="photo" label={h.exit} />
             </View>
@@ -162,6 +168,51 @@ export function DiscoverCard({p, onPress}) {
         ) : null}
       </View>
     </PressScale>
+  );
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayMonthYear = d => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+
+/** Exit in its 90-business-day notice period: progress when the backend sends dates, else the notice length. */
+export function ExitNoticeCard({h}) {
+  const n = h.notice;
+  const pct = n.dated ? Math.max(0.03, n.done / n.total) : 0;
+  return (
+    <GlassCard inset radius={22} style={styles.notice}>
+      <View style={styles.noticeHead}>
+        <View style={styles.noticeIcon}>
+          <Icon name="clock" size={16} color={colors.gold} strokeWidth={2.2} />
+        </View>
+        <View style={styles.flex}>
+          <Text variant="label">Exit in progress</Text>
+          <Text style={styles.noticeName} numberOfLines={1}>
+            {h.name}
+          </Text>
+        </View>
+        {n.dated ? (
+          <Text style={styles.noticeDay}>
+            Day {n.done}
+            <Text style={styles.noticeOf}>/{n.total}</Text>
+          </Text>
+        ) : null}
+      </View>
+      {n.dated ? (
+        <>
+          <View style={styles.bar}>
+            <View style={[styles.barFill, {width: `${pct * 100}%`}]} />
+          </View>
+          <View style={styles.noticeFoot}>
+            <Text style={styles.noticeLeft}>{n.left === 0 ? 'Notice period complete' : `${n.left} business days left`}</Text>
+            <Text variant="caption">Expected by {dayMonthYear(n.dueAt)}</Text>
+          </View>
+        </>
+      ) : (
+        <Text variant="caption" style={styles.noticeText}>
+          Your exit request is in its notice period of {n.total} business days. We’ll keep you updated.
+        </Text>
+      )}
+    </GlassCard>
   );
 }
 
@@ -257,6 +308,19 @@ const styles = StyleSheet.create({
   bookText: {fontFamily: fonts.extrabold, fontSize: 6, letterSpacing: 1.08, color: colors.white},
   ppc: {width: 210, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: colors.border},
   ppcImg: {height: 230, backgroundColor: colors.bgRaised},
+  exitTag: {position: 'absolute', left: 12, top: 12},
+  flex: {flex: 1, minWidth: 0},
+  notice: {padding: 16, gap: 12},
+  noticeHead: {flexDirection: 'row', alignItems: 'center', gap: 12},
+  noticeIcon: {width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(241,221,186,0.12)', borderWidth: 1, borderColor: 'rgba(241,221,186,0.3)'},
+  noticeName: {fontFamily: fonts.bold, fontSize: 15, color: colors.white, marginTop: 3},
+  noticeDay: {fontFamily: fonts.extrabold, fontSize: 18, color: colors.gold},
+  noticeOf: {fontFamily: fonts.medium, fontSize: 12, color: colors.muted},
+  bar: {height: 6, borderRadius: 3, backgroundColor: colors.whiteA(0.08), overflow: 'hidden'},
+  barFill: {height: 6, borderRadius: 3, backgroundColor: colors.gold},
+  noticeFoot: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8},
+  noticeLeft: {fontFamily: fonts.bold, fontSize: 13, color: colors.text},
+  noticeText: {lineHeight: 18},
   exitShade: {...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center'},
   ppcBody: {paddingTop: 14, paddingHorizontal: 14, paddingBottom: 16, gap: 6},
   nameRow: {flexDirection: 'row', alignItems: 'flex-start', gap: 8},
