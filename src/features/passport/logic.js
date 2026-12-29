@@ -2,8 +2,8 @@
 //
 // Product decisions: one stamp per active holding (the Portfolio card's
 // rule), no tier, no rewards, no share (3 Dec 2026). The stamp's month is the
-// holding's first payment (23 Dec 2026) until the backend sends the date the
-// fraction was fully paid.
+// day the holding was paid in full (portfolio fullyPaidAt, 29 Dec 2026), or
+// its first payment while money is still due.
 import {bookableUnowned, holdingsOf, ownershipSince, pctLabel, shortCity} from '@features/portfolio';
 
 /**
@@ -126,6 +126,14 @@ export const shareLabel = (fracs, pct) => [fracsLabel(fracs), pctLabel(pct)].fil
  */
 export const lockedSlots = stampCount => ((3 - (stampCount % 3)) % 3) + 3;
 
+/** fullyPaidAt (ISO, 12:00 UTC) → Date, or null. */
+export function paidInFull(v) {
+  const d = typeof v === 'string' && v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+const earliest = (a, b) => (a && b ? (b < a ? b : a) : a || b);
+
 /**
  * Passport contents from the session and the property list.
  * `verified` false → no stamps (legacy Portfolio rule: unverified users see
@@ -140,14 +148,16 @@ export function passportOf({ownedProperties, verified, properties, portfolio, re
     const key = String(h.propertyId);
     const prev = byId.get(key);
     const since = ownershipSince(h.raw)?.since || null;
+    const paidOff = paidInFull(h.fullyPaidAt);
     if (prev) {
-      // The earliest first payment of the property's holdings dates the stamp.
-      prev.since = prev.since && since ? (since < prev.since ? since : prev.since) : prev.since || since;
+      // The earliest date of the property's holdings wins, for each kind.
+      prev.since = earliest(prev.since, since);
+      prev.paidOff = earliest(prev.paidOff, paidOff);
       prev.fracs += h.fracs;
       // Both percentages are needed for a sum; one missing hides it.
       prev.ownershipPct = prev.ownershipPct != null && h.ownershipPct != null ? prev.ownershipPct + h.ownershipPct : null;
     } else {
-      byId.set(key, {...h, since});
+      byId.set(key, {...h, since, paidOff});
     }
   });
   const owned = [...byId.values()];
@@ -162,7 +172,8 @@ export function passportOf({ownedProperties, verified, properties, portfolio, re
         city: shortCity(h.city),
         fracs: h.fracs,
         ownershipPct: h.ownershipPct,
-        ...stampMonth(h.since),
+        // Paid in full (backend, 29 Dec); the first payment while money is still due.
+        ...stampMonth(h.paidOff || h.since),
         page: pad2(i + 1),
         no: `${pad2(i + 1)} / ${pad2(total)}`,
         style: STAMP_STYLES[i % STAMP_STYLES.length],

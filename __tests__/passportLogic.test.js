@@ -89,6 +89,32 @@ describe('passportOf', () => {
     expect(stamps[1].style.shape).toBe('ticket');
   });
 
+  it('dates the stamp with the earliest fullyPaidAt, the first payment when none', () => {
+    const {portfolioOf} = require('../src/features/portfolio/logic');
+    const paid = date => ({installmentDateAndAmount: [{date}]});
+    const portfolio = portfolioOf({
+      properties: [
+        {holdingId: 'h1', propertyId: 'a', fullyPaidAt: '2025-06-14T12:00:00.000Z'},
+        {holdingId: 'h2', propertyId: 'a', fullyPaidAt: '2025-02-03T12:00:00.000Z'},
+        {holdingId: 'h3', propertyId: 'a', fullyPaidAt: null},
+        {holdingId: 'h4', propertyId: 'b', fullyPaidAt: null},
+        {holdingId: 'h5', propertyId: 'c', fullyPaidAt: 'nope'},
+      ],
+    });
+    const {stamps} = passportOf({
+      verified: true,
+      portfolio,
+      ownedProperties: [
+        owned('a', 'Abode', {_id: 'h1', totalSharesOwned: [paid('2024-11-05')]}),
+        owned('a', 'Abode', {_id: 'h2'}),
+        owned('a', 'Abode', {_id: 'h3', totalSharesOwned: [paid('2024-01-05')]}),
+        owned('b', 'Hilltop', {_id: 'h4', totalSharesOwned: [paid('12-03-2025')]}),
+        owned('c', 'Altaira', {_id: 'h5', totalSharesOwned: [paid('2025-08-01')]}),
+      ],
+    });
+    expect(stamps.map(s => s.month)).toEqual(['FEB · 2025', 'MAR · 2025', 'AUG · 2025']);
+  });
+
   it('dates the stamp with the earliest first payment of its holdings', () => {
     const paid = date => ({installmentDateAndAmount: [{date}]});
     const {stamps} = passportOf({

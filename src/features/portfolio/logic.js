@@ -136,6 +136,7 @@ export function holdingsOf(ownedProperties = [], portfolio = null) {
         currentValue: f?.currentValue ?? null,
         earned: f?.earnedToDate ?? null,
         payouts: f?.payouts ?? [],
+        fullyPaidAt: f?.fullyPaidAt ?? null,
         status: num(d.PropertyStatus),
         exit: pendingLabel(o),
         notice: exitNotice(o),
@@ -277,6 +278,8 @@ export function portfolioOf(data) {
       currentValue: numOrNull(p.currentValue),
       earnedToDate: numOrNull(p.earnedToDate),
       payouts: payoutRows(p.payouts),
+      // The day this holding was paid in full (12:00 UTC); null = money still due or unknown.
+      fullyPaidAt: typeof p.fullyPaidAt === 'string' && p.fullyPaidAt ? p.fullyPaidAt : null,
     };
     if (f.holdingId) {
       byHolding.set(f.holdingId, f);
