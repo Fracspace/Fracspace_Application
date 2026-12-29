@@ -17,7 +17,8 @@ import {refrerLink, useAccountActions} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {useEkyc} from '@features/kyc';
 import {applyPhoto, applyProfile, errorText, fetchProfile, uploadProfilePhoto} from '../account';
-import {compStayProperties, docRoute, documentsOf, profileDraftOf, referralShareText} from '../logic';
+import {docRoute, documentsOf, profileDraftOf, referralShareText} from '../logic';
+import {useStayAllowance} from '@features/compstay';
 import {updateProfile} from '../api';
 import {EditCard} from '../components/EditCard';
 import {Identity} from '../components/Identity';
@@ -88,7 +89,8 @@ export function ProfileScreen() {
   }, [setGlobalState, toast]);
 
   const docs = useMemo(() => documentsOf(user), [user]);
-  const stays = useMemo(() => compStayProperties(user?.ownedProperties), [user?.ownedProperties]);
+  // Complimentary stays: the server says whether to show the card (guide, 29 Dec).
+  const stays = useStayAllowance();
   const shownPhoto = (photo ?? globalState?.userProfile ?? user?.profilePicture) || null;
 
   const openDoc = doc => {

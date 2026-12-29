@@ -65,3 +65,43 @@ describe('complimentary stay logic', () => {
     expect(canSubmit({property: null, cin: d(10), cout: d(11), guests: 1})).toBe(false);
   });
 });
+
+describe('stay-allowance: who sees complimentary stays (guide, 29 Dec)', () => {
+  const {stayAllowanceOf} = require('../src/features/compstay/logic');
+  const ANSWER = {
+    nightsAvailable: 7,
+    show: true,
+    canRequest: true,
+    message: null,
+    properties: [
+      {propertyId: 'a', name: 'FRACSPACE AVTARA VIDA-I', location: 'Goa', image: 'https://img.example/1.jpg', why: 'any'},
+      {propertyId: 'a', name: 'FRACSPACE AVTARA VIDA-I', location: 'Goa', why: 'any'},
+      {propertyId: 'b', name: 'Hilltop', why: 'new_reason'},
+      {name: 'No id'},
+    ],
+  };
+  test('the list as sent, one per property', () => {
+    expect(stayAllowanceOf(ANSWER)).toEqual({
+      show: true,
+      canRequest: true,
+      message: null,
+      properties: [
+        {id: 'a', propertyId: 'a', name: 'FRACSPACE AVTARA VIDA-I', city: 'Goa', image: 'https://img.example/1.jpg', why: 'any'},
+        {id: 'b', propertyId: 'b', name: 'Hilltop', city: '', image: null, why: null},
+      ],
+    });
+  });
+  test('card with the message and no list while a request is not possible', () => {
+    expect(stayAllowanceOf({...ANSWER, canRequest: false, message: 'Available once your purchase is complete.'})).toEqual({
+      show: true,
+      canRequest: false,
+      message: 'Available once your purchase is complete.',
+      properties: [],
+    });
+  });
+  test('no card when show is false or missing', () => {
+    expect(stayAllowanceOf({...ANSWER, show: false}).show).toBe(false);
+    expect(stayAllowanceOf({...ANSWER, show: false}).canRequest).toBe(false);
+    expect(stayAllowanceOf(undefined)).toEqual({show: false, canRequest: false, message: null, properties: []});
+  });
+});

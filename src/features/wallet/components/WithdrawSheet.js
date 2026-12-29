@@ -8,6 +8,8 @@
 // made it primary, so the money could go to the old one). If that withdrawal
 // fails the account is already saved, so the user lands on the account list
 // with it selected and just submits again (no second OTP, no duplicate).
+// Edit on a saved account (guide, 29 Dec 2026) opens the same form filled in;
+// the code is sent the same way and goes inside the PUT (no verify call).
 import React, {forwardRef, useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Vibration, View} from 'react-native';
 import Animated, {FadeInRight, ZoomIn, useAnimatedStyle, useSharedValue, withSequence, withTiming} from 'react-native-reanimated';
@@ -15,8 +17,8 @@ import {BottomSheetTextInput} from '@gorhom/bottom-sheet';
 import {ScrollView} from 'react-native-gesture-handler';
 import {Button, GlassCard, Icon, Pill, PressScale, Sheet, Text, colors, fonts, radii, useToast} from '@ui';
 import {inr} from '@utils/money';
-import {errorText, requestWithdrawal, sendAccountOtp, verifyAndAddAccount} from '../api';
-import {accountErrors, amountError, withdrawCap} from '../logic';
+import {errorText, requestWithdrawal, sendAccountOtp, updateAccount, verifyAndAddAccount} from '../api';
+import {accountChanges, accountErrors, accountForm, amountError, editErrorRoute, editResultLines, withdrawCap} from '../logic';
 
 const QUICK = [5000, 10000, 15000];
 
@@ -124,7 +126,7 @@ function AmountStep({balance, win, amount, setAmount, onNext, onClose, input, sh
   );
 }
 
-function AccountRow({acc, selected, onPress}) {
+function AccountRow({acc, selected, onPress, onEdit}) {
   return (
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{checked: selected}} style={[styles.acc, selected && styles.accOn]}>
       <View style={styles.bank}>
@@ -138,20 +140,36 @@ function AccountRow({acc, selected, onPress}) {
           {[acc.name, acc.ifsc && `IFSC ${acc.ifsc}`].filter(Boolean).join(' · ')}
         </Text>
       </View>
+      {onEdit ? (
+        <Pressable onPress={onEdit} hitSlop={8} style={styles.edit} accessibilityRole="button" accessibilityLabel={`Edit ${acc.bank} ${acc.mask}`}>
+          <Text style={styles.editText}>Edit</Text>
+        </Pressable>
+      ) : null}
       <View style={[styles.rad, selected && styles.radOn]}>{selected && <Animated.View entering={ZoomIn.springify()} style={styles.radDot} />}</View>
     </Pressable>
   );
 }
 
-function AddAccountForm({onCancel, onContinue, busy}) {
-  const [f, setF] = useState({bank: '', name: '', number: '', ifsc: ''});
+/** `initial`: a saved account's values (editing); Save stays off until one changes. `serverErr`: {field, message} from the server. */
+function AddAccountForm({onCancel, onContinue, busy, initial, serverErr}) {
+  const [f, setF] = useState(() => initial || {bank: '', name: '', number: '', ifsc: ''});
   const [tried, setTried] = useState(false);
+  const [err, setErr] = useState(serverErr || null);
   const errs = accountErrors(f);
-  const show = tried ? errs : {};
-  const set = k => v => setF(s => ({...s, [k]: v}));
+  const show = tried ? {...errs} : {};
+  if (err?.field && !show[err.field]) {
+    show[err.field] = err.message;
+  }
+  const same = !!initial && !Object.keys(accountChanges(initial, f)).length;
+  const set = k => v => {
+    setF(s => ({...s, [k]: v}));
+    if (err?.field === k) {
+      setErr(null);
+    }
+  };
   const submit = () => {
     setTried(true);
-    if (!Object.keys(errs).length) {
+    if (!Object.keys(errs).length && !same) {
       onContinue({...f, ifsc: f.ifsc.toUpperCase()});
     }
   };
@@ -166,13 +184,13 @@ function AddAccountForm({onCancel, onContinue, busy}) {
       </Text>
       <View style={styles.addBtns}>
         <Button variant="ghost" title="Cancel" onPress={onCancel} style={styles.flex1} />
-        <Button title="Verify & save" onPress={submit} loading={busy} style={styles.flex13} />
+        <Button title="Verify & save" onPress={submit} loading={busy} disabled={same} style={styles.flex13} />
       </View>
     </Animated.View>
   );
 }
 
-function OtpStep({channel, onVerify, onResend, onBack, busy}) {
+function OtpStep({channel, onVerify, onResend, onBack, busy, editing, blocked}) {
   const [otp, setOtp] = useState('');
   const input = useRef(null);
   useEffect(() => {
@@ -186,7 +204,7 @@ function OtpStep({channel, onVerify, onResend, onBack, busy}) {
         <Text style={[styles.title, styles.flex]}>Verify it’s you</Text>
       </View>
       <Text variant="small" color="muted" style={styles.otpText}>
-        Enter the 6-digit code we sent to your registered {channel === 'sms' ? 'mobile number' : 'email'} to add this bank account.
+        Enter the 6-digit code we sent to your registered {channel === 'sms' ? 'mobile number' : 'email'} {editing ? 'to change this bank account.' : 'to add this bank account.'}
       </Text>
       <BottomSheetTextInput
         value={otp}
@@ -201,7 +219,7 @@ function OtpStep({channel, onVerify, onResend, onBack, busy}) {
         placeholderTextColor="#3F3F46"
         accessibilityLabel="One-time code"
       />
-      <Button variant="block" title="Verify & add bank" disabled={otp.length !== 6} loading={busy} onPress={() => onVerify(otp)} style={styles.cta} />
+      <Button variant="block" title={editing ? 'Verify & save' : 'Verify & add bank'} disabled={otp.length !== 6 || blocked} loading={busy} onPress={() => onVerify(otp)} style={styles.cta} />
       <Pressable onPress={onResend} disabled={busy} style={styles.resend} accessibilityRole="button">
         <Text style={styles.resendText}>Resend code</Text>
       </Pressable>
@@ -224,6 +242,10 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [doneInfo, setDoneInfo] = useState(null);
+  const [editing, setEditing] = useState(null); // the saved account being corrected
+  const [formErr, setFormErr] = useState(null); // {field, message} from the server
+  const [edited, setEdited] = useState(null); // {lines} after a correction
+  const [otpBlocked, setOtpBlocked] = useState(false); // too_many_attempts
   const amountInput = useRef(null);
   const [open, setOpen] = useState(false);
 
@@ -239,7 +261,21 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
     setPendingAcc(null);
     setBusy(false);
     setDoneInfo(null);
+    setEditing(null);
+    setFormErr(null);
+    setEdited(null);
+    setOtpBlocked(false);
     inFlight.current = false;
+  };
+  const openEdit = acc => {
+    setEditing(acc);
+    setFormErr(null);
+    setStep('add');
+  };
+  const leaveForm = () => {
+    setEditing(null);
+    setFormErr(null);
+    setStep(accounts.length ? 'account' : 'amount');
   };
   const close = () => !busy && ref.current?.dismiss();
 
@@ -250,6 +286,7 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
     try {
       setChannel(await sendAccountOtp(phone));
       setPendingAcc(acc);
+      setOtpBlocked(false);
       setStep('otp');
     } catch (e) {
       toast(errorText(e, 'Couldn’t send the code'));
@@ -258,7 +295,37 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
     }
   };
 
+  // Correcting a saved account: only what changed, with the code inside the PUT.
+  const saveEdit = async otp => {
+    setBusy(true);
+    try {
+      const data = await updateAccount({accountNumber: editing.number, bankDetails: accountChanges(accountForm(editing), pendingAcc), otp});
+      setSelected(s => (s === editing.number ? pendingAcc.number : s));
+      setEdited({lines: editResultLines(data)});
+      setStep('edited');
+      onAccountAdded?.();
+    } catch (e) {
+      const r = editErrorRoute(e);
+      toast(errorText(e));
+      if (r.to === 'form') {
+        setFormErr(r.field ? {field: r.field, message: errorText(e)} : null);
+        setStep('add');
+      } else if (r.to === 'reload') {
+        onAccountAdded?.();
+        setEditing(null);
+        setStep('account');
+      } else if (r.blocked) {
+        setOtpBlocked(true);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const verify = async otp => {
+    if (editing) {
+      return saveEdit(otp);
+    }
     setBusy(true);
     try {
       await verifyAndAddAccount({phone, otp, account: pendingAcc});
@@ -335,7 +402,7 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
           {/* Many accounts scroll inside a capped box, so the sheet never grows past the screen. */}
           <ScrollView style={styles.accScroll} contentContainerStyle={styles.accList} nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={accounts.length > 3}>
             {accounts.map(a => (
-              <AccountRow key={a.number} acc={a} selected={selected === a.number} onPress={() => setSelected(a.number)} />
+              <AccountRow key={a.number} acc={a} selected={selected === a.number} onPress={() => setSelected(a.number)} onEdit={busy ? undefined : () => openEdit(a)} />
             ))}
           </ScrollView>
           <Pressable onPress={() => setStep('add')} style={styles.addLink} accessibilityRole="button">
@@ -351,14 +418,46 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
       {step === 'add' && (
         <View>
           <View style={styles.titleRow}>
-            <Round icon="back" label="Back" onPress={() => setStep(accounts.length ? 'account' : 'amount')} />
-            <Text style={[styles.title, styles.flex]}>Add bank account</Text>
+            <Round icon="back" label="Back" onPress={leaveForm} />
+            <Text style={[styles.title, styles.flex]}>{editing ? 'Edit bank account' : 'Add bank account'}</Text>
           </View>
-          <AddAccountForm busy={busy} onCancel={() => setStep(accounts.length ? 'account' : 'amount')} onContinue={startAdd} />
+          <AddAccountForm
+            key={editing ? `edit-${editing.number}-${formErr?.field || ''}` : 'add'}
+            busy={busy}
+            initial={editing ? (pendingAcc && formErr ? pendingAcc : accountForm(editing)) : undefined}
+            serverErr={formErr}
+            onCancel={leaveForm}
+            onContinue={startAdd}
+          />
         </View>
       )}
 
-      {step === 'otp' && <OtpStep channel={channel} busy={busy} onBack={() => setStep('add')} onVerify={verify} onResend={() => startAdd(pendingAcc)} />}
+      {step === 'otp' && <OtpStep channel={channel} busy={busy} editing={!!editing} blocked={otpBlocked} onBack={() => setStep('add')} onVerify={verify} onResend={() => startAdd(pendingAcc)} />}
+
+      {step === 'edited' && edited && (
+        <View style={styles.done}>
+          <Animated.View entering={ZoomIn.springify()} style={styles.doneCircle}>
+            <Icon name="check" size={28} color="#0A2A18" strokeWidth={3} />
+          </Animated.View>
+          <Text style={styles.doneTitle}>Bank account updated</Text>
+          {edited.lines.map(line => (
+            <Text key={line} variant="small" color="muted" center style={styles.doneText}>
+              {line}
+            </Text>
+          ))}
+          <Button
+            variant="block"
+            title="Done"
+            onPress={() => {
+              setEditing(null);
+              setPendingAcc(null);
+              setEdited(null);
+              setStep('account');
+            }}
+            style={styles.cta}
+          />
+        </View>
+      )}
 
       {step === 'confirm' && newAcc && (
         <Animated.View entering={FadeInRight.duration(400)}>
@@ -410,6 +509,8 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
 
 const styles = StyleSheet.create({
   flex: {flex: 1, minWidth: 0},
+  edit: {paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: 'rgba(255,255,255,0.06)'},
+  editText: {fontFamily: fonts.bold, fontSize: 12, color: colors.periwinkleSoft},
   flex1: {flex: 1},
   flex13: {flex: 1.3},
   mt2: {marginTop: 2},

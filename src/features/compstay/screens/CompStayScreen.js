@@ -12,8 +12,7 @@ import Animated, {FadeIn, ZoomIn} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import {Button, GlassCard, Header, Icon, PressScale, Screen, Text, colors, fonts, ls, useToast} from '@ui';
-import {useSession} from '@hooks/useSession';
-import {compStayProperties} from '@features/profile';
+import {useStayAllowance} from '../allowance';
 import {fetchStayRequests, requestCompStay} from '../api';
 import {canSubmit, guestsLabel, pickDay, shortDate} from '../logic';
 import {RangeCalendar} from '../components/RangeCalendar';
@@ -221,23 +220,27 @@ export function CompStayScreen() {
   const route = useRoute();
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const {user} = useSession();
-  const list = useMemo(() => compStayProperties(user?.ownedProperties), [user?.ownedProperties]);
-  // The old Dashboard passed the owned item; it may not be in `list` (e.g. a fresh session), so keep it as an option.
+  // Where the customer can stay: the server's list (guide, 29 Dec), which can
+  // include properties they don't own when their purchase promised stays anywhere.
+  const allowance = useStayAllowance();
+  const list = allowance.properties;
+  // Not requestable yet (e.g. the purchase isn't complete): the server's
+  // message and past requests only, no dates or Submit.
+  const waiting = allowance.loaded && !allowance.canRequest;
+  // A property opened from its holding (the old Dashboard passes it) is picked
+  // first when the server lists it, or added when it doesn't yet; only while
+  // the server allows a request at all.
   const passed = route.params?.property;
+  const passedName = passed?.propertyDetails?.name;
   const options = useMemo(() => {
-    const name = passed?.propertyDetails?.name;
-    if (!name || list.some(p => p.name === name)) {
+    if (!allowance.canRequest || !passedName || list.some(p => p.name === passedName)) {
       return list;
     }
     const d = passed.propertyDetails;
-    return [{id: d._id || name, propertyId: d._id || passed.propertyId || null, name, city: d.location || '', image: d.image?.Image1 || null, raw: passed}, ...list];
-  }, [list, passed]);
-  const [pid, setPid] = useState(() => {
-    const name = passed?.propertyDetails?.name;
-    return (name && (options.find(p => p.name === name) || {}).id) || options[0]?.id;
-  });
-  const property = options.find(p => p.id === pid) || options[0];
+    return [{id: d._id || passedName, propertyId: d._id || passed.propertyId || null, name: passedName, city: d.location || '', image: d.image?.Image1 || null, raw: passed}, ...list];
+  }, [allowance.canRequest, list, passed, passedName]);
+  const [pid, setPid] = useState(null);
+  const property = options.find(p => p.id === pid) || (passedName && options.find(p => p.name === passedName)) || options[0];
   const [range, setRange] = useState({cin: null, cout: null});
   const [guests, setGuests] = useState(2);
   const [busy, setBusy] = useState(false);
@@ -281,31 +284,37 @@ export function CompStayScreen() {
           <PropertyPicker list={options} value={property?.id} onChange={setPid} />
         ) : (
           <GlassCard padding={16} inset>
-            <Text style={styles.pn}>No property to book a stay at</Text>
+            <Text style={styles.pn}>{waiting && allowance.message ? 'Complimentary stays' : 'No property to book a stay at'}</Text>
             <Text variant="caption" style={styles.noteS}>
-              Complimentary stays can be requested at the properties you co-own.
+              {allowance.message || 'Complimentary stays can be requested at the properties you co-own.'}
             </Text>
           </GlassCard>
         )}
-        <View style={styles.fld}>
-          <Label>Dates</Label>
-          <RangeCalendar cin={range.cin} cout={range.cout} onPick={dt => setRange(r => pickDay(r, dt))} />
-        </View>
-        <Guests value={guests} onChange={setGuests} />
-        <FeeNote />
+        {waiting ? null : (
+          <>
+            <View style={styles.fld}>
+              <Label>Dates</Label>
+              <RangeCalendar cin={range.cin} cout={range.cout} onPick={dt => setRange(r => pickDay(r, dt))} />
+            </View>
+            <Guests value={guests} onChange={setGuests} />
+            <FeeNote />
+          </>
+        )}
         <StayRequests list={requests} />
       </ScrollView>
-      <View style={[styles.dock, {bottom: 14 + insets.bottom}]}>
-        <View style={styles.flex}>
-          <Text variant="caption" numberOfLines={1}>
-            {sumTop}
-          </Text>
-          <Text style={styles.dockB} numberOfLines={1}>
-            {sumBot}
-          </Text>
+      {waiting ? null : (
+        <View style={[styles.dock, {bottom: 14 + insets.bottom}]}>
+          <View style={styles.flex}>
+            <Text variant="caption" numberOfLines={1}>
+              {sumTop}
+            </Text>
+            <Text style={styles.dockB} numberOfLines={1}>
+              {sumBot}
+            </Text>
+          </View>
+          <Button title="Submit" onPress={submit} loading={busy} disabled={busy} style={[styles.go, !ok && styles.goOff]} />
         </View>
-        <Button title="Submit" onPress={submit} loading={busy} disabled={busy} style={[styles.go, !ok && styles.goOff]} />
-      </View>
+      )}
       <Done
         visible={!!done}
         summary={done}

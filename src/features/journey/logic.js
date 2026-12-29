@@ -358,6 +358,26 @@ export function cleanPaymentPlan(p) {
   };
 }
 
+// ---- Exit terms and promised stays: cases[] (guide, 29 Dec 2026) -----------
+// Shown as sent, before the documents step. null on older purchases: hidden.
+
+/** cases[].exitTerms → {lockIn, notice, summary, clause}, or null when there is nothing to show. */
+export function cleanExitTerms(t) {
+  if (!t || typeof t !== 'object') {
+    return null;
+  }
+  const out = {lockIn: str(t.lockInLabel), notice: str(t.noticeLabel), summary: str(t.summary), clause: str(t.clause)};
+  return out.lockIn || out.notice || out.summary || out.clause ? out : null;
+}
+
+/** cases[].complimentaryStays → {label, scopeLabel, usable}, or null (none promised). */
+export function cleanPromisedStays(cs) {
+  if (!cs || typeof cs !== 'object' || !str(cs.label)) {
+    return null;
+  }
+  return {label: str(cs.label), scopeLabel: str(cs.scopeLabel), usable: bool(cs.usable)};
+}
+
 /** A plan date (a day at 00:00 UTC) → "17 Jan" / "17 Jan 2027", read in UTC so no time zone moves it a day. */
 export function planDay(iso, now = new Date()) {
   const d = new Date(iso);
@@ -443,6 +463,8 @@ export function cleanCase(c, now = Date.now()) {
     },
     nextPayment,
     paymentPlan: cleanPaymentPlan(c.paymentPlan),
+    exitTerms: cleanExitTerms(c.exitTerms),
+    promisedStays: cleanPromisedStays(c.complimentaryStays),
     payNow: cleanPayNow(c.payNow, now),
     paymentRequest: cleanRequest(c.paymentRequest, now),
     payInApp: cleanPayInApp(c.payInApp),

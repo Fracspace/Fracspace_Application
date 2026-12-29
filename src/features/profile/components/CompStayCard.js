@@ -60,14 +60,20 @@ function Scene() {
   );
 }
 
-/** `label` replaces the "Complimentary stays" kicker (layout props.title). */
-export function CompStayCard({label, onBook}) {
-  return (
+/**
+ * `label` replaces the "Complimentary stays" kicker (layout props.title).
+ * `canBook` false (stay-allowance canRequest false): the server's `message`
+ * replaces the line and the button, and the whole card opens the stays
+ * screen, where the full message and past requests are shown.
+ */
+export function CompStayCard({label, onBook, canBook = true, message}) {
+  const info = !canBook && message;
+  const body = (
     <View style={styles.cmx}>
       <Scene />
       <LinearGradient
-        colors={['rgba(11,16,41,0.85)', 'rgba(11,16,41,0.55)', 'rgba(11,16,41,0)']}
-        locations={[0, 0.42, 0.7]}
+        colors={['rgba(11,16,41,0.92)', 'rgba(11,16,41,0.7)', 'rgba(11,16,41,0)']}
+        locations={[0, 0.5, 0.75]}
         start={{x: 0, y: 0}}
         end={{x: 1, y: 0}}
         style={StyleSheet.absoluteFill}
@@ -75,12 +81,30 @@ export function CompStayCard({label, onBook}) {
       />
       <View style={styles.c}>
         <Text style={styles.k}>{label || 'Complimentary stays'}</Text>
-        <Text style={styles.t}>Stay at the homes{'\n'}you co-own</Text>
-        <PressScale to={0.94} onPress={onBook} accessibilityRole="button" style={styles.btn}>
-          <Text style={styles.bt}>Book stay →</Text>
-        </PressScale>
+        {info ? (
+          <View style={styles.infoBox}>
+            <Text style={styles.msg} numberOfLines={3}>
+              {message}
+            </Text>
+            <Text style={styles.more}>View details →</Text>
+          </View>
+        ) : (
+          <Text style={styles.t}>Stay at the homes{'\n'}you co-own</Text>
+        )}
+        {canBook ? (
+          <PressScale to={0.94} onPress={onBook} accessibilityRole="button" style={styles.btn}>
+            <Text style={styles.bt}>Book stay →</Text>
+          </PressScale>
+        ) : null}
       </View>
     </View>
+  );
+  return canBook ? (
+    body
+  ) : (
+    <PressScale to={0.98} onPress={onBook} accessibilityRole="button" accessibilityLabel={[label || 'Complimentary stays', message].filter(Boolean).join('. ')}>
+      {body}
+    </PressScale>
   );
 }
 
@@ -91,4 +115,7 @@ const styles = StyleSheet.create({
   t: {fontFamily: fonts.bold, fontSize: 14, lineHeight: 18, color: colors.white},
   btn: {height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.ink, justifyContent: 'center'},
   bt: {fontFamily: fonts.extrabold, fontSize: 12.5, color: colors.onInk},
+  infoBox: {maxWidth: 190},
+  msg: {fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15.5, color: colors.text},
+  more: {marginTop: 6, fontFamily: fonts.bold, fontSize: 12, color: colors.periwinkleSoft},
 });

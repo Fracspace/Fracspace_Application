@@ -718,3 +718,21 @@ describe('payment plan (backend, 28 Dec)', () => {
     expect(L.planRowSub({...rows[3], status: 'being_verified'}, now)).toBe('Due 26 Feb 2027');
   });
 });
+
+describe('exit terms and promised stays (backend, 29 Dec)', () => {
+  const L = require('../src/features/journey/logic');
+  test('labels and texts as sent; null or empty hides them', () => {
+    expect(L.cleanExitTerms({lockInMonths: 12, lockInLabel: '1 year', noticeDays: 90, noticeLabel: '90 days', summary: ' S ', clause: 'C'})).toEqual({lockIn: '1 year', notice: '90 days', summary: 'S', clause: 'C'});
+    expect(L.cleanExitTerms(null)).toBeNull();
+    expect(L.cleanExitTerms({lockInMonths: 12})).toBeNull();
+    expect(L.cleanPromisedStays({daysPerYear: 7, scope: 'any', scopeLabel: 'Anywhere', label: '7 days a year', usable: false})).toEqual({label: '7 days a year', scopeLabel: 'Anywhere', usable: false});
+    expect(L.cleanPromisedStays({daysPerYear: 7})).toBeNull();
+    expect(L.cleanPromisedStays(null)).toBeNull();
+  });
+  test('on each case', () => {
+    const c = L.cleanCase({id: 'x', exitTerms: {noticeLabel: '90 days'}, complimentaryStays: {label: '7 days a year', usable: true}});
+    expect(c.exitTerms).toEqual({lockIn: null, notice: '90 days', summary: null, clause: null});
+    expect(c.promisedStays).toEqual({label: '7 days a year', scopeLabel: null, usable: true});
+    expect(L.cleanCase({id: 'y'}).exitTerms).toBeNull();
+  });
+});

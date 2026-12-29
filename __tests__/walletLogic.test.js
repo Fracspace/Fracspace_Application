@@ -245,3 +245,50 @@ describe('isNoWallet (no wallet yet → empty wallet, 28 Dec)', () => {
     expect(isNoWallet(null)).toBe(false);
   });
 });
+
+describe('correct a saved bank account (guide, 29 Dec)', () => {
+  const W = require('../src/features/wallet/logic');
+  const saved = {number: '123456789012', mask: '••9012', bank: 'HDFC', name: 'Asha Rao', ifsc: 'HDFC0001234', primary: false};
+
+  test('the form starts from the saved account; only changes are sent, in the server names', () => {
+    const f = W.accountForm(saved);
+    expect(f).toEqual({bank: 'HDFC', name: 'Asha Rao', number: '123456789012', ifsc: 'HDFC0001234'});
+    expect(W.accountChanges(f, f)).toEqual({});
+    expect(W.accountChanges(f, {...f, number: '123456789013', ifsc: 'hdfc0001235 '})).toEqual({accountNumber: '123456789013', ifscCode: 'HDFC0001235'});
+    expect(W.accountChanges(f, {...f, name: ' Asha  R '})).toEqual({accountHolderName: 'Asha  R'});
+    expect(W.accountForm({...saved, bank: 'Bank account'}).bank).toBe('');
+  });
+
+  test('what to say about withdrawals after saving', () => {
+    expect(W.editResultLines({withdrawalsUpdated: 0, withdrawalsBeingPaid: 0})).toEqual([]);
+    expect(W.editResultLines({withdrawalsUpdated: 1, withdrawalsBeingPaid: 1})).toEqual([
+      'Your pending withdrawal will now be paid to this account.',
+      '1 withdrawal already went to your old account. Our payouts team will check it.',
+    ]);
+    expect(W.editResultLines({withdrawalsUpdated: 2, withdrawalsBeingPaid: 3})).toEqual([
+      'Your 2 pending withdrawals will now be paid to this account.',
+      '3 withdrawals already went to your old account. Our payouts team will check them.',
+    ]);
+  });
+
+  test('errors go back to the form, the code, or a reload', () => {
+    expect(W.editErrorRoute({code: 'invalid_bank_details', body: {field: 'ifscCode'}})).toEqual({to: 'form', field: 'ifsc'});
+    expect(W.editErrorRoute({code: 'account_already_saved'})).toEqual({to: 'form', field: 'number'});
+    expect(W.editErrorRoute({code: 'otp_invalid'})).toEqual({to: 'otp'});
+    expect(W.editErrorRoute({code: 'changed_meanwhile'})).toEqual({to: 'reload'});
+    expect(W.editErrorRoute({code: 'too_many_attempts'})).toEqual({to: 'stay', blocked: true});
+    expect(W.editErrorRoute({status: 0})).toEqual({to: 'stay', blocked: false});
+  });
+});
+
+describe('updateAccount sends the code inside the PUT, no verify call', () => {
+  test('one PUT with accountNumber, the changes and the code', async () => {
+    jest.resetModules();
+    const request = jest.fn(() => Promise.resolve({withdrawalsUpdated: 0}));
+    jest.doMock('@services/http/client', () => ({request}));
+    const {updateAccount} = require('../src/features/wallet/api');
+    await updateAccount({accountNumber: '123456789012', bankDetails: {accountNumber: '123456789013'}, otp: '482913'});
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('PUT', '/users/me/wallet/bank-accounts', {body: {accountNumber: '123456789012', bankDetails: {accountNumber: '123456789013'}, otp: '482913'}, timeout: 15000});
+  });
+});

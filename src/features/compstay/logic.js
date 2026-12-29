@@ -125,3 +125,25 @@ export function stayRequestsOf(data) {
 }
 
 export const canSubmit = ({property, cin, cout, guests}) => !!property && nightsBetween(cin, cout) > 0 && guests >= 1;
+
+// ---- Who sees complimentary stays: GET /users/me/stay-allowance (guide, 29 Dec 2026) ----
+// The server decides (stays promised with a purchase can be at any Fracspace
+// property), not PropertyStatus 100.
+
+const text = v => (typeof v === 'string' && v.trim() ? v.trim() : null);
+export const STAY_WHY = ['owned', 'any'];
+
+/**
+ * The answer's `data` → {show, canRequest, message, properties[{id,
+ * propertyId, name, city, image, why}]}. show false → no card; canRequest
+ * false → the card with the message and no list.
+ */
+export function stayAllowanceOf(d) {
+  const properties = (Array.isArray(d?.properties) ? d.properties : [])
+    .filter(p => p && text(p.propertyId) && text(p.name))
+    .map(p => ({id: text(p.propertyId), propertyId: text(p.propertyId), name: text(p.name), city: text(p.location) || '', image: text(p.image), why: STAY_WHY.includes(p.why) ? p.why : null}))
+    .filter((p, i, all) => all.findIndex(q => q.id === p.id) === i);
+  const show = d?.show === true;
+  const canRequest = show && d?.canRequest === true;
+  return {show, canRequest, message: show && !canRequest ? text(d?.message) : null, properties: canRequest ? properties : []};
+}

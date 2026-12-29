@@ -19,6 +19,7 @@ import {SignInAgain} from '../components/SignInAgain';
 import {Banner, Eyebrow, J, JourneySteps, MoneyCard, PaymentRow} from '../components/parts';
 import {PurchaseCard} from '../components/PurchaseCard';
 import {PLAN_TEXT, PaymentPlanCard} from '../components/PaymentPlan';
+import {ExitTermsCard, PromisedStaysCard} from '../components/Terms';
 
 export const TEXT = {
   confirming: 'We’ll confirm your payment in a few minutes',
@@ -300,6 +301,10 @@ function CaseDetail({c, conf, nav}) {
           <PaymentPlanCard plan={c.paymentPlan} />
         </>
       ) : null}
+
+      {/* Before the documents step (guide, 29 Dec): known before the agreement is made. */}
+      <ExitTermsCard terms={c.exitTerms} />
+      <PromisedStaysCard stays={c.promisedStays} />
 
       {docsFirst ? null : last.documents}
 

@@ -4,7 +4,12 @@
 // (tracker row 23).
 import {trackLead} from '@legacy/index';
 import {request} from '@services/http/client';
-import {stayPayload, stayRequestsOf} from './logic';
+import {stayAllowanceOf, stayPayload, stayRequestsOf} from './logic';
+
+/** Whether to show complimentary stays and where (guide, 29 Dec 2026). → stayAllowanceOf */
+export async function fetchStayAllowance() {
+  return stayAllowanceOf(await request('GET', '/users/me/stay-allowance', {timeout: 10000}));
+}
 
 export async function fetchStayRequests() {
   return stayRequestsOf(await request('GET', '/users/me/stay-requests', {timeout: 10000}));

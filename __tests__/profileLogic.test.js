@@ -1,6 +1,5 @@
 import {
   PHOTO_LIBRARY,
-  compStayProperties,
   docRoute,
   documentsOf,
   initialsOf,
@@ -50,20 +49,6 @@ describe('profile logic', () => {
     expect(docRoute({url: 'x.pdf', label: 'PAN card'})).toEqual({name: 'DisplayDoc', params: {Link: 'x.pdf', screen: 'Doc'}});
     expect(docRoute({url: 'x.png', label: 'PAN card'})).toEqual({name: 'PhotoViewer', params: {images: ['x.png'], index: 0, title: 'PAN card'}});
     expect(docRoute({url: null})).toBeNull();
-  });
-
-  it('comp stays: active holdings of complete properties only (old Dashboard rule)', () => {
-    const owned = [
-      {status: 'active', propertyDetails: {_id: 'a', name: 'Dreamscape', PropertyStatus: 100, location: 'Hyderabad', image: {Image1: 'i'}}},
-      {status: 'active', propertyDetails: {_id: 'b', name: 'Under build', PropertyStatus: '60'}},
-      {status: 'exited', propertyDetails: {_id: 'c', name: 'Gone', PropertyStatus: 100}},
-      {status: 'active', propertyDetails: {_id: 'd', name: 'Hilltop', PropertyStatus: '100'}},
-    ];
-    expect(compStayProperties(owned).map(p => [p.id, p.name, p.city, p.image])).toEqual([
-      ['a', 'Dreamscape', 'Hyderabad', 'i'],
-      ['d', 'Hilltop', '', null],
-    ]);
-    expect(compStayProperties(undefined)).toEqual([]);
   });
 
   it('referral share text uses the backend link when there is one', () => {

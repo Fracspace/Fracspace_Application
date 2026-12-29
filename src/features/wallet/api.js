@@ -4,6 +4,7 @@
 //   GET  /wallet  (old getWalletInfoByEmail)   GET /wallet/transactions
 //   POST /wallet/primary-account {accountNumber}   POST /wallet/withdrawals {amount}
 //   POST /wallet/bank-accounts {bankDetails}
+//   PUT  /wallet/bank-accounts {accountNumber, bankDetails (changes only), otp}  (29 Dec 2026)
 //   POST /otp/phone/send|verify, /otp/email/send|verify (to the account's own phone / email)
 import {request} from '@services/http/client';
 import {isNoWallet, otpChannel, walletInfoOf, walletNoteOf, walletTransactionsOf, withdrawalBody} from './logic';
@@ -91,4 +92,13 @@ export async function verifyAndAddAccount({phone, otp, account}) {
       upiId: '',
     },
   });
+}
+
+/**
+ * Corrects a saved account (guide, 29 Dec 2026). The code goes inside the PUT:
+ * never call /otp/.../verify first, that uses the code up (otp_invalid).
+ * → {bankAccount, bankDetails, bankDetailsList, withdrawalsUpdated, withdrawalsBeingPaid}
+ */
+export function updateAccount({accountNumber, bankDetails, otp}) {
+  return request('PUT', '/users/me/wallet/bank-accounts', {body: {accountNumber, bankDetails, otp}, timeout: TIMEOUT_MS});
 }

@@ -76,11 +76,13 @@ function ComingSoon({title}) {
 const teaser = (type, props, state) => (state === 'coming_soon' ? <ComingSoon title={titleOf(props) || BUILT_IN_TITLE[type]} /> : null);
 
 function CompStaysSection({props, state, onTap}) {
-  const {go} = useProfile();
+  const {go, stays} = useProfile();
   return (
     teaser('compStays', props, state) || (
       <CompStayCard
         label={titleOf(props)}
+        canBook={stays?.canRequest !== false}
+        message={stays?.message}
         onBook={() => {
           onTap?.('book');
           go('Enquire');

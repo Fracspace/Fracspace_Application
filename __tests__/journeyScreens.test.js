@@ -524,10 +524,23 @@ describe('payment plan on My purchase (28 Dec)', () => {
     expect(t.indexOf('YOUR JOURNEY')).toBeLessThan(t.indexOf('YOUR PAYMENT PLAN'));
   });
 
-  test('an older purchase with no plan: no table', async () => {
+  test('an older purchase with no plan: no table, no exit terms, no promised stays', async () => {
     const tree = open('booking');
     await sleep(700);
-    expect(texts(tree)).not.toContain('YOUR PAYMENT PLAN');
+    const t = texts(tree);
+    expect(t).not.toContain('YOUR PAYMENT PLAN');
+    expect(t).not.toContain('EXIT TERMS');
+    expect(t).not.toContain('COMPLIMENTARY STAYS');
+  });
+
+  test('exit terms and promised stays as sent, after the plan and before the documents (29 Dec)', async () => {
+    const tree = open('paying');
+    await sleep(700);
+    const t = texts(tree);
+    expect(t).toContain('EXIT TERMS | Lock-in period | 1 year | Notice | 90 days | You can exit after 1 year, with 90 days’ notice. | You receive the value of your fraction at that time, by selling it or by Fracspace buying it back.');
+    expect(t).toContain('COMPLIMENTARY STAYS | 7 days a year | At any Fracspace property, in India or abroad');
+    expect(t.indexOf('YOUR PAYMENT PLAN')).toBeLessThan(t.indexOf('EXIT TERMS'));
+    expect(t.indexOf('EXIT TERMS')).toBeLessThan(t.indexOf('PAYMENTS'));
   });
 
   test('overdue rows say what is left; the next line is the overdue one', async () => {

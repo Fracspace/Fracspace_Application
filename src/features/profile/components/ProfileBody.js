@@ -22,12 +22,12 @@ export function ProfileBody({value}) {
   const plan = useMemo(() => {
     const account = sections.find(s => s.type === 'account');
     return bodyPlan(sections, {
-      compStays: value.stays.length > 0, // owners with complimentary stays only
+      compStays: !!value.stays?.show, // the server decides (stay-allowance, 29 Dec)
       referral: !!value.referral?.referralCode, // invite code only (Phase 4A)
       // Account whose only listed row is Documents, for a user it draws nothing for.
       account: !account || account.state === 'coming_soon' || rowsFor('account', account.props).some(r => r.kind !== 'documents' || docsRow),
     });
-  }, [sections, value.stays.length, value.referral?.referralCode, docsRow]);
+  }, [sections, value.stays?.show, value.referral?.referralCode, docsRow]);
 
   return (
     <ProfileContext.Provider value={value}>

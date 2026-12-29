@@ -276,6 +276,11 @@ function present(c) {
     ],
     freeCancellationUntil: c.freeCancellationUntil,
     paymentPlan: c.noPlan ? null : mockPlan(c, paid, ver),
+    // Guide example (29 Dec); an older purchase (noPlan) has neither.
+    exitTerms: c.noPlan
+      ? null
+      : {lockInMonths: 12, lockInLabel: '1 year', noticeDays: 90, noticeLabel: '90 days', summary: 'You can exit after 1 year, with 90 days’ notice.', clause: 'You receive the value of your fraction at that time, by selling it or by Fracspace buying it back.'},
+    complimentaryStays: c.noPlan ? null : {daysPerYear: 7, scope: 'any', scopeLabel: 'At any Fracspace property, in India or abroad', label: '7 days a year', usable: c.status === 'completed'},
     paymentRequest: mockRequest(c, balance),
     payInApp: c.app ? mockPayInApp(c, balance, open && !fullyPaid) : undefined,
     documents: mockDocs(c),

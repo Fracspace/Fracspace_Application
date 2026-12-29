@@ -54,22 +54,6 @@ export function docRoute(doc) {
 }
 
 /**
- * Owned properties that can take a complimentary stay. The old Dashboard showed
- * its "Complimentary Stay" card only on an active holding whose property is
- * complete (PropertyStatus 100), and sent the owned item to Enquire.
- */
-export function compStayProperties(ownedProperties) {
-  return (ownedProperties || [])
-    .filter(o => o?.status === 'active' && Number(o?.propertyDetails?.PropertyStatus) === 100 && o?.propertyDetails?.name)
-    .map(o => {
-      const d = o.propertyDetails;
-      return {id: d._id || o.propertyId || o._id || d.name, propertyId: d._id || o.propertyId || null, name: d.name, city: d.location || '', image: d.image?.Image1 || null, raw: o};
-    })
-    // A property bought twice is one place to stay (backend, 28 Dec).
-    .filter((p, i, all) => all.findIndex(q => q.id === p.id) === i);
-}
-
-/**
  * Share text for the invite card: GET /referral/me's shareLinkBase + code (the
  * link the legacy store builds as referralLinkfront), with the wording the old
  * Home's referral share used. No link from the backend → the code alone.

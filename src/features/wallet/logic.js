@@ -335,3 +335,58 @@ export function walletNoteOf(d) {
   const msg = typeof d?.message === 'string' ? d.message.trim() : '';
   return d?.visible === true && msg ? msg : null;
 }
+
+// ---- Correct a saved bank account: PUT /wallet/bank-accounts (guide, 29 Dec 2026) ----
+
+const FORM_TO_SERVER = {bank: 'bankName', name: 'accountHolderName', number: 'accountNumber', ifsc: 'ifscCode'};
+const SERVER_TO_FORM = Object.fromEntries(Object.entries(FORM_TO_SERVER).map(([k, v]) => [v, k]));
+
+/** The edit form's starting values for a saved account (accountsOf item). */
+export const accountForm = acc => ({bank: acc?.bank === 'Bank account' ? '' : acc?.bank || '', name: acc?.name || '', number: acc?.number || '', ifsc: acc?.ifsc || ''});
+
+/** Only what changed, in the server's names ({} = nothing to save). */
+export function accountChanges(before, after) {
+  const out = {};
+  Object.keys(FORM_TO_SERVER).forEach(k => {
+    const a = String(after?.[k] ?? '').trim();
+    const b = String(before?.[k] ?? '').trim();
+    if (a !== b) {
+      out[FORM_TO_SERVER[k]] = k === 'ifsc' ? a.toUpperCase() : a;
+    }
+  });
+  return out;
+}
+
+/** The form field a server `field` (accountNumber, ifscCode …) belongs to. */
+export const formField = field => SERVER_TO_FORM[field] || (FORM_TO_SERVER[field] ? field : null);
+
+export const EDIT_TEXT = {
+  updated: n => (n === 1 ? 'Your pending withdrawal will now be paid to this account.' : `Your ${n} pending withdrawals will now be paid to this account.`),
+  beingPaid: n => `${n} ${n === 1 ? 'withdrawal' : 'withdrawals'} already went to your old account. Our payouts team will check ${n === 1 ? 'it' : 'them'}.`,
+};
+
+/** The PUT's `data` → the lines to show after saving (withdrawals moved / already sent). */
+export function editResultLines(d) {
+  const n = Number(d?.withdrawalsUpdated) || 0;
+  const m = Number(d?.withdrawalsBeingPaid) || 0;
+  return [n > 0 ? EDIT_TEXT.updated(n) : null, m > 0 ? EDIT_TEXT.beingPaid(m) : null].filter(Boolean);
+}
+
+/**
+ * A failed correction → where it goes: {to: 'form', field} (fix the input;
+ * the code isn't used up), {to: 'otp'} (wrong / used code: resend),
+ * {to: 'reload'} (the wallet changed: reload, start again), or {to: 'stay'}.
+ */
+export function editErrorRoute(e) {
+  const code = e?.code;
+  if (code === 'invalid_bank_details' || code === 'account_already_saved') {
+    return {to: 'form', field: formField(e?.body?.field) || (code === 'account_already_saved' ? 'number' : null)};
+  }
+  if (code === 'otp_invalid' || code === 'otp_required') {
+    return {to: 'otp'};
+  }
+  if (['changed_meanwhile', 'account_not_found', 'wallet_not_found', 'account_required', 'nothing_to_change'].includes(code)) {
+    return {to: 'reload'};
+  }
+  return {to: 'stay', blocked: code === 'too_many_attempts'};
+}
