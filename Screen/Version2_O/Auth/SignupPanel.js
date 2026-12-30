@@ -20,7 +20,7 @@ import {
 import { AppContext } from '../../Context/AppContext';
 import { trackSignUp } from '../../utils/analytics';
 import useOtpAutofill, { OTP_LENGTH } from '../../utils/useOtpAutofill';
-import { BackButton, CountryCode, Field, GoldButton, Heading, OtpBoxes, Pane, Swap } from './AuthUI';
+import { BackButton, CountryCode, countryPickerProps, Field, GoldButton, Heading, OtpBoxes, Pane, Swap } from './AuthUI';
 import { alertRequestError, alertSessionNotSaved, formatSeconds, isValidEmail, isValidName, isValidPhone, onlyDigits, phoneMaxLength, saveSession, useCooldown, useSingleFlight } from './authFlow';
 
 /**
@@ -334,17 +334,16 @@ const handleOTPLogin = async () => {
           and re-renders on every keyboard show/hide and panel switch. */}
       {showPicker && (
         <CountryPicker
-          enableModalAvoiding={false}
           disableBackdrop={false}
-          style={{
-            modal: {
+          {...countryPickerProps(
+            {
               borderTopLeftRadius: 20,
               borderTopRightRadius: 20,
               paddingTop: 10,
               maxHeight: '70%',
             },
-            itemsList: { maxHeight: 400 },
-          }}
+            { maxHeight: 400 },
+          )}
           show={showPicker}
           pickerButtonOnPress={(item) => {
             setSelectedCode({

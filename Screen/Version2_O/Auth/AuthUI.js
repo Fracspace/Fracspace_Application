@@ -255,6 +255,38 @@ export function Field({leading, style, onFocus, onBlur, ...input}) {
 }
 
 /** `.cc`: country code at the start of the phone field; opens the picker. */
+/**
+ * Dark-theme props for react-native-country-codes-picker (its defaults are
+ * white). `modal` / `itemsList` are each panel's own sheet size.
+ * Keyboard on iOS: the sheet rises above it (enableModalAvoiding; Android
+ * resizes the window itself), so the list stays visible and scrollable; the
+ * search box gets a Done key and dragging the list closes the keyboard, as
+ * iOS has no back key to put it away. (The library spreads these extra props onto both its
+ * TextInput and its FlatList; each ignores the one it doesn't know.)
+ */
+export function countryPickerProps(modal, itemsList) {
+  return {
+    enableModalAvoiding: true,
+    inputPlaceholderTextColor: colors.muted,
+    keyboardAppearance: 'dark',
+    returnKeyType: 'done',
+    keyboardDismissMode: 'on-drag',
+    style: {
+      backdrop: {backgroundColor: 'rgba(0,0,0,0.6)'},
+      modal: {backgroundColor: colors.card, ...modal},
+      modalInner: {backgroundColor: colors.card},
+      itemsList,
+      textInput: {backgroundColor: colors.whiteA(0.06), color: colors.white, fontFamily: fonts.regular},
+      line: {backgroundColor: colors.border},
+      countryButtonStyles: {backgroundColor: colors.whiteA(0.05)},
+      flag: {color: colors.white},
+      dialCode: {color: colors.gold, fontFamily: fonts.semibold},
+      countryName: {color: colors.cream, fontFamily: fonts.regular},
+      searchMessageText: {color: colors.muted},
+    },
+  };
+}
+
 export function CountryCode({flag, code, onPress}) {
   return (
     <Pressable onPress={onPress} hitSlop={8} style={styles.cc} accessibilityRole="button" accessibilityLabel="Country code">

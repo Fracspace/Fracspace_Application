@@ -18,7 +18,9 @@ function SheetBackground({style}) {
 }
 
 function Backdrop(props) {
-  return <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} pressBehavior="close" />;
+  // pressBehavior comes from Sheet (none while it can't be dismissed); it was
+  // overridden here, so a tap above any sheet always closed it.
+  return <BottomSheetBackdrop pressBehavior="close" {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.6} />;
 }
 
 const common = {

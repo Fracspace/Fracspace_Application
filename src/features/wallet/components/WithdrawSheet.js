@@ -378,7 +378,8 @@ export const WithdrawSheet = forwardRef(function WithdrawSheet({phone, balance, 
     <Sheet
       ref={ref}
       onDismiss={reset}
-      dismissible={!busy}
+      // After the OTP the confirm step has only two ways out: confirm, or choose another account.
+      dismissible={!busy && step !== 'confirm'}
       // The account list scrolls; elsewhere the content can drag the sheet.
       contentPanning={step !== 'account'}
       onOpen={() => {

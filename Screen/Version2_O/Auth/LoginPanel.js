@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppContext } from '../../Context/AppContext'
 import { trackLogin } from '../../utils/analytics';
 import useOtpAutofill, { OTP_LENGTH } from '../../utils/useOtpAutofill';
-import { BackButton, CountryCode, Field, GoldButton, Heading, OtpBoxes, Pane, Swap } from './AuthUI';
+import { BackButton, CountryCode, countryPickerProps, Field, GoldButton, Heading, OtpBoxes, Pane, Swap } from './AuthUI';
 import { alertRequestError, alertSessionNotSaved, formatSeconds, isValidEmail, isValidPhone, onlyDigits, phoneMaxLength, saveSession, useCooldown, useSingleFlight } from './authFlow';
 
 /**
@@ -321,13 +321,7 @@ const handleLoginSuccess = async (resData, fallbackPhone) => {
             setShowPicker(false);
           }}
           onBackdropPress={() => setShowPicker(false)}
-          style={{
-            modal: { height: 400 },
-            countryName: { color: '#000000' },
-            dialCode: { color: '#000000' },
-            flag: { color: '#000000' },
-            textInput: { color: '#000000' }
-          }}
+          {...countryPickerProps({ height: 400 })}
         />
       )}
     </>
