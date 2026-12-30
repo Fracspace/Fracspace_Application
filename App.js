@@ -39,6 +39,8 @@ import { noteLinkOpen, setLaunchBlock } from './src/services/launch';
 // OTA updates: Stallion on both platforms.
 import * as Stallion from 'react-native-stallion';
 import { LaunchUpdate } from './src/services/ota/LaunchUpdate';
+import { IS_STAGING } from './src/services/env';
+import { StagingBadge } from './src/services/env/StagingBadge';
 
 // Splash video on launch. false = skip it and open the app straight away
 // (the native launch screen still shows while JS loads).
@@ -436,6 +438,14 @@ const App = () => {
       tryNavigate(res?.data || {}, 'onAppOpenAttribution');
     });
 
+    // Staging: no AppsFlyer, so test installs and events stay out of the live numbers.
+    if (IS_STAGING) {
+      return () => {
+        deepLinkUnsub?.();
+        installUnsub?.();
+        attributionUnsub?.();
+      };
+    }
     // Template for the short share links (src/services/share).
     setUpShareLinks();
     appsFlyer.initSdk(
@@ -686,7 +696,8 @@ const App = () => {
         onUpdate={handleUpdatePress}
       />
       {/* OTA: an update found at launch is downloaded and applied now (src/services/ota). Last, so it covers everything. */}
-      <LaunchUpdate />
+      {IS_STAGING ? null : <LaunchUpdate />}
+      <StagingBadge />
     </>
   );
 };
@@ -708,4 +719,5 @@ const styles = StyleSheet.create({
   },
 });
 
-export default Stallion.withStallion(App);
+// No OTA in the staging app: a live update would put the live code in it.
+export default IS_STAGING ? App : Stallion.withStallion(App);

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Staging app only: keep test activity out of the live Facebook, Firebase and AppsFlyer numbers. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Its fixed name belongs to the live app; two apps can't share it on one phone. -->
+        <provider android:name="com.facebook.FacebookContentProvider" tools:node="remove" />
+        <meta-data android:name="com.facebook.sdk.AutoLogAppEventsEnabled" android:value="false" tools:replace="android:value" />
+        <meta-data android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled" android:value="false" tools:replace="android:value" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" tools:replace="android:value" />
+        <meta-data android:name="firebase_inapp_messaging_auto_data_collection_enabled" android:value="false" tools:replace="android:value" />
+    </application>
+</manifest>

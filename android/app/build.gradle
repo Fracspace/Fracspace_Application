@@ -86,6 +86,8 @@ android {
     namespace "com.fracspace"
     defaultConfig {
         applicationId "com.fracspace"
+        buildConfigField "boolean", "STAGING", "false"
+        manifestPlaceholders += [linkHost: "fracspace.onelink.me"]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // 2.3.0: merged iOS + Android app on React Native 0.81 (was 74 / 2.2.3).
@@ -135,6 +137,22 @@ android {
                 unstrippedNativeLibsDir file("build/intermediates/merged_native_libs/release/out/lib")
             }
         }
+        // Staging app for the backend team and testers: installs next to the live
+        // app, talks to staged.fracspace.com, new UI on, no OTA. Never goes to
+        // Play. See docs/STAGING-APP.md.
+        staging {
+            initWith release
+            applicationIdSuffix ".staging"
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+            buildConfigField "boolean", "STAGING", "true"
+            // Live share links must keep opening the live app.
+            manifestPlaceholders = [linkHost: "staging.invalid"]
+            firebaseCrashlytics {
+                nativeSymbolUploadEnabled false
+                mappingFileUploadEnabled false
+            }
+        }
     }
     packagingOptions {
        pickFirst 'lib/x86/libc++_shared.so'
@@ -145,6 +163,14 @@ android {
        pickFirst 'lib/armeabi-v7a/libc++_shared.so'
      }
   
+}
+
+// The staging app reports the version the redesign ships as, so rules the server
+// applies by app version behave as they will for the store release.
+androidComponents {
+    onVariants(selector().withBuildType("staging")) { variant ->
+        variant.outputs.each { it.versionName.set("2.4.0") }
+    }
 }
 
 dependencies {

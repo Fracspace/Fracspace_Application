@@ -23,6 +23,8 @@ class MainApplication : Application(), ReactApplication {
 
         // OTA bundles from Stallion (same as iOS); falls back to the bundled JS.
         override fun getJSBundleFile(): String? {
+            // The staging app only ever runs the JS it was built with.
+            if (BuildConfig.STAGING) return "assets://index.android.bundle"
             return Stallion.getJSBundleFile(applicationContext, "assets://index.android.bundle")
         }
 

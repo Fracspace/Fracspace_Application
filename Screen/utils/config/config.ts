@@ -1,4 +1,6 @@
-export const baseURL = 'https://apitest.fracspace.com/api/';
+import { API_ORIGIN } from '../../../src/services/env';
+
+export const baseURL = `${API_ORIGIN}/api/`;
 export const endpoints = {
   LOGIN: 'login',
   VERIFY_OTP:'',

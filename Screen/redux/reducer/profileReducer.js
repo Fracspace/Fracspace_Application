@@ -5,6 +5,7 @@ import api from "../../utils/config/api";
 import { endpoints } from "../../utils/config/config";
 import { identifyUser, trackLead } from '../../utils/analytics';
 import messaging from '@react-native-firebase/messaging';
+import { API_ORIGIN, IS_STAGING } from '../../../src/services/env';
 
 const initialState = {
   user: null,
@@ -14,6 +15,8 @@ const initialState = {
 };
 
 const handleUserType = async (userType) => {
+  // The 'owners' topic carries real pushes to real owners.
+  if (IS_STAGING) return;
   if(userType) {
     await messaging().subscribeToTopic('owners');
   }else {
@@ -72,7 +75,7 @@ export const AltairaInterest = createAsyncThunk(
       };
 
       // Same endpoint and fields as UploadEnquiry / endpoints.INTERESTAPI
-      const res = await axios.post(`https://apitest.fracspace.com/api/users/altairaEnquiryForm`,
+      const res = await axios.post(`${API_ORIGIN}/api/users/altairaEnquiryForm`,
   data,
         {
           headers: {

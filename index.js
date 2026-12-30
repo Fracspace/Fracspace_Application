@@ -15,6 +15,7 @@ import crashlytics from '@react-native-firebase/crashlytics';
 
 import App from './App';
 import { name as appName } from './app.json';
+import { IS_STAGING } from './src/services/env';
 
 // Background message handler
 messaging().setBackgroundMessageHandler(async (remoteMessage) => {
@@ -23,8 +24,8 @@ messaging().setBackgroundMessageHandler(async (remoteMessage) => {
 
 // Crashlytics: calling it here installs its JS error handler at launch, so
 // errors before login (or before the profile loads) are reported too.
-// Collection is on in release builds only.
-crashlytics().setCrashlyticsCollectionEnabled(!__DEV__).catch(() => {});
+// Collection is on in release builds only (not in the staging app).
+crashlytics().setCrashlyticsCollectionEnabled(!__DEV__ && !IS_STAGING).catch(() => {});
 
 // Register the app
 AppRegistry.registerComponent(appName, () => App)

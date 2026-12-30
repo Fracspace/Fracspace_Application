@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../../utils/config/api';
 import { endpoints } from '../../utils/config/config';
 import axios from "axios";
+import { API_ORIGIN } from '../../../src/services/env';
 
 export interface authDataType {
   message: string | null;
@@ -44,7 +45,7 @@ export const registerUser = createAsyncThunk(
   async (payload, { rejectWithValue }) => {
     try {
       const { data } = await axios.post(
-        'https://apitest.fracspace.com/api/users/userRegisterationWithoutPassword',
+        `${API_ORIGIN}/api/users/userRegisterationWithoutPassword`,
         payload,
         {
           headers: {

@@ -3,6 +3,7 @@ import axios from 'axios';
 import {createSlice} from '@reduxjs/toolkit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { endpoints } from '../../utils/config/config';
+import { API_ORIGIN } from '../../../src/services/env';
 
 const initialState = {
   newUpdates: [],
@@ -28,7 +29,7 @@ export const fetchNewUpdates = createAsyncThunk(
       const token = rawToken?.replace(/^['"]+|['"]+$/g, "");
     try {
       const {data} = await axios.get(
-        'https://apitest.fracspace.com/api/users/getNewUpdates',
+        `${API_ORIGIN}/api/users/getNewUpdates`,
         {
           headers: {
             'content-type': 'application/json',
@@ -53,7 +54,7 @@ export const profileDetailsById = createAsyncThunk(
       const rawToken = storedToken;
       const token = rawToken?.replace(/^['"]+|['"]+$/g, "");
 
-    const res = await axios.get(`https://apitest.fracspace.com/api/users/getPropertyById/${id}`,
+    const res = await axios.get(`${API_ORIGIN}/api/users/getPropertyById/${id}`,
   {
     headers: {
       "content-type": "application/json",
@@ -78,7 +79,7 @@ export const upComingProjectApi = createAsyncThunk(
       const token = rawToken?.replace(/^['"]+|['"]+$/g, "");
     try {
       const {data} = await axios.get(
-        'https://apitest.fracspace.com/api/v1/interiorConstruction/getUpcomingProjects',
+        `${API_ORIGIN}/api/v1/interiorConstruction/getUpcomingProjects`,
         {
           headers: {
             'content-type': 'application/json',
@@ -103,7 +104,7 @@ export const nearByStaysApi = createAsyncThunk(
       //   email: email, // no need for JSON.stringify
       // };
       const response = await axios.post(
-        'https://apitest.fracspace.com/api/v1/travel/elasticHotelSearch',
+        `${API_ORIGIN}/api/v1/travel/elasticHotelSearch`,
         {},
         {
           headers: {
@@ -129,7 +130,7 @@ export const labelProperty = createAsyncThunk(
       const token = rawToken?.replace(/^['"]+|['"]+$/g, "");
     try {
       const {data} = await axios.get(
-        'https://apitest.fracspace.com/api/v1/altaira/getAllProperties',
+        `${API_ORIGIN}/api/v1/altaira/getAllProperties`,
         {
           headers: {
             'content-type': 'application/json',   
@@ -153,7 +154,7 @@ export const refrerLink = createAsyncThunk(
       const token = rawToken?.replace(/^['"]+|['"]+$/g, "");
     try {
       const {data} = await axios.get(
-        'https://apitest.fracspace.com/api/referral/me',
+        `${API_ORIGIN}/api/referral/me`,
         {
           headers: {
             'content-type': 'application/json',
@@ -175,7 +176,7 @@ export const altairaPropertyPromo = createAsyncThunk("altairaPropertyPromo",
       const storedToken = await AsyncStorage.getItem("mytoken");
       const rawToken = storedToken;
       const token = rawToken?.replace(/^['"]+|['"]+$/g, "");
-    const res = await axios.get(`https://apitest.fracspace.com/api/altaira/promo`,
+    const res = await axios.get(`${API_ORIGIN}/api/altaira/promo`,
   {
     headers: {
       "content-type": "application/json",
@@ -215,7 +216,7 @@ export const paymentReview = createAsyncThunk(
         termsAndConditions
       };
       const response = await axios.post(
-        'https://apitest.fracspace.com/api/users/reviewData',
+        `${API_ORIGIN}/api/users/reviewData`,
         payload,
         {
           headers: {

@@ -6,6 +6,7 @@ import auth from '@react-native-firebase/auth';
 import {firebase} from '@react-native-firebase/database';
 import api from './config/api';
 import {AppContext} from '../Context/AppContext';
+import {IS_STAGING} from '../../src/services/env';
 import {
   actionName,
   canRetry,
@@ -89,6 +90,10 @@ async function firebaseToken() {
 
 /** Called once the profile is loaded. Safe to call again with the same user. */
 export async function startPresence(userId) {
+  // DB_URL is the live dashboard's database: testers must not show up in it.
+  if (IS_STAGING) {
+    return;
+  }
   if (!userId || (userId === uid && (statusRef || starting))) {
     return;
   }

@@ -46,7 +46,7 @@
           <category android:name="android.intent.category.DEFAULT" />
           <category android:name="android.intent.category.BROWSABLE" />
           <data android:scheme="https"
-                android:host="fracspace.onelink.me" />
+                android:host="${linkHost}" />
         </intent-filter>
 
         <!-- App links (fracspace://purchase, …), as iOS registers in Info.plist. -->

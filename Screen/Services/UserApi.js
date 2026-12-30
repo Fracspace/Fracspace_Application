@@ -2,6 +2,7 @@ import axios from 'axios';
 import { Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import { trackLead } from '../utils/analytics';
+import { API_ORIGIN } from '../../src/services/env';
 
 // Analytics: an enquiry/interest form that the server accepted (2xx, not
 // success:false) is logged as a Firebase "generate_lead" with its type.
@@ -13,7 +14,7 @@ const withLead = (leadType, request) => async (...args) => {
   return res;
 };
 export const Registration = async payload => {
-  return await axios.post('https://apitest.fracspace.com/api/users/userRegisterationWithoutPassword', payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/userRegisterationWithoutPassword`, payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -21,7 +22,7 @@ export const Registration = async payload => {
   });
 };
 export const Login = async payload => {
-    return await axios.post('https://apitest.fracspace.com/api/users/login', payload,{
+    return await axios.post(`${API_ORIGIN}/api/users/login`, payload,{
       headers: {
         'content-type': 'application/json',
         'x-api-key': 'Fracspace@2024'
@@ -30,7 +31,7 @@ export const Login = async payload => {
 };
 
 export const forgotPassword = async payload => {
-  return await axios.put('https://apitest.fracspace.com/api/users/forgotpassword', payload,{
+  return await axios.put(`${API_ORIGIN}/api/users/forgotpassword`, payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -39,7 +40,7 @@ export const forgotPassword = async payload => {
 };
 
 export const EnquireDetails = async payload => {
-  return await axios.post('https://apitest.fracspace.com/api/users/enquiry', payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/enquiry`, payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -48,7 +49,7 @@ export const EnquireDetails = async payload => {
 };
 
 export const ProfileDetails = async (payload,token) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/profile', payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/profile`, payload,{
     headers: {
       'content-type': 'application/json',
       'Authorization': `Bearer ${token}`,
@@ -58,7 +59,7 @@ export const ProfileDetails = async (payload,token) => {
 };
 
 export const PropertyDetails = async () => {
-  return await axios.get('https://apitest.fracspace.com/api/users/getPropertyDetails',{
+  return await axios.get(`${API_ORIGIN}/api/users/getPropertyDetails`,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -67,7 +68,7 @@ export const PropertyDetails = async () => {
 };
 
 export const PropertyDetailsById = async (propId) => {
-  return await axios.get(`https://apitest.fracspace.com/api/users/getPropertyById/${propId}`,{
+  return await axios.get(`${API_ORIGIN}/api/users/getPropertyById/${propId}`,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -76,7 +77,7 @@ export const PropertyDetailsById = async (propId) => {
 };
 
 export const LikeData = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/interestedProperties',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/interestedProperties`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -85,7 +86,7 @@ export const LikeData = async (payload) => {
 };
 
 export const Like = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/addLike',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/addLike`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -94,7 +95,7 @@ export const Like = async (payload) => {
 };
 
 export const DisLike = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/removeLike',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/removeLike`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -103,7 +104,7 @@ export const DisLike = async (payload) => {
 };
 
 const siteVisitRequest = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/site-visit',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/site-visit`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -113,7 +114,7 @@ const siteVisitRequest = async (payload) => {
 export const SiteVisit = withLead('site_visit', siteVisitRequest);
 
 export const ProfilePic = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/uploadProfilePic',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/uploadProfilePic`,payload,{
     headers: {
       'content-type': 'multipart/form-data',
       'x-api-key': 'Fracspace@2024'
@@ -123,7 +124,7 @@ export const ProfilePic = async (payload) => {
 };
 
 export const ProfileVerification = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/verification',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/verification`,payload,{
     headers: {
       'content-type': 'multipart/form-data',
       'x-api-key': 'Fracspace@2024'
@@ -132,7 +133,7 @@ export const ProfileVerification = async (payload) => {
 };
 
 export const Verification = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/verification1',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/verification1`,payload,{
     headers: {
       'content-type': 'multipart/form-data',
       'x-api-key': 'Fracspace@2024'
@@ -141,7 +142,7 @@ export const Verification = async (payload) => {
 };
 
 export const UserChat = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/saveChatHistory',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/saveChatHistory`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -150,7 +151,7 @@ export const UserChat = async (payload) => {
 };
 
 export const ChatHistory = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/getSavedChatHistory',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/getSavedChatHistory`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -159,7 +160,7 @@ export const ChatHistory = async (payload) => {
 };
 
 export const PropertyBook = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/reviewData',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/reviewData`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -168,7 +169,7 @@ export const PropertyBook = async (payload) => {
 };
 
 export const SiteVisitHistory = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/getSiteVisitDetails',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/getSiteVisitDetails`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -178,7 +179,7 @@ export const SiteVisitHistory = async (payload) => {
 
 export const DeleteAccount = async (payload) => {
   console.log(payload);
-  return await axios.post('https://apitest.fracspace.com/api/users/deleteUserByEmail',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/deleteUserByEmail`,payload,{
     headers: {
     'x-api-key': 'Fracspace@2024', 
     'Content-Type': 'application/json', 
@@ -188,7 +189,7 @@ export const DeleteAccount = async (payload) => {
 };
 
 export const SendOTP = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/sendOTP',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/sendOTP`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -197,7 +198,7 @@ export const SendOTP = async (payload) => {
 };
 
 export const VerifyOTP = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/verifyOTP',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/verifyOTP`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -207,7 +208,7 @@ export const VerifyOTP = async (payload) => {
 };
 
 export const NewUpdate = async () => {
-  return await axios.get('https://apitest.fracspace.com/api/users/getNewUpdates',{
+  return await axios.get(`${API_ORIGIN}/api/users/getNewUpdates`,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -216,7 +217,7 @@ export const NewUpdate = async () => {
 };
 
 export const LoginWithPhone = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/loginWithPhoneNumber',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/loginWithPhoneNumber`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -227,7 +228,7 @@ export const LoginWithPhone = async (payload) => {
 
 export const LoginWithEmail = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/sendLoginOTPToUserEmail',
+    `${API_ORIGIN}/api/users/sendLoginOTPToUserEmail`,
     payload,
     {
       headers: {
@@ -241,7 +242,7 @@ export const LoginWithEmail = async payload => {
 
 
 export const LoginOTPVerification = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/loginOTPverificationWithPhoneNumber',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/loginOTPverificationWithPhoneNumber`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -252,7 +253,7 @@ export const LoginOTPVerification = async (payload) => {
 };
 
 export const LoginOTPVerificationEamil = async payload => {
-  return await axios.post('https://apitest.fracspace.com/api/users/verifyLoginOTPSentToUserEmail',payload,
+  return await axios.post(`${API_ORIGIN}/api/users/verifyLoginOTPSentToUserEmail`,payload,
     {
       headers: {
         'content-type': 'application/json',
@@ -263,7 +264,7 @@ export const LoginOTPVerificationEamil = async payload => {
 };
 
 export const RentalData = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/getRentalDataBasedOnPropertyId',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/getRentalDataBasedOnPropertyId`,payload,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -274,7 +275,7 @@ export const RentalData = async (payload) => {
 
 export const PaymentUPI = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/sendPaymentLinkToUser',
+    `${API_ORIGIN}/api/users/sendPaymentLinkToUser`,
     payload,
     {
       headers: {
@@ -288,7 +289,7 @@ export const PaymentUPI = async payload => {
 
 export const SendConfirmationOTP = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/sendConfirmationOTPToFractionalOwner',
+    `${API_ORIGIN}/api/users/sendConfirmationOTPToFractionalOwner`,
     payload,
     {
       headers: {
@@ -301,7 +302,7 @@ export const SendConfirmationOTP = async payload => {
 
 export const SendConfirmationOTPEmail = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/sendConfirmationOTPToFractionalOwnerEmail',
+    `${API_ORIGIN}/api/users/sendConfirmationOTPToFractionalOwnerEmail`,
     payload,
     {
       headers: {
@@ -316,7 +317,7 @@ export const SendConfirmationOTPEmail = async payload => {
 
 export const VerifyOtpAndStoreMessage = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/verifyOtpAndStoreMessageInExcustomerRecord',
+    `${API_ORIGIN}/api/users/verifyOtpAndStoreMessageInExcustomerRecord`,
     payload,
     {
       headers: {
@@ -328,7 +329,7 @@ export const VerifyOtpAndStoreMessage = async payload => {
 };
 export const VerifyOtpAndStoreMessageEmail = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/verifyConfirmationOTPSentToFractionalOwnerEmail',
+    `${API_ORIGIN}/api/users/verifyConfirmationOTPSentToFractionalOwnerEmail`,
     payload,
     {
       headers: {
@@ -342,7 +343,7 @@ export const VerifyOtpAndStoreMessageEmail = async payload => {
 
 export const GetBookingDetails = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/getFractionBookingDetails',
+    `${API_ORIGIN}/api/users/getFractionBookingDetails`,
     payload,
     {
       headers: {
@@ -355,7 +356,7 @@ export const GetBookingDetails = async payload => {
 
 export const VerificationScreenshorts = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/uploadPaymentReceipt',
+    `${API_ORIGIN}/api/users/uploadPaymentReceipt`,
     payload,
     {
       headers: {
@@ -368,7 +369,7 @@ export const VerificationScreenshorts = async payload => {
 
 export const GetBookingAmountDate = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/autofillBookingAmountData',
+    `${API_ORIGIN}/api/users/autofillBookingAmountData`,
     payload,
     {
       headers: {
@@ -380,7 +381,7 @@ export const GetBookingAmountDate = async payload => {
 };
 const stayBookingRequest = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/bookYourFreeStays',
+    `${API_ORIGIN}/api/users/bookYourFreeStays`,
     payload,
     {
       headers: {
@@ -393,7 +394,7 @@ const stayBookingRequest = async payload => {
 
 
 export const GetAllCustomer = async () => {
-  return await axios.get('https://apitest.fracspace.com/api/users/getAllUserDetails',{
+  return await axios.get(`${API_ORIGIN}/api/users/getAllUserDetails`,{
     headers: {
       'content-type': 'application/json',
       'x-api-key': 'Fracspace@2024'
@@ -407,7 +408,7 @@ export const StayBooking = withLead('stay_booking_request', stayBookingRequest);
 
 export const PopularDestination = async () => {
   return await axios.get(
-    'https://apitest.fracspace.com/api/v1/travel/allListedHotelDetails',
+    `${API_ORIGIN}/api/v1/travel/allListedHotelDetails`,
     {
       headers: {
         'content-type': 'application/json',
@@ -421,7 +422,7 @@ export const PopularDestination = async () => {
 
 export const CallRecord = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/trackPhoneCallRecordsViaApplication',
+    `${API_ORIGIN}/api/users/trackPhoneCallRecordsViaApplication`,
     payload,
     {
       headers: {
@@ -434,7 +435,7 @@ export const CallRecord = async payload => {
 };
 export const CallRecordBuyAndRent = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/expo/bscallEventTracking',
+    `${API_ORIGIN}/api/expo/bscallEventTracking`,
     payload,
     {
       headers: {
@@ -447,7 +448,7 @@ export const CallRecordBuyAndRent = async payload => {
 };
 export const InteriorForm = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/interiorConstruction/submitInterior',
+    `${API_ORIGIN}/api/v1/interiorConstruction/submitInterior`,
     payload,
     {
       headers: {
@@ -461,7 +462,7 @@ export const InteriorForm = async payload => {
 
 const constructionFormRequest = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/interiorConstruction/submitConstruction',
+    `${API_ORIGIN}/api/v1/interiorConstruction/submitConstruction`,
     payload,
     {
       headers: {
@@ -476,7 +477,7 @@ export const ConstructionForm = withLead('interior_construction', constructionFo
 
 export const PropertyMetaDataApi = async () => {
   return await axios.get(
-    'https://apitest.fracspace.com/api/expo/fetchPropertyMetadata',
+    `${API_ORIGIN}/api/expo/fetchPropertyMetadata`,
     {
       headers: {
         'content-type': 'application/json',
@@ -488,7 +489,7 @@ export const PropertyMetaDataApi = async () => {
 
 export const ChangePropertySoldOutStatus = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/expo/changePropertySoldOutStatus',
+    `${API_ORIGIN}/api/expo/changePropertySoldOutStatus`,
     payload,
     {
       headers: {
@@ -502,7 +503,7 @@ export const ChangePropertySoldOutStatus = async payload => {
 
 export const SearchFSHotelContent = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/travel/getHotelContentHotelId',
+    `${API_ORIGIN}/api/v1/travel/getHotelContentHotelId`,
     payload,
     {
       headers: {
@@ -516,7 +517,7 @@ export const SearchFSHotelContent = async payload => {
 
 export const PaymentPayU = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/payments/initiatePayment',
+    `${API_ORIGIN}/api/v1/payments/initiatePayment`,
     payload,
     {
       headers: {
@@ -531,7 +532,7 @@ export const PaymentPayU = async payload => {
 
 export const PayUPaymentVerify = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/payments/verifyPayment',
+    `${API_ORIGIN}/api/v1/payments/verifyPayment`,
     payload,
     {
       headers: {
@@ -546,7 +547,7 @@ export const PayUPaymentVerify = async payload => {
 
 export const HotelBookingFSStore  = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/travel/storeViaHotelBookingData',
+    `${API_ORIGIN}/api/v1/travel/storeViaHotelBookingData`,
     payload,
     {
       headers: {
@@ -560,7 +561,7 @@ export const HotelBookingFSStore  = async payload => {
 
 export const HotelCancleBooking  = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/travel/cancleBooking',
+    `${API_ORIGIN}/api/v1/travel/cancleBooking`,
     payload,
     {
       headers: {
@@ -575,7 +576,7 @@ export const HotelCancleBooking  = async payload => {
 
 export const GetAllCancellationsByEmail = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/travel/getAllCancellationsByEmail',
+    `${API_ORIGIN}/api/v1/travel/getAllCancellationsByEmail`,
     payload,
     {
       headers: {
@@ -589,7 +590,7 @@ export const GetAllCancellationsByEmail = async payload => {
 
 export const GetAllBookingByEmail = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/travel/getViaHotelBookingData',
+    `${API_ORIGIN}/api/v1/travel/getViaHotelBookingData`,
     payload,
     {
       headers: {
@@ -603,7 +604,7 @@ export const GetAllBookingByEmail = async payload => {
 
 const getBookingFSHotelRequest = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/travel/enquiryForHotelBooking_app',
+    `${API_ORIGIN}/api/v1/travel/enquiryForHotelBooking_app`,
     payload,
     {
       headers: {
@@ -617,7 +618,7 @@ const getBookingFSHotelRequest = async payload => {
 export const GetBookingFSHotel = withLead('stay_enquiry', getBookingFSHotelRequest);
 export const CoOwnerBookingverification = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/bookFraction',
+    `${API_ORIGIN}/api/users/bookFraction`,
     payload,
     {
       headers: {
@@ -630,7 +631,7 @@ export const CoOwnerBookingverification = async payload => {
 };
 export const GetBookingCancleedCoOwned = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/cancelFractionBooking',
+    `${API_ORIGIN}/api/users/cancelFractionBooking`,
     payload,
     {
       headers: {
@@ -643,7 +644,7 @@ export const GetBookingCancleedCoOwned = async payload => {
 };
 export const ExpoVisitor = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/expo/postVisitorDetails',
+    `${API_ORIGIN}/api/expo/postVisitorDetails`,
     payload,
     {
       headers: {
@@ -657,7 +658,7 @@ export const ExpoVisitor = async payload => {
 
 export const ExpoExhibitor = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/expo/uploadExhibitorDetails',
+    `${API_ORIGIN}/api/expo/uploadExhibitorDetails`,
     payload,
     {
       headers: {
@@ -670,7 +671,7 @@ export const ExpoExhibitor = async payload => {
 };
 
 export const ReviewData = async (payload) => {
-  return await axios.post('https://apitest.fracspace.com/api/users/videoUploader',payload,{
+  return await axios.post(`${API_ORIGIN}/api/users/videoUploader`,payload,{
     headers: {
       'content-type': 'multipart/form-data',
       'x-api-key': 'Fracspace@2024'
@@ -680,7 +681,7 @@ export const ReviewData = async (payload) => {
 };
 export const GetReviewData = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/getUploadedVideos',
+    `${API_ORIGIN}/api/users/getUploadedVideos`,
     payload,
     {
       headers: {
@@ -694,7 +695,7 @@ export const GetReviewData = async payload => {
 
 export const DreamscapeHotels = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/travel/elasticHotelSearch',
+    `${API_ORIGIN}/api/v1/travel/elasticHotelSearch`,
     payload,
     {
       headers: {
@@ -707,7 +708,7 @@ export const DreamscapeHotels = async payload => {
 };
 export const UserFeedback = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/submitFeedbackForm',
+    `${API_ORIGIN}/api/users/submitFeedbackForm`,
     payload,
     {
       headers: {
@@ -720,7 +721,7 @@ export const UserFeedback = async payload => {
 };
 export const UpComingHotels = async () => {
   return await axios.get (
-      'https://apitest.fracspace.com/api/v1/interiorConstruction/getUpcomingProjects',
+      `${API_ORIGIN}/api/v1/interiorConstruction/getUpcomingProjects`,
       {
           headers:{
               'Content-Type' : 'application/json',
@@ -732,7 +733,7 @@ export const UpComingHotels = async () => {
 
 export const GetAllNotification = async payload => {
   return await axios.post(
-      'https://apitest.fracspace.com/api/v1/notifications/showAllNotificationsEnhanced',
+      `${API_ORIGIN}/api/v1/notifications/showAllNotificationsEnhanced`,
       payload,
       {
           headers: {
@@ -745,7 +746,7 @@ export const GetAllNotification = async payload => {
 
 export const MonitorNotification = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/v1/notifications/monitorNotifications',
+        `${API_ORIGIN}/api/v1/notifications/monitorNotifications`,
         payload,
         {
             headers:{
@@ -758,7 +759,7 @@ export const MonitorNotification = async payload => {
 
 export const DeleteNotification = async payload => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/notifications/deleteNotification',
+    `${API_ORIGIN}/api/v1/notifications/deleteNotification`,
     payload,
     {
       headers: {
@@ -771,7 +772,7 @@ export const DeleteNotification = async payload => {
 
 export const TransferProperty = async payload => {
   return await axios.post(
-      'https://apitest.fracspace.com/api/users/transferPropertyInvestment',
+      `${API_ORIGIN}/api/users/transferPropertyInvestment`,
       payload,
       {
           headers:{
@@ -784,7 +785,7 @@ export const TransferProperty = async payload => {
 
 export const TransferPropertyOTP = async payload => {
   return await axios.post(
-      'https://apitest.fracspace.com/api/users/sendOtpForTransferProcessVerification',
+      `${API_ORIGIN}/api/users/sendOtpForTransferProcessVerification`,
       payload,
       {
           headers:{
@@ -796,7 +797,7 @@ export const TransferPropertyOTP = async payload => {
 };
 export const TransferPropertyOTPVerify = async payload => {
   return await axios.post(
-      'https://apitest.fracspace.com/api/users/verifyConfirmationOTPForTransferProcess',
+      `${API_ORIGIN}/api/users/verifyConfirmationOTPForTransferProcess`,
       payload,
       {
           headers:{
@@ -809,7 +810,7 @@ export const TransferPropertyOTPVerify = async payload => {
 
 export const GetWalletInfo = async payload => {
     return await axios.post (
-        'https://apitest.fracspace.com/api/users/getWalletInfoByEmail',
+        `${API_ORIGIN}/api/users/getWalletInfoByEmail`,
         payload,
         {
             headers: {
@@ -823,7 +824,7 @@ export const GetWalletInfo = async payload => {
 
 export const UploadBankData = async payload => {
     return await axios.post (
-        'https://apitest.fracspace.com/api/users/uploadBankDeatailsToWallet',
+        `${API_ORIGIN}/api/users/uploadBankDeatailsToWallet`,
         payload,
         {
             headers: {
@@ -837,7 +838,7 @@ export const UploadBankData = async payload => {
 
 export const SendOtpForVerification = async payload => {
     return await axios.post (
-        'https://apitest.fracspace.com/api/users/sendOtpForTransferProcessVerification',
+        `${API_ORIGIN}/api/users/sendOtpForTransferProcessVerification`,
         payload,
         {
             headers: {
@@ -851,7 +852,7 @@ export const SendOtpForVerification = async payload => {
 
 export const VerifyOtp = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/verifyConfirmationOTPForTransferProcess',
+        `${API_ORIGIN}/api/users/verifyConfirmationOTPForTransferProcess`,
         payload,
         {
             headers: {
@@ -865,7 +866,7 @@ export const VerifyOtp = async payload => {
 
 export const RequestForWithdrawal = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/requestForBalanceWithdrawal',
+        `${API_ORIGIN}/api/users/requestForBalanceWithdrawal`,
         payload,
         {
             headers: {
@@ -879,7 +880,7 @@ export const RequestForWithdrawal = async payload => {
 
 export const GetWalletTransaction = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/getWalletTransactions',
+        `${API_ORIGIN}/api/users/getWalletTransactions`,
         payload,
         {
             headers : {
@@ -895,7 +896,7 @@ export const GetWalletTransaction = async payload => {
 
 export const GetRegistration = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/userRegisterationWithoutPassword',
+        `${API_ORIGIN}/api/users/userRegisterationWithoutPassword`,
         payload,
         {
             headers: {
@@ -908,7 +909,7 @@ export const GetRegistration = async payload => {
 
 export const GetLogin = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/loginWithPhoneNumber',
+        `${API_ORIGIN}/api/users/loginWithPhoneNumber`,
         payload,
         {
             headers: {
@@ -921,7 +922,7 @@ export const GetLogin = async payload => {
 
 export const GetOtpForLoginWithNumber = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/loginOTPverificationWithPhoneNumber',
+        `${API_ORIGIN}/api/users/loginOTPverificationWithPhoneNumber`,
         payload,
         {
             headers : {
@@ -934,7 +935,7 @@ export const GetOtpForLoginWithNumber = async payload => {
 
 export const OtpLoginWithEmail = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/sendLoginOTPToUserEmail',
+        `${API_ORIGIN}/api/users/sendLoginOTPToUserEmail`,
         payload,
         {
             headers: {
@@ -947,7 +948,7 @@ export const OtpLoginWithEmail = async payload => {
 
 export const verifyOtpLogin = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/verifyLoginOTPSentToUserEmail',
+        `${API_ORIGIN}/api/users/verifyLoginOTPSentToUserEmail`,
         payload,
         {
             headers : {
@@ -960,7 +961,7 @@ export const verifyOtpLogin = async payload => {
 //package
 export const HandlePackage = async () => {
   return await axios.get (
-      'https://apitest.fracspace.com/api/users/getAllPackages',
+      `${API_ORIGIN}/api/users/getAllPackages`,
       {
           headers:{
               'Content-Type' : 'application/json',
@@ -972,7 +973,7 @@ export const HandlePackage = async () => {
 
 const handleEnquiryPackageRequest = async (payload,PackagId )=> {
     return await axios.post(
-        `https://apitest.fracspace.com/api/users/packages/${PackagId}/bookingEnquiry`,
+        `${API_ORIGIN}/api/users/packages/${PackagId}/bookingEnquiry`,
         payload,
         {
             headers : {
@@ -988,7 +989,7 @@ export const handleEnquiryPackage = withLead('package_enquiry', handleEnquiryPac
 
 export const GetLabelsProp = async () => {
     return await axios.get(
-        'https://apitest.fracspace.com/api/v1/altaira/getAllProperties',
+        `${API_ORIGIN}/api/v1/altaira/getAllProperties`,
         {
             headers: {
                 'Content-Type' : 'application/json',
@@ -1000,7 +1001,7 @@ export const GetLabelsProp = async () => {
 
 export const AltairaExp = async () => {
     return await axios.get(
-        'https://apitest.fracspace.com/api/altaira/promo',
+        `${API_ORIGIN}/api/altaira/promo`,
         {
             headers: {
                 'Content-Type' : 'application/json',
@@ -1012,8 +1013,8 @@ export const AltairaExp = async () => {
 
 const uploadEnquiryRequest = async (payload) => {
     return await axios.post(
-        //'https://apitest.fracspace.com/api/users/altaira/enquireform',
-        'https://apitest.fracspace.com/api/users/altairaEnquiryForm',
+        //`${API_ORIGIN}/api/users/altaira/enquireform`,
+        `${API_ORIGIN}/api/users/altairaEnquiryForm`,
         payload,
         {
             headers: {
@@ -1027,7 +1028,7 @@ export const UploadEnquiry = withLead('altaira_property_enquiry', uploadEnquiryR
 
 export const GetCarousel = async () => {
     return await axios.get(
-        'https://apitest.fracspace.com/api/altaira/promo/ui/getCarouselUi',
+        `${API_ORIGIN}/api/altaira/promo/ui/getCarouselUi`,
         {
             headers: {
                 'Content-Type' : 'application/json',
@@ -1039,7 +1040,7 @@ export const GetCarousel = async () => {
 
 export const SetPrimaryAccount = async payload => {
     return await axios.post(
-        'https://apitest.fracspace.com/api/users/setPrimaryBankAccount',
+        `${API_ORIGIN}/api/users/setPrimaryBankAccount`,
         payload,
         {
             headers: {
@@ -1053,7 +1054,7 @@ export const SetPrimaryAccount = async payload => {
 
 export const GetBankLogo = async () => {
     return await axios.get(
-        'https://apitest.fracspace.com/api/v1/bankLogos/getBankDetails',
+        `${API_ORIGIN}/api/v1/bankLogos/getBankDetails`,
         {
             headers: {
                 'Content-Type' : 'application/json',
@@ -1065,7 +1066,7 @@ export const GetBankLogo = async () => {
 
 export const SendOtpForVerificationToEmail = async payload => {
     return await axios.post (
-        'https://apitest.fracspace.com/api/users/sendConfirmationOTPToFractionalOwnerEmail',
+        `${API_ORIGIN}/api/users/sendConfirmationOTPToFractionalOwnerEmail`,
         payload,
         {
             headers: {
@@ -1079,7 +1080,7 @@ export const SendOtpForVerificationToEmail = async payload => {
 
 export const VerifyOtpForVerificationToEmail = async payload => {
     return await axios.post (
-        'https://apitest.fracspace.com/api/users/verifyConfirmationOTPSentToFractionalOwnerEmail',
+        `${API_ORIGIN}/api/users/verifyConfirmationOTPSentToFractionalOwnerEmail`,
         payload,
         {
             headers: {
@@ -1093,7 +1094,7 @@ export const VerifyOtpForVerificationToEmail = async payload => {
 
 export const GetFeedbackFormForExit = async() => {
   return await axios.get(
-    'https://apitest.fracspace.com/api/users/getFeedbackFormForExitRequest',
+    `${API_ORIGIN}/api/users/getFeedbackFormForExitRequest`,
     {
       headers: {
         'Content-Type': 'application/json',
@@ -1106,7 +1107,7 @@ export const GetFeedbackFormForExit = async() => {
 
 export const SubmitFeedbackForm = async (payload) => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/submitFeedbackFormForExitRequest',
+    `${API_ORIGIN}/api/users/submitFeedbackFormForExitRequest`,
     payload,
     {
       headers: {
@@ -1120,7 +1121,7 @@ export const SubmitFeedbackForm = async (payload) => {
 
 export const updateFCMToken = async (payload) => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/users/updateFCMToken',
+    `${API_ORIGIN}/api/users/updateFCMToken`,
     payload,
     {
       headers: {
@@ -1137,7 +1138,7 @@ export const updateFCMToken = async (payload) => {
 
 export const createAgreement = async(payload) => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/escapeInvestment/createAgreement',
+    `${API_ORIGIN}/api/v1/escapeInvestment/createAgreement`,
     payload,
     {
       headers: {
@@ -1151,7 +1152,7 @@ export const createAgreement = async(payload) => {
 
 export const initiatePaymentForEscape = async(payload) => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/escapeInvestment/initiatePayment',
+    `${API_ORIGIN}/api/v1/escapeInvestment/initiatePayment`,
     payload,
     {
       headers: {
@@ -1166,7 +1167,7 @@ export const initiatePaymentForEscape = async(payload) => {
 
 export const verifyPaymentForEscape = async(payload) => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/escapeInvestment/verifyPayment',
+    `${API_ORIGIN}/api/v1/escapeInvestment/verifyPayment`,
     payload,
     {
       headers: {
@@ -1181,7 +1182,7 @@ export const verifyPaymentForEscape = async(payload) => {
 
 export const InvestmentDetailsForEscape = async (userId) => {
   return await axios.get(
-    `https://apitest.fracspace.com/api/v1/escapeInvestment/showUserInvestmentDetails?userId=${userId}`,
+    `${API_ORIGIN}/api/v1/escapeInvestment/showUserInvestmentDetails?userId=${userId}`,
     {
       headers: {
         'Content-Type': 'application/json',
@@ -1194,7 +1195,7 @@ export const InvestmentDetailsForEscape = async (userId) => {
 
 export const GetInvestmentDetails = async () => {
   return await axios.get(
-    'https://apitest.fracspace.com/api/v1/escapeInvestment/getInvestmentPlan',
+    `${API_ORIGIN}/api/v1/escapeInvestment/getInvestmentPlan`,
     {
       headers: {
         'Content-Type': 'application/json',
@@ -1207,7 +1208,7 @@ export const GetInvestmentDetails = async () => {
 
 const enquiryForCreditUsageRequest = async(payload) => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/escapeInvestment/enquiryForCreditUsage',
+    `${API_ORIGIN}/api/v1/escapeInvestment/enquiryForCreditUsage`,
     payload,
     {
       headers: {
@@ -1223,7 +1224,7 @@ export const EnquiryForCreditUsage = withLead('membership_credit_enquiry', enqui
 
 export const UpdateBankForMembers = async(payload) => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/escapeInvestment/updateInvesterBankDetails',
+    `${API_ORIGIN}/api/v1/escapeInvestment/updateInvesterBankDetails`,
     payload,
     {
       headers: {
@@ -1237,7 +1238,7 @@ export const UpdateBankForMembers = async(payload) => {
 
 export const GetInternationalProperties = async(payload) => {
   return await axios.post(
-    'https://apitest.fracspace.com/api/v1/travel/elasticHotelSearchForGlobalHotelData',
+    `${API_ORIGIN}/api/v1/travel/elasticHotelSearchForGlobalHotelData`,
     payload,
     {
       headers: {
@@ -1252,7 +1253,7 @@ export const GetInternationalProperties = async(payload) => {
  *  Concert / Live Music  (contract 1.2)                              *
  * ------------------------------------------------------------------ */
 
-const CONCERT_BASE = 'https://apitest.fracspace.com/api/v1/concerts';
+const CONCERT_BASE = `${API_ORIGIN}/api/v1/concerts`;
 
 /** Headers the concert endpoints use for visibility rules and rollouts. */
 const concertHeaders = async ({ token } = {}) => {

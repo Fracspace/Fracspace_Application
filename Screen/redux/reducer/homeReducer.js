@@ -1,5 +1,6 @@
 import {createSlice, createAsyncThunk} from '@reduxjs/toolkit';
 import axios from 'axios';
+import { API_ORIGIN } from '../../../src/services/env';
 
 const initialState = {
   userName: '',
@@ -54,7 +55,7 @@ export const fetchProperties = createAsyncThunk(
   async (_, {rejectWithValue}) => {
     try {
       const {data} = await axios.get(
-        'https://apitest.fracspace.com/api/users/getPropertyDetails',
+        `${API_ORIGIN}/api/users/getPropertyDetails`,
         {
           headers: {
             'content-type': 'application/json',
@@ -75,7 +76,7 @@ export const fetchPopularHotels = createAsyncThunk(
   async (_, {rejectWithValue}) => {
     try {
       const {data} = await axios.get(
-        'https://apitest.fracspace.com/api/v1/travel/allListedHotelDetails',
+        `${API_ORIGIN}/api/v1/travel/allListedHotelDetails`,
         {
           headers: {
             'content-type': 'application/json',
@@ -99,7 +100,7 @@ export const fetchAllNotifications = createAsyncThunk(
       };
 
       const response = await axios.post(
-        'https://apitest.fracspace.com/api/v1/notifications/showAllNotificationsEnhanced',
+        `${API_ORIGIN}/api/v1/notifications/showAllNotificationsEnhanced`,
         email,
         {
           headers: {
@@ -128,7 +129,7 @@ export const sendPaymentUPI = createAsyncThunk(
         phoneNumber: phoneNumber,
       });
       const {data} = await axios.post(
-        'https://apitest.fracspace.com/api/users/sendPaymentLinkToUser',
+        `${API_ORIGIN}/api/users/sendPaymentLinkToUser`,
         payload,
         {
           headers: {
@@ -150,7 +151,7 @@ export const getPackages = createAsyncThunk(
   async (_, {rejectWithValue}) => {
     try {
       const {data} = await axios.get(
-        'https://apitest.fracspace.com/api/users/getAllPackages',
+        `${API_ORIGIN}/api/users/getAllPackages`,
         {
           headers: {
             'content-type': 'application/json',

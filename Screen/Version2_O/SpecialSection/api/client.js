@@ -5,10 +5,11 @@ import axios from 'axios';
 import {Platform} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DeviceInfo from 'react-native-device-info';
+import { API_ORIGIN } from '../../../../src/services/env';
 
-// apitest for debug and release builds (for now). The key is the same one
+// The server is chosen in src/services/env. The key is the same one
 // UserApi.js sends on every call; moving it off the app is a parked login issue.
-export const API_BASE = 'https://apitest.fracspace.com/api/v1';
+export const API_BASE = `${API_ORIGIN}/api/v1`;
 const API_KEY = 'Fracspace@2024';
 
 /**
