@@ -49,6 +49,15 @@
                 android:host="fracspace.onelink.me" />
         </intent-filter>
 
+        <!-- App links (fracspace://purchase, …), as iOS registers in Info.plist. -->
+        <intent-filter>
+          <action android:name="android.intent.action.VIEW" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <category android:name="android.intent.category.BROWSABLE" />
+          <data android:scheme="fracspace" />
+          <data android:scheme="fsapp" />
+        </intent-filter>
+
       </activity>
         
 <meta-data
