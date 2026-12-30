@@ -5,7 +5,10 @@
 
 // The property logic imports titleCase through @features/home's index, which
 // also loads the Home screen; give it the pure helper only.
-jest.mock('../src/features/home', () => ({titleCase: jest.requireActual('../src/features/home/logic').titleCase}));
+jest.mock('../src/features/home', () => {
+  const {titleCase, BRANDS, brandOf} = jest.requireActual('../src/features/home/logic');
+  return {titleCase, BRANDS, brandOf};
+});
 
 import {cleanPress, cleanStories, durationLabel, findProperty, listIn, propertyTarget, resolveAction, unreadOf} from '../src/features/home/logic';
 import {isNotPublished} from '../src/sdui/notPublished';

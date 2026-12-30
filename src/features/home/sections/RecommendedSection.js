@@ -10,6 +10,7 @@ import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import {useNavigation} from '@react-navigation/native';
 import {Icon, PressScale, Reveal, Text, colors, fonts, ls, spacing, useOverlay} from '@ui';
 import {SectionHead} from '../components/SectionHead';
+import {BrandTag} from '../components/BrandTag';
 import {ComingSoon} from '../components/ComingSoon';
 import {useHomeNav, useProperties, useSaved} from '../hooks';
 import {propertyTarget, recommendedOf} from '../logic';
@@ -82,12 +83,27 @@ function CoverCard({card, k, n, pos, drag, onPress, saved}) {
     }
     return {opacity: 0.45 * Math.min(1, Math.abs(d))};
   });
+  // The brand tag sticks out above the card, so it fades with the side cards itself.
+  const tagFade = useAnimatedStyle(() => {
+    let d = (((k - pos.value) % n) + n) % n;
+    if (d > n / 2) {
+      d -= n;
+    }
+    return {opacity: 1 - 0.45 * Math.min(1, Math.abs(d))};
+  });
   return (
     <Animated.View style={[styles.cc, a]}>
-      <Pressable style={styles.flex} onPress={() => onPress(k)} accessibilityRole="button" accessibilityLabel={card.name}>
-        <CardBody card={card} saved={saved} />
-      </Pressable>
-      <Animated.View style={[styles.dim, dim]} pointerEvents="none" />
+      <View style={styles.clip}>
+        <Pressable style={styles.flex} onPress={() => onPress(k)} accessibilityRole="button" accessibilityLabel={card.brand ? `${card.name}, ${card.brand}` : card.name}>
+          <CardBody card={card} saved={saved} />
+        </Pressable>
+        <Animated.View style={[styles.dim, dim]} pointerEvents="none" />
+      </View>
+      {card.brand ? (
+        <Animated.View style={[styles.tag, tagFade]} pointerEvents="none">
+          <BrandTag brand={card.brand} />
+        </Animated.View>
+      ) : null}
     </Animated.View>
   );
 }
@@ -225,16 +241,15 @@ export function RecommendedSection({props, state, onTap}) {
 const styles = StyleSheet.create({
   flex: {flex: 1, minWidth: 0},
   pad: {paddingHorizontal: spacing.gutter},
-  car: {height: 392, overflow: 'hidden'},
+  car: {height: 404, overflow: 'hidden'}, // 12 more than the board's card row: room for the brand tag above the cards
   cc: {
     position: 'absolute',
     left: '50%',
-    top: 6,
+    top: 18,
     width: CARD_W,
     height: CARD_H,
     marginLeft: -CARD_W / 2,
     borderRadius: 28,
-    overflow: 'hidden',
     backgroundColor: '#19191C',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
@@ -243,6 +258,8 @@ const styles = StyleSheet.create({
     shadowRadius: 25,
     shadowOffset: {width: 0, height: 24},
   },
+  clip: {flex: 1, borderRadius: 27, overflow: 'hidden'},
+  tag: {position: 'absolute', right: 34, top: -11, zIndex: 5}, // `.pqt`
   dim: {...StyleSheet.absoluteFillObject, backgroundColor: '#000'},
   pqi: {flex: 1, minHeight: 0, overflow: 'hidden'},
   img: {width: '100%', height: '100%'},

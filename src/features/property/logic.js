@@ -3,7 +3,7 @@
 // getPropertyById item. Money the backend doesn't send is left empty so the
 // screen hides it (product rule), never filled in from another figure.
 import {groupIN, inrOrText, isNumeric} from '@utils/money';
-import {titleCase} from '@features/home';
+import {BRANDS, brandOf, titleCase} from '@features/home';
 
 const str = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 
@@ -61,6 +61,7 @@ export function toListingCard(p) {
     area: str(p?.area),
     type: titleCase(str(p?.P_Type)),
     soldOut: left === 0,
+    brand: brandOf(p),
     raw: p,
   };
 }
@@ -103,18 +104,38 @@ const keyOf = (p, field) => titleCase(str(p?.[field]).split(',')[0]).toLowerCase
  * left come first, sold-out ones after (the old screen's two blocks), each in
  * the backend's `num` order.
  */
-export function listingOf(list, {region = 'dom', query = '', types = [], cities = []} = {}) {
+/** ListingV2B's brand chips: All, then Dreamscape / Fracspace when the region has both (one alone filters nothing). */
+export function brandChips(list) {
+  const n = {dreamscape: 0, fracspace: 0};
+  (Array.isArray(list) ? list : []).forEach(p => {
+    const b = brandOf(p);
+    if (b) {
+      n[b] += 1;
+    }
+  });
+  if (!n.dreamscape || !n.fracspace) {
+    return [];
+  }
+  return [{key: 'all', label: 'All'}, ...Object.keys(BRANDS).map(k => ({key: k, label: BRANDS[k], count: n[k]}))];
+}
+
+export function listingOf(list, {region = 'dom', query = '', types = [], cities = [], brand = null} = {}) {
   const t = new Set(types);
   const c = new Set(cities);
   const rows = (Array.isArray(list) ? list : []).filter(
-    p => p && regionOf(p) === region && matchesQuery(p, query) && (!t.size || t.has(keyOf(p, 'P_Type'))) && (!c.size || c.has(keyOf(p, 'city'))),
+    p =>
+      p &&
+      regionOf(p) === region &&
+      (!brand || brandOf(p) === brand) &&
+      matchesQuery(p, query) && (!t.size || t.has(keyOf(p, 'P_Type'))) && (!c.size || c.has(keyOf(p, 'city'))),
   );
   const order = p => (Number.isFinite(Number(p.num)) ? Number(p.num) : Infinity);
   const byNum = (a, b) => order(a) - order(b);
   return [...rows.filter(p => !isSoldOut(p)).sort(byNum), ...rows.filter(isSoldOut).sort(byNum)].map(toListingCard);
 }
 
-export const listTitle = (region, filtered) => (filtered ? 'Filtered properties' : region === 'global' ? 'Around the world' : 'Across India');
+export const listTitle = (region, filtered, brand = null) =>
+  filtered ? 'Filtered properties' : BRANDS[brand] ? `${BRANDS[brand]} properties` : region === 'global' ? 'Around the world' : 'Across India';
 
 // ---- property detail
 

@@ -10,7 +10,7 @@ import {useSelector} from 'react-redux';
 import {BackIcon, Button, IconButton, Pill, PressScale, Screen, SegmentedTabs, Sheet, Text, colors, fonts, radii, spacing} from '@ui';
 import {useProperties, useSaved} from '@features/home';
 import {ListingCard} from '../components/ListingCard';
-import {facets, listTitle, listingOf, regionOf} from '../logic';
+import {brandChips, facets, listTitle, listingOf, regionOf} from '../logic';
 
 const REGIONS = [
   {key: 'dom', label: 'Domestic'},
@@ -70,6 +70,22 @@ function ToggleButton({on, onPress, label, Glyph, badge}) {
   );
 }
 
+/** `.fc` brand chip with its `.fdot`: periwinkle for Fracspace, white (black when on) for Dreamscape. */
+function BrandChips({chips, value, onChange}) {
+  if (!chips.length) {
+    return null;
+  }
+  return (
+    <View style={styles.bchips}>
+      {chips.map(c => {
+        const on = (value || 'all') === c.key;
+        const dot = c.key === 'all' ? null : <View style={[styles.fdot, c.key === 'dreamscape' && (on ? styles.fdotDsOn : styles.fdotDs)]} />;
+        return <Pill key={c.key} label={c.label} left={dot} selected={on} onPress={() => onChange(c.key === 'all' ? null : c.key)} />;
+      })}
+    </View>
+  );
+}
+
 function FilterGroup({title, options, selected, onToggle}) {
   if (options.length < 2) {
     return null;
@@ -96,6 +112,7 @@ export function ListingScreen() {
   const [query, setQuery] = useState('');
   const [types, setTypes] = useState([]);
   const [cities, setCities] = useState([]);
+  const [brand, setBrand] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const input = useRef(null);
   const sheet = useRef(null);
@@ -108,7 +125,9 @@ export function ListingScreen() {
   const inRegion = useMemo(() => forSale.filter(p => regionOf(p) === region), [forSale, region]);
   const typeOpts = useMemo(() => facets(inRegion, 'P_Type'), [inRegion]);
   const cityOpts = useMemo(() => facets(inRegion, 'city'), [inRegion]);
-  const cards = useMemo(() => listingOf(forSale, {region, query, types, cities}), [forSale, region, query, types, cities]);
+  const chips = useMemo(() => brandChips(inRegion), [inRegion]);
+  const pick = chips.length ? brand : null;
+  const cards = useMemo(() => listingOf(forSale, {region, query, types, cities, brand: pick}), [forSale, region, query, types, cities, pick]);
   const filtered = !!query.trim() || types.length > 0 || cities.length > 0;
   const filterCount = types.length + cities.length;
 
@@ -126,6 +145,7 @@ export function ListingScreen() {
 
   const changeRegion = r => {
     setRegion(r);
+    setBrand(null);
     setTypes([]);
     setCities([]);
   };
@@ -176,9 +196,10 @@ export function ListingScreen() {
       <View style={styles.tabs}>
         <SegmentedTabs options={REGIONS} value={region} onChange={changeRegion} />
       </View>
+      <BrandChips chips={chips} value={pick} onChange={setBrand} />
       <View style={styles.titleRow}>
         <Text style={styles.h2} accessibilityRole="header">
-          {listTitle(region, filtered)}
+          {listTitle(region, filtered, pick)}
         </Text>
         <Text style={styles.count}>
           {cards.length} {cards.length === 1 ? 'property' : 'properties'}
@@ -273,5 +294,9 @@ const styles = StyleSheet.create({
   emptyText: {fontFamily: fonts.regular, fontSize: 12.5, color: colors.label, marginTop: 6, textAlign: 'center'},
   fg: {marginTop: 18, gap: 10},
   fchips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  bchips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 14},
+  fdot: {width: 7, height: 7, borderRadius: 4, backgroundColor: colors.periwinkle},
+  fdotDs: {backgroundColor: '#F5F5F7'},
+  fdotDsOn: {backgroundColor: '#111113'},
   sheetBtns: {flexDirection: 'row', gap: 10, marginTop: 24},
 });

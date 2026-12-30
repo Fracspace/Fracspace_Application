@@ -66,6 +66,13 @@ export function fracsLeftLabel(n) {
   return n === 1 ? 'Only 1 frac left!' : `Only ${n} fracs left!`;
 }
 
+/** Which portfolio a property belongs to, from getPropertyDetails `group.segment` (backend, 30 Dec). */
+export const BRANDS = {dreamscape: 'Dreamscape', fracspace: 'Fracspace'};
+export const brandOf = p => {
+  const k = String(p?.group?.segment ?? '').toLowerCase();
+  return BRANDS[k] ? k : null;
+};
+
 /** getPropertyDetails item → the Recommended card. Money is hidden when the backend has no figure. */
 export function toPropertyCard(p) {
   const price = priceLabel(p?.FC_Price);
@@ -77,6 +84,7 @@ export function toPropertyCard(p) {
     image: p?.image?.Image1 || null,
     meta: price ? `${price} / frac` : '',
     leftLabel: fracsLeftLabel(n),
+    brand: brandOf(p),
     raw: p,
   };
 }
