@@ -294,6 +294,82 @@ export function cleanDocuments(d) {
   };
 }
 
+// ---- Signing the agreement online (guide "One purchase", 4.4) ---------------
+
+export const SIGN_STATUSES = ['not_yet', 'your_turn', 'signed_by_you', 'signed', 'paused'];
+
+// The backend's card texts (4.4), by status. `tone`: the label's colour.
+export const SIGN_TEXT = {
+  eyebrow: 'SIGN YOUR AGREEMENT',
+  not_yet: {label: 'Being signed', title: 'Fracspace signs first', text: 'We’ll tell you when it’s your turn.', tone: 'blue'},
+  your_turn: {
+    label: 'Your turn',
+    title: 'Your agreement is ready to sign',
+    text: 'Keep your Aadhaar number with you, and the phone linked to it. It takes about 3 minutes.',
+    button: 'Read and sign',
+    tone: 'blue',
+  },
+  signed_by_you: {label: 'Signed by you', title: 'Thank you, you’ve signed', text: 'We’ll add the finished agreement here once it is complete.', tone: 'green'},
+  signed: {label: 'Signed', title: 'Your agreement is signed', text: 'Fracspace will send you the signed copy with your ownership documents.', tone: 'green'},
+  paused: {label: 'On hold', title: 'Signing is on hold', text: 'Our team is looking at it. You don’t need to do anything now.', tone: 'amber'},
+  confirming: 'We’re confirming your signature',
+  slow: 'If you’ve just signed, this can take a few minutes to update.',
+  again: 'Open again',
+};
+
+/**
+ * GET /onboarding/me/signing data → [{id, caseId, caseNo, title, status,
+ * signedAt, url, expiresAt}], newest first as sent. A status the app doesn't
+ * know is dropped (no card); `url` only on your_turn, and only https.
+ */
+export function cleanSignings(d) {
+  return (Array.isArray(d?.signings) ? d.signings : [])
+    .filter(x => x && str(x.id) && str(x.caseId) && SIGN_STATUSES.includes(x.status))
+    .map(x => {
+      const url = x.status === 'your_turn' ? httpsUrl(x.url) : null;
+      return {
+        id: str(x.id),
+        caseId: str(x.caseId),
+        caseNo: str(x.caseNo),
+        title: str(x.title),
+        status: x.status,
+        signedAt: time(x.signedAt),
+        url,
+        expiresAt: x.status === 'your_turn' ? time(x.expiresAt) : null,
+      };
+    });
+}
+
+/** The first (newest) signing of this purchase, or null. */
+export const signingFor = (list, caseId) => (caseId && (list || []).find(x => x.caseId === caseId)) || null;
+
+/**
+ * What the signing card shows: {status, label, title, text, button, tone},
+ * or null for no card.
+ * - your_turn past expiresAt: the paused text, no button (the server changes
+ *   the status itself a little later).
+ * - signed, once documents.signing is signed: no card (the signed copy is in
+ *   the documents).
+ * - `slow`: still your_turn 30 s after the page closed: say it can take a
+ *   few minutes and offer to open it again. Never "failed", never "sign again".
+ */
+export function signCard(sig, {docsSigning, slow = false, now = Date.now()} = {}) {
+  if (!sig || !SIGN_TEXT[sig.status]) {
+    return null;
+  }
+  if (sig.status === 'signed' && docsSigning === 'signed') {
+    return null;
+  }
+  if (sig.status === 'your_turn') {
+    const expired = sig.expiresAt != null && Date.parse(sig.expiresAt) <= now;
+    if (expired || !sig.url) {
+      return {...SIGN_TEXT.paused, status: 'paused'};
+    }
+    return slow ? {...SIGN_TEXT.your_turn, status: 'your_turn', text: SIGN_TEXT.slow, button: SIGN_TEXT.again} : {...SIGN_TEXT.your_turn, status: 'your_turn'};
+  }
+  return {...SIGN_TEXT[sig.status], status: sig.status};
+}
+
 export const OWNERSHIP_STATES = ['locked', 'waiting', 'added'];
 
 /** cases[].ownership → {state, fractions, addedAt, holdingId, test}, or null. */
@@ -720,7 +796,7 @@ export function paymentSub(p) {
 // ---- Push ---------------------------------------------------------------------
 
 // Backend purchase pushes carry {type, caseId, caseNo, link, url}, no deep_link_value.
-export const JOURNEY_PUSH_TYPES = ['onboarding_payment_request', 'onboarding_payment_reminder', 'onboarding_payment_received', 'onboarding_documents_ready', 'onboarding_ownership_added'];
+export const JOURNEY_PUSH_TYPES = ['onboarding_payment_request', 'onboarding_payment_reminder', 'onboarding_payment_received', 'onboarding_agreement_to_sign', 'onboarding_documents_ready', 'onboarding_ownership_added'];
 export const isJourneyPush = data => JOURNEY_PUSH_TYPES.includes(data?.type);
 
 /** A purchase push → the deep link keys App.js routes (my_purchase + case id). */

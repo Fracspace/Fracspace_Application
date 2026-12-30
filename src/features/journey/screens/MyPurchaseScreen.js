@@ -13,13 +13,16 @@ import {useSession} from '@hooks/useSession';
 import {useRefreshProfile} from '@hooks/useRefreshProfile';
 import {refreshPortfolio} from '@features/portfolio';
 import {useJourney, clearConfirm, confirmDocuments, confirmState, refreshJourney} from '../store';
-import {caseActions, dayLabel, dayTimeLabel, dealLine, documentError, dueLabel, kycTodo as hasKycTodo, money, sessionGone} from '../logic';
+import {caseActions, dayLabel, dayTimeLabel, dealLine, documentError, dueLabel, kycTodo as hasKycTodo, money, sessionGone, signCard, signingFor} from '../logic';
+import {markSlow, refreshSignings, useSignings} from '../signing';
 import {DocumentsCard, OwnershipCard} from '../components/Documents';
 import {SignInAgain} from '../components/SignInAgain';
 import {Banner, Eyebrow, J, JourneySteps, MoneyCard, PaymentRow} from '../components/parts';
 import {PurchaseCard} from '../components/PurchaseCard';
 import {PLAN_TEXT, PaymentPlanCard} from '../components/PaymentPlan';
 import {ExitTermsCard, PromisedStaysCard} from '../components/Terms';
+import {SignCard} from '../components/SignCard';
+import {SignSheet} from '../components/SignSheet';
 
 export const TEXT = {
   confirming: 'We’ll confirm your payment in a few minutes',
@@ -39,6 +42,9 @@ export const TEXT = {
 };
 
 const POLL_MS = 60 * 1000;
+// After the signing page closes: read every 3 s, for up to 30 s (4.4).
+export const SIGN_POLL_MS = 3000;
+export const SIGN_WAIT_MS = 30 * 1000;
 
 export function MyPurchaseScreen({route}) {
   const nav = useNavigation();
@@ -118,7 +124,7 @@ export function MyPurchaseScreen({route}) {
         </View>
       );
     }
-    return <CaseDetail c={c} conf={conf} nav={nav} />;
+    return <CaseDetail c={c} conf={conf} nav={nav} owner={j.owner} />;
   };
 
   return (
@@ -208,11 +214,100 @@ function useLastSteps(c, nav) {
   };
 }
 
-function CaseDetail({c, conf, nav}) {
+/**
+ * The agreement to sign online (4.4): this purchase's newest signing, its
+ * card, and the page. Before opening, the signings are read again and that
+ * url is used. After the page closes (however it closes), they are read
+ * every SIGN_POLL_MS until the status moves, for up to SIGN_WAIT_MS; still
+ * your_turn then: the card says it can take a few minutes (the server may
+ * learn of the signature up to ~20 min later). Never "failed".
+ */
+function useSigning(c, owner) {
+  const {list, slow} = useSignings(owner);
+  const sig = signingFor(list, c.id);
+  const caseId = c.id;
+  const [sheet, setSheet] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const timer = useRef(null);
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+      clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  // The status moved on: the "few minutes" note is done with.
+  const sigId = sig?.id;
+  const moved = !!sig && sig.status !== 'your_turn';
+  useEffect(() => {
+    if (moved && slow[sigId]) {
+      markSlow(sigId, false);
+    }
+  }, [moved, sigId, slow]);
+
+  const open = async () => {
+    if (opening) {
+      return;
+    }
+    setOpening(true);
+    const fresh = signingFor(await refreshSignings(owner), caseId);
+    if (!alive.current) {
+      return;
+    }
+    setOpening(false);
+    if (signCard(fresh)?.button) {
+      setSheet({id: fresh.id, caseId, url: fresh.url});
+    }
+  };
+
+  const onClose = () => {
+    const id = sheet?.id;
+    setSheet(null);
+    if (!id) {
+      return;
+    }
+    clearTimeout(timer.current);
+    setConfirming(true);
+    const started = Date.now();
+    const tick = async () => {
+      const fresh = await refreshSignings(owner);
+      if (!alive.current) {
+        return;
+      }
+      const now = fresh ? signingFor(fresh, caseId) : undefined; // undefined: the read failed
+      if (fresh && (!now || now.id !== id || now.status !== 'your_turn')) {
+        setConfirming(false);
+        markSlow(id, false);
+        refreshJourney();
+        return;
+      }
+      if (Date.now() - started >= SIGN_WAIT_MS) {
+        setConfirming(false);
+        markSlow(id, true);
+        return;
+      }
+      timer.current = setTimeout(tick, SIGN_POLL_MS);
+    };
+    tick();
+  };
+
+  const card = signCard(sig, {docsSigning: c.documents?.signing, slow: !!(sig && slow[sig.id])});
+  return {
+    yourTurn: card?.status === 'your_turn',
+    el: card ? <SignCard card={card} confirming={confirming} opening={opening} onSign={open} /> : null,
+    sheet: <SignSheet open={sheet} onClose={onClose} />,
+  };
+}
+
+function CaseDetail({c, conf, nav, owner}) {
   const a = caseActions(c, {confirming: conf === 'confirming'});
   const m = c.money;
   const kycTodo = hasKycTodo(c); // not when under review / not approved: nothing to do there
   const last = useLastSteps(c, nav);
+  const sign = useSigning(c, owner);
   // Documents waiting to be confirmed come first (a push opens them here);
   // otherwise they come straight after the payment plan.
   const docsFirst = !!c.documents?.canAcknowledge;
@@ -230,6 +325,8 @@ function CaseDetail({c, conf, nav}) {
       <Text style={s.deal}>{dealLine(c)}</Text>
 
       <MoneyCard m={m} paidTitle={TEXT.paidInFull} />
+      {/* The customer's turn to sign: straight under the money (4.4). */}
+      {sign.yourTurn ? sign.el : null}
 
       {a.request ? (
         <RequestCard
@@ -285,6 +382,7 @@ function CaseDetail({c, conf, nav}) {
         </Pressable>
       ) : null}
 
+      {docsFirst && !sign.yourTurn ? sign.el : null}
       {docsFirst ? last.documents : null}
       {last.ownership}
 
@@ -303,6 +401,7 @@ function CaseDetail({c, conf, nav}) {
       ) : null}
 
       {/* The next step, so straight after the plan (user, 29 Dec). */}
+      {docsFirst || sign.yourTurn ? null : sign.el}
       {docsFirst ? null : last.documents}
 
       <ExitTermsCard terms={c.exitTerms} />
@@ -324,6 +423,7 @@ function CaseDetail({c, conf, nav}) {
       )}
 
       {c.freeCancellationUntil ? <Text style={[s.note, s.cancel]}>{`Free cancellation until ${dayLabel(c.freeCancellationUntil)}`}</Text> : null}
+      {sign.sheet}
     </View>
   );
 }

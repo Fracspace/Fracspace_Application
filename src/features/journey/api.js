@@ -11,6 +11,7 @@
 //   POST /onboarding/me/app-payments/hash       token  PayU hash for the SDK
 //   POST /onboarding/me/app-payments/:id/result token  {outcome, payload} → result
 //   GET  /onboarding/me/app-payments/:id        token  same answer, for polling
+//   GET  /onboarding/me/signing                 token  {signings[]}: agreements to sign online (Leegality)
 import {openPayU, request, ApiError} from '@legacy/index';
 import {appHashPath, appOutcome, cleanAppResult, closedBeforePaying} from './logic';
 
@@ -62,6 +63,12 @@ export const getDocumentLink = documentId =>
   mocked() ? mock.link(documentId) : request('GET', `/onboarding/me/documents/${encodeURIComponent(documentId)}/link`, {timeout: 15000});
 
 /** "I have received my documents" → {documents} (the case's new documents). */
+/**
+ * The customer's agreements to sign online, newest first (guide "One
+ * purchase", 4.4). Each `url` is personal: never store, log or share it.
+ */
+export const getSignings = () => (mocked() ? mock.signings() : request('GET', '/onboarding/me/signing', {timeout: 15000}));
+
 export const acknowledgeDocuments = caseId =>
   mocked() ? mock.acknowledge(caseId) : request('POST', '/onboarding/me/documents/acknowledge', {body: {caseId}, timeout: 15000});
 
@@ -181,6 +188,12 @@ const MOCK_CASES = {
     }),
   ],
   docs: () => [baseCase({...PAID_IN_FULL(), docs: 'ready', owned: false})],
+  // Signing the agreement online (4.4): one scenario per status.
+  signWait: () => [baseCase({...PAID_IN_FULL(), docs: 'ready', owned: false, sign: 'not_yet'})],
+  sign: () => [baseCase({...PAID_IN_FULL(), docs: 'ready', owned: false, sign: 'your_turn'})],
+  signedByYou: () => [baseCase({...PAID_IN_FULL(), docs: 'ready', owned: false, sign: 'signed_by_you'})],
+  signDone: () => [baseCase({...PAID_IN_FULL(), docs: 'ready', owned: false, sign: 'signed'})],
+  signPaused: () => [baseCase({...PAID_IN_FULL(), docs: 'ready', owned: false, sign: 'paused'})],
   owned: () => [baseCase({...PAID_IN_FULL(), status: 'completed', docs: 'ready', signed: true, owned: true})],
   app: () => [{...MOCK_CASES.paying()[0], link: null, app: {test: true}, request: {id: 'r1', amount: 51000, method: 'app', state: 'open', due: Date.now() + 5 * DAY}}],
   late: () => [{...MOCK_CASES.paying()[0], link: null, createdAt: iso(Date.now() - 40 * DAY)}],
@@ -502,6 +515,41 @@ const mock = (() => {
         fileType: png ? 'png' : 'pdf',
       };
     },
+    async signings() {
+      await wait(300);
+      load();
+      return {
+        signings: cases
+          .filter(c => c.sign)
+          .map(c => ({
+            id: `sig-${c.id}`,
+            caseId: c.id,
+            caseNo: c.caseNo,
+            propertyName: c.property.name,
+            title: 'Fractional ownership agreement',
+            status: c.sign,
+            signedAt: c.sign === 'signed_by_you' || c.sign === 'signed' ? iso(Date.now() - 60000) : null,
+            url: c.sign === 'your_turn' ? `${MOCK_SIGN_PAGE}/${c.id}` : null,
+            expiresAt: c.sign === 'your_turn' ? iso(Date.now() + DAY) : null,
+          })),
+      };
+    },
+    /** The mock Leegality page was signed: like Leegality's message, it shows a few seconds later. */
+    signed(caseId) {
+      load();
+      const c = cases.find(x => x.id === caseId);
+      if (c?.sign === 'your_turn') {
+        setTimeout(() => (c.sign = 'signed_by_you'), 4000);
+      }
+    },
+    /** Tests: set a case's signing status. */
+    setSign(caseId, status) {
+      load();
+      const c = cases.find(x => x.id === caseId);
+      if (c) {
+        c.sign = status;
+      }
+    },
     async acknowledge(caseId) {
       await wait(700);
       load();
@@ -546,6 +594,8 @@ const mock = (() => {
 })();
 
 export const mockPaid = caseId => mock.paid(caseId);
+export const mockSigned = caseId => mock.signed(caseId);
+export const setMockSign = (caseId, status) => mock.setSign(caseId, status);
 /** Back to the scenario's starting data (tests, or after changing JOURNEY_MOCK.scenario). */
 export const resetJourneyMock = () => mock.reset();
 
@@ -557,3 +607,11 @@ a{display:block;margin:12px 0;padding:14px;border-radius:8px;text-align:center;t
 <p>MOCK · PayU payment link</p><h2>Pay Fracspace</h2><p>In the real flow the customer pays by UPI, card or netbanking here.</p>
 <a class="y" href="${MOCK_PAYU_RETURN}?paid=1">Pay</a>
 <a class="n" href="${MOCK_PAYU_RETURN}?paid=0">Leave without paying</a></body></html>`;
+
+const MOCK_SIGN_PAGE = 'https://mock-leegality.fracspace.invalid/sign';
+/** Stand-in for Leegality's page. "Sign" goes to MOCK_SIGN_RETURN, which the sheet closes on. */
+export const MOCK_SIGN_RETURN = 'https://mock-leegality.fracspace.invalid/done';
+export const MOCK_SIGN_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:-apple-system,Roboto,sans-serif;padding:28px;color:#111}a{display:block;margin-top:14px;padding:14px;border-radius:12px;text-align:center;text-decoration:none;font-weight:600}.y{background:#2563eb;color:#fff}.n{background:#eee;color:#111}</style></head><body>
+<p>MOCK · Leegality signing page</p><h2>Fractional ownership agreement</h2><p>In the real flow the customer reads the agreement and signs with an Aadhaar OTP here.</p>
+<a class="y" href="${MOCK_SIGN_RETURN}?signed=1">Sign with Aadhaar OTP</a></body></html>`;

@@ -736,3 +736,54 @@ describe('exit terms and promised stays (backend, 29 Dec)', () => {
     expect(L.cleanCase({id: 'y'}).exitTerms).toBeNull();
   });
 });
+
+describe('signing the agreement (4.4)', () => {
+  const L = require('../src/features/journey/logic');
+  const sig = (status, extra = {}) => ({id: 's1', caseId: 'c1', caseNo: 'FS-00063', title: 'Fractional ownership agreement', status, signedAt: null, url: null, expiresAt: null, ...extra});
+
+  it('cleanSignings: known statuses only, url only on your_turn and https', () => {
+    const list = L.cleanSignings({
+      signings: [
+        sig('your_turn', {url: 'https://sandbox.leegality.com/sign/3b01', expiresAt: '2099-12-31T13:00:00.000Z'}),
+        sig('signed', {id: 's2', url: 'https://x.y/z', signedAt: '2026-12-27T04:45:00.000Z'}),
+        sig('your_turn', {id: 's3', url: 'http://plain.example'}),
+        sig('something_new', {id: 's4'}),
+        {status: 'paused'},
+      ],
+    });
+    expect(list.map(x => [x.id, x.status, x.url])).toEqual([
+      ['s1', 'your_turn', 'https://sandbox.leegality.com/sign/3b01'],
+      ['s2', 'signed', null],
+      ['s3', 'your_turn', null],
+    ]);
+    expect(L.cleanSignings(null)).toEqual([]);
+  });
+
+  it('signingFor: the newest one of this purchase', () => {
+    const list = [sig('paused', {id: 'new'}), sig('signed', {id: 'old'}), sig('not_yet', {id: 'other', caseId: 'c2'})];
+    expect(L.signingFor(list, 'c1').id).toBe('new');
+    expect(L.signingFor(list, 'c9')).toBeNull();
+    expect(L.signingFor(null, 'c1')).toBeNull();
+  });
+
+  it('signCard: texts per status, expired / no url reads as on hold, signed hidden once in the documents', () => {
+    const turn = sig('your_turn', {url: 'https://l.example/s', expiresAt: '2099-01-01T00:00:00.000Z'});
+    expect(L.signCard(turn)).toMatchObject({status: 'your_turn', label: 'Your turn', button: 'Read and sign', tone: 'blue'});
+    expect(L.signCard({...turn, expiresAt: null})).toMatchObject({button: 'Read and sign'});
+    expect(L.signCard(turn, {slow: true})).toMatchObject({text: 'If you’ve just signed, this can take a few minutes to update.', button: 'Open again'});
+    expect(L.signCard({...turn, expiresAt: '2020-01-01T00:00:00.000Z'})).toMatchObject({status: 'paused', label: 'On hold'});
+    expect(L.signCard({...turn, url: null}).button).toBeUndefined();
+    expect(L.signCard(sig('not_yet'))).toMatchObject({label: 'Being signed', title: 'Fracspace signs first'});
+    expect(L.signCard(sig('signed_by_you'))).toMatchObject({label: 'Signed by you', tone: 'green'});
+    expect(L.signCard(sig('signed'))).toMatchObject({label: 'Signed', tone: 'green'});
+    expect(L.signCard(sig('signed'), {docsSigning: 'signed'})).toBeNull();
+    expect(L.signCard(sig('paused'))).toMatchObject({tone: 'amber'});
+    expect(L.signCard(sig('nope'))).toBeNull();
+    expect(L.signCard(null)).toBeNull();
+  });
+
+  it('the agreement push opens My purchase on its case', () => {
+    expect(L.isJourneyPush({type: 'onboarding_agreement_to_sign'})).toBe(true);
+    expect(L.journeyPushLink({type: 'onboarding_agreement_to_sign', caseId: 'c1'})).toMatchObject({deep_link_value: 'my_purchase', deep_link_sub1: 'c1'});
+  });
+});

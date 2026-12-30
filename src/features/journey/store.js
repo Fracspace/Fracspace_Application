@@ -11,6 +11,7 @@ import {useReconnect} from '@hooks/useReconnect';
 import {acknowledgeDocuments, getOnboarding} from './api';
 import {cleanOnboarding, heroCase, journeySummary} from './logic';
 import {getPurchaseFlag, refreshPurchaseFlag, usePurchaseFlagState} from './flag';
+import {__resetSignings, refreshSignings} from './signing';
 
 // `owner` is the account the data belongs to, so after logout / login as
 // someone else no screen shows the previous customer's purchase.
@@ -93,6 +94,8 @@ export function refreshJourney({fresh = false} = {}) {
   if (fresh && inflight && inflightOwner === currentOwner) {
     return inflight.then(() => refreshJourney());
   }
+  // The agreements to sign go with every purchase read (memory only, see signing.js).
+  refreshSignings(currentOwner);
   if (!inflight || inflightOwner !== currentOwner) {
     const owner = currentOwner;
     inflightOwner = owner;
@@ -244,6 +247,7 @@ export function useJourney({refreshOnFocus = true, whenLive = false} = {}) {
     error,
     confirming: snap.confirming,
     refresh: refreshJourney,
+    owner,
   };
 }
 
@@ -253,4 +257,5 @@ export function __resetJourney() {
   currentOwner = null;
   inflight = null;
   saved = null;
+  __resetSignings();
 }

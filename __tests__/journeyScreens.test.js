@@ -54,6 +54,9 @@ import {PurchaseBankScreen} from '../src/features/journey/screens/PurchaseBankSc
 import {PurchaseReceiptScreen} from '../src/features/journey/screens/PurchaseReceiptScreen';
 import {PurchaseResultScreen} from '../src/features/journey/screens/PurchaseResultScreen';
 import {PurchaseAppPayScreen, STUCK_MS} from '../src/features/journey/screens/PurchaseAppPayScreen';
+import {SIGN_POLL_MS, SIGN_WAIT_MS} from '../src/features/journey/screens/MyPurchaseScreen';
+import {MOCK_SIGN_RETURN} from '../src/features/journey/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 jest.setTimeout(20000);
 const sleep = ms => act(() => new Promise(r => setTimeout(r, ms)));
@@ -554,5 +557,93 @@ describe('payment plan on My purchase (28 Dec)', () => {
     expect(t).toMatch(/Part payment 1 \| ₹25,000 left · Due .* \| ₹3,00,000 \| Overdue/);
     expect(t).toMatch(/Part payment 2 \| ₹3,00,000 left · Due .* \| Overdue/);
     expect(t).toMatch(/Next: Part payment 1 · ₹25,000 · due .* \| ₹3,25,000 overdue/);
+  });
+});
+
+describe('signing the agreement in the app (4.4)', () => {
+  const trees = [];
+  const open = sc => {
+    JOURNEY_MOCK.scenario = sc;
+    resetJourneyMock();
+    const t = mount(MyPurchaseScreen, {});
+    trees.push(t);
+    return t;
+  };
+  const web = tree => tree.root.findAll(n => n.type === 'WebView')[0];
+  beforeEach(() => {
+    JOURNEY_MOCK.on = true;
+    global.__nav.setParams = jest.fn();
+  });
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    act(() => trees.splice(0).forEach(t => t.unmount()));
+    await sleep(300);
+  });
+  afterAll(() => {
+    JOURNEY_MOCK.on = false;
+    JOURNEY_MOCK.scenario = 'paying';
+  });
+
+  test.each([
+    ['signWait', 'Being signed | Fracspace signs first | We’ll tell you when it’s your turn.'],
+    ['signedByYou', 'Signed by you | Thank you, you’ve signed | We’ll add the finished agreement here once it is complete.'],
+    ['signDone', 'Signed | Your agreement is signed | Fracspace will send you the signed copy with your ownership documents.'],
+    ['signPaused', 'On hold | Signing is on hold | Our team is looking at it. You don’t need to do anything now.'],
+  ])('%s: the card above the documents, no button', async (sc, line) => {
+    const tree = open(sc);
+    await sleep(900);
+    const t = texts(tree);
+    expect(t).toContain(`SIGN YOUR AGREEMENT | ${line}`);
+    expect(t).not.toContain('Read and sign');
+    // Documents waiting to be confirmed come first, the card just before them.
+    expect(t.indexOf('SIGN YOUR AGREEMENT')).toBeLessThan(t.indexOf('OWNERSHIP DOCUMENTS'));
+  });
+
+  test('nothing to sign: no card', async () => {
+    const tree = open('docs');
+    await sleep(900);
+    expect(texts(tree)).not.toContain('SIGN YOUR AGREEMENT');
+  });
+
+  test('your turn: under the money; read again, sign, confirm; the link is never saved on the phone', async () => {
+    const real = global.setTimeout;
+    jest.spyOn(global, 'setTimeout').mockImplementation((fn, ms, ...rest) => real(fn, ms === 4000 ? 0 : ms === SIGN_POLL_MS ? 50 : ms, ...rest));
+    const tree = open('sign');
+    await sleep(900);
+    let t = texts(tree);
+    expect(t).toContain('SIGN YOUR AGREEMENT | Your turn | Your agreement is ready to sign | Keep your Aadhaar number with you, and the phone linked to it. It takes about 3 minutes. | Read and sign');
+    expect(t.indexOf('Read and sign')).toBeLessThan(t.indexOf('YOUR JOURNEY'));
+    expect(JSON.stringify(await AsyncStorage.getAllKeys().then(k => AsyncStorage.multiGet(k)))).not.toContain('leegality');
+
+    await press(tree, 'Read and sign');
+    await sleep(400);
+    const w = web(tree);
+    expect(w.props.source).toEqual({html: expect.stringContaining('Leegality')});
+    act(() => {
+      w.props.onShouldStartLoadWithRequest({url: `${MOCK_SIGN_RETURN}?signed=1`});
+    });
+    expect(web(tree)).toBeUndefined();
+    expect(texts(tree)).toContain('We’re confirming your signature');
+    await sleep(1200);
+    t = texts(tree);
+    expect(t).toContain('Signed by you | Thank you, you’ve signed');
+    expect(t).not.toContain('We’re confirming your signature');
+  });
+
+  test('closed without signing: after 30 s it may take a few minutes, Open again; never failed', async () => {
+    const real = global.setTimeout;
+    jest.spyOn(global, 'setTimeout').mockImplementation((fn, ms, ...rest) => real(fn, ms === SIGN_POLL_MS ? 50 : ms, ...rest));
+    const tree = open('sign');
+    await sleep(900);
+    await press(tree, 'Read and sign');
+    await sleep(400);
+    const now = Date.now();
+    await press(tree, 'Back to Fracspace');
+    expect(texts(tree)).toContain('We’re confirming your signature');
+    jest.spyOn(Date, 'now').mockImplementation(() => now + SIGN_WAIT_MS + 1000);
+    await sleep(600);
+    const t = texts(tree);
+    expect(t).toContain('Your turn | Your agreement is ready to sign | If you’ve just signed, this can take a few minutes to update. | Open again');
+    expect(t).not.toMatch(/fail/i);
   });
 });
