@@ -30,8 +30,10 @@ import Animated, {
   Easing,
   cancelAnimation,
   makeMutable,
+  measure,
   runOnJS,
   useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
@@ -398,25 +400,15 @@ export function ViewportGate({style, children, margin = 120}) {
   useRenderCount('ViewportGate');
   const ctx = useContext(RevealCtx);
   const parent = useContext(LoopActive);
-  const ref = useRef(null);
-  const top = useSharedValue(0);
-  const height = useSharedValue(1e9);
+  const ref = useAnimatedRef();
   const own = useSharedValue(true); // the reaction below sets it on the first frame
   const vh = ctx?.viewportH ?? 800;
   const scrollY = ctx?.scrollY;
 
-  const onLayout = () => {
-    const content = ctx?.contentRef?.current;
-    if (!ref.current || !content) {
-      return;
-    }
-    ref.current.measureLayout(content, (x, y, w, h) => {
-      top.value = y;
-      height.value = h;
-    });
-  };
-
   // Decided on the UI thread during scroll: no JS round trip, no re-render.
+  // The position is measured on screen each time (not once at layout): the
+  // sections above load later and push this one down without it re-laying
+  // out, and a stale position kept its loops stopped (Home's "Recognised by").
   useAnimatedReaction(
     () => {
       if (!parent.value) {
@@ -425,8 +417,12 @@ export function ViewportGate({style, children, margin = 120}) {
       if (!scrollY) {
         return true;
       }
-      const y = scrollY.value;
-      return top.value + height.value > y - margin && top.value < y + vh + margin;
+      scrollY.value; // re-run on every scroll
+      const m = measure(ref);
+      if (!m) {
+        return true; // not laid out yet
+      }
+      return m.pageY + m.height > -margin && m.pageY < vh + margin;
     },
     on => {
       own.value = on;
@@ -435,9 +431,9 @@ export function ViewportGate({style, children, margin = 120}) {
   );
 
   return (
-    <View ref={ref} collapsable={false} onLayout={onLayout} style={style}>
+    <Animated.View ref={ref} collapsable={false} style={style}>
       <LoopActive.Provider value={own}>{children}</LoopActive.Provider>
-    </View>
+    </Animated.View>
   );
 }
 
