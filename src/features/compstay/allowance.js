@@ -8,7 +8,7 @@ import {useSession} from '@hooks/useSession';
 import {useReconnect} from '@hooks/useReconnect';
 import {fetchStayAllowance} from './api';
 
-export const NO_ALLOWANCE = {show: false, canRequest: false, message: null, properties: []};
+export const NO_ALLOWANCE = {show: false, canRequest: false, message: null, properties: [], nightsAvailable: null};
 
 let last = null; // {owner, value}
 

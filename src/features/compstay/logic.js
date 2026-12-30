@@ -23,25 +23,33 @@ export const nightsBetween = (cin, cout) => (cin && cout ? Math.round((startOfDa
 export const nightsLabel = n => (n ? `${n} ${n === 1 ? 'night' : 'nights'}` : '—');
 export const guestsLabel = g => `${g} ${g === 1 ? 'guest' : 'guests'}`;
 
+/** Is `dt` too far after check-in for a stay of at most `max` nights? (max null: no limit) */
+const tooLong = (cin, dt, max) => max != null && !!cin && nightsBetween(cin, dt) > max;
+
 /**
  * A tap on day `dt`: starts a new range unless a check-in is set, no check-out
- * yet, and `dt` is after it. Past days are ignored.
+ * yet, and `dt` is after it. Past days are ignored, and so is a check-out more
+ * than `max` nights after check-in.
  */
-export function pickDay({cin, cout}, dt, today = startOfDay(new Date())) {
+export function pickDay({cin, cout}, dt, today = startOfDay(new Date()), max = null) {
   if (dt < today) {
     return {cin, cout};
   }
   if (!cin || cout || dt <= cin) {
     return {cin: dt, cout: null};
   }
+  if (tooLong(cin, dt, max)) {
+    return {cin, cout};
+  }
   return {cin, cout: dt};
 }
 
 /**
- * Cells for a month: leading blanks, then each day with its state.
- * → [{key, day, date, past, start, end, inRange}]
+ * Cells for a month: leading blanks, then each day with its state. `blocked`:
+ * while choosing a check-out, a day more than `max` nights after check-in.
+ * → [{key, day, date, past, blocked, start, end, inRange}]
  */
-export function monthCells(y, m, {cin, cout} = {}, today = startOfDay(new Date())) {
+export function monthCells(y, m, {cin, cout} = {}, today = startOfDay(new Date()), max = null) {
   const first = new Date(y, m, 1);
   const n = new Date(y, m + 1, 0).getDate();
   const cells = [];
@@ -55,6 +63,7 @@ export function monthCells(y, m, {cin, cout} = {}, today = startOfDay(new Date()
       day: d,
       date,
       past: date < today,
+      blocked: !cout && tooLong(cin, date, max),
       start: same(date, cin),
       end: same(date, cout),
       inRange: !!(cin && cout && date > cin && date < cout),
@@ -124,7 +133,25 @@ export function stayRequestsOf(data) {
     .map(x => x.r);
 }
 
-export const canSubmit = ({property, cin, cout, guests}) => !!property && nightsBetween(cin, cout) > 0 && guests >= 1;
+// ---- Rooms: 2 guests per room; each room-night uses one complimentary night ----
+
+export const GUESTS_PER_ROOM = 2;
+export const roomsFor = guests => Math.max(1, Math.ceil(guests / GUESTS_PER_ROOM));
+export const roomsLabel = r => `${r} ${r === 1 ? 'room' : 'rooms'}`;
+/** Complimentary nights a stay uses: nights × rooms (4 guests, 3 nights → 6). */
+export const nightsUsed = (nights, guests) => nights * roomsFor(guests);
+
+/** Longest stay (nights) the nights left allow for `guests`; null: no limit. */
+export const maxStayNights = (left, guests) => (left == null ? null : Math.floor(left / roomsFor(guests)));
+
+/** Most guests the nights left allow for a stay of `nights` (at least 1 night); null: no limit. */
+export const maxGuestsFor = (left, nights) => (left == null ? null : Math.floor(left / Math.max(1, nights)) * GUESTS_PER_ROOM);
+
+/** `max`: the property's nights left (null: no limit), spent as nights × rooms. */
+export const canSubmit = ({property, cin, cout, guests, max = null}) => {
+  const n = nightsBetween(cin, cout);
+  return !!property && n > 0 && (max == null || nightsUsed(n, guests) <= max) && guests >= 1;
+};
 
 // ---- Who sees complimentary stays: GET /users/me/stay-allowance (guide, 29 Dec 2026) ----
 // The server decides (stays promised with a purchase can be at any Fracspace
@@ -133,17 +160,44 @@ export const canSubmit = ({property, cin, cout, guests}) => !!property && nights
 const text = v => (typeof v === 'string' && v.trim() ? v.trim() : null);
 export const STAY_WHY = ['owned', 'any'];
 
+const nights = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+
+/**
+ * Nights a property can still be booked for: its `perProperty` entry, else
+ * the account's `nightsAvailable`, capped by `maxNights`. null: no limit sent.
+ */
+function nightsLeftOf(d, propertyId) {
+  const per = Array.isArray(d?.perProperty) ? d.perProperty.find(x => x && x.propertyId === propertyId) : null;
+  const left = per ? nights(per.nightsAvailable) : nights(d?.nightsAvailable);
+  const cap = nights(d?.maxNights);
+  return left == null ? cap : cap == null ? left : Math.min(left, cap);
+}
+
 /**
  * The answer's `data` → {show, canRequest, message, properties[{id,
- * propertyId, name, city, image, why}]}. show false → no card; canRequest
- * false → the card with the message and no list.
+ * propertyId, name, city, image, why, nightsLeft}], nightsAvailable}. show false → no card;
+ * canRequest false → the card with the message and no list.
  */
 export function stayAllowanceOf(d) {
   const properties = (Array.isArray(d?.properties) ? d.properties : [])
     .filter(p => p && text(p.propertyId) && text(p.name))
-    .map(p => ({id: text(p.propertyId), propertyId: text(p.propertyId), name: text(p.name), city: text(p.location) || '', image: text(p.image), why: STAY_WHY.includes(p.why) ? p.why : null}))
+    .map(p => ({
+      id: text(p.propertyId),
+      propertyId: text(p.propertyId),
+      name: text(p.name),
+      city: text(p.location) || '',
+      image: text(p.image),
+      why: STAY_WHY.includes(p.why) ? p.why : null,
+      nightsLeft: nightsLeftOf(d, text(p.propertyId)),
+    }))
     .filter((p, i, all) => all.findIndex(q => q.id === p.id) === i);
   const show = d?.show === true;
   const canRequest = show && d?.canRequest === true;
-  return {show, canRequest, message: show && !canRequest ? text(d?.message) : null, properties: canRequest ? properties : []};
+  return {
+    show,
+    canRequest,
+    message: show && !canRequest ? text(d?.message) : null,
+    properties: canRequest ? properties : [],
+    nightsAvailable: canRequest ? nights(d?.nightsAvailable) : null, // the Profile card's "7 nights available"
+  };
 }

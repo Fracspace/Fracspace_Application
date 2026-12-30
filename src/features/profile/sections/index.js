@@ -83,6 +83,7 @@ function CompStaysSection({props, state, onTap}) {
         label={titleOf(props)}
         canBook={stays?.canRequest !== false}
         message={stays?.message}
+        nights={stays?.canRequest ? stays.nightsAvailable : null}
         onBook={() => {
           onTap?.('book');
           go('Enquire');

@@ -14,7 +14,7 @@ import {useNavigation, useRoute} from '@react-navigation/native';
 import {Button, GlassCard, Header, Icon, PressScale, Screen, Text, colors, fonts, ls, useToast} from '@ui';
 import {useStayAllowance} from '../allowance';
 import {fetchStayRequests, requestCompStay} from '../api';
-import {canSubmit, guestsLabel, pickDay, shortDate} from '../logic';
+import {GUESTS_PER_ROOM, canSubmit, guestsLabel, maxGuestsFor, maxStayNights, nightsBetween, nightsLabel, nightsUsed, pickDay, roomsFor, roomsLabel, shortDate} from '../logic';
 import {RangeCalendar} from '../components/RangeCalendar';
 import {useReconnect} from '@hooks/useReconnect';
 
@@ -112,17 +112,22 @@ function PropertyPicker({list, value, onChange}) {
   );
 }
 
-function Guests({value, onChange}) {
+/** `max`: most guests the nights left allow (null: no limit). */
+function Guests({value, onChange, max = null}) {
+  const full = max != null && value >= max;
   return (
     <View style={styles.fld}>
       <Label>Guests</Label>
       <GlassCard radius={18} inset style={styles.gst}>
-        <Text style={[styles.pn, styles.flex]}>{guestsLabel(value)}</Text>
+        <View style={styles.flex}>
+          <Text style={styles.pn}>{guestsLabel(value)}</Text>
+          <Text variant="caption">{`${roomsLabel(roomsFor(value))} · up to ${GUESTS_PER_ROOM} guests per room`}</Text>
+        </View>
         <PressScale to={0.86} onPress={() => onChange(Math.max(1, value - 1))} accessibilityLabel="Fewer guests" style={[styles.sp, value <= 1 && styles.spOff]}>
           <Text style={styles.spT}>−</Text>
         </PressScale>
         <Text style={styles.gn}>{value}</Text>
-        <PressScale to={0.86} onPress={() => onChange(value + 1)} accessibilityLabel="More guests" style={styles.sp}>
+        <PressScale to={0.86} disabled={full} onPress={() => onChange(value + 1)} accessibilityLabel="More guests" style={[styles.sp, full && styles.spOff]}>
           <Text style={styles.spT}>+</Text>
         </PressScale>
       </GlassCard>
@@ -255,13 +260,26 @@ export function CompStayScreen() {
   useEffect(loadRequests, [loadRequests]);
   useReconnect(loadRequests);
 
-  const ok = canSubmit({property, ...range, guests});
-  const sumTop = ok ? property.name : 'Pick your dates';
-  const sumBot = ok ? `${shortDate(range.cin)} → ${shortDate(range.cout)} · ${guestsLabel(guests)}` : 'Check-in and check-out';
+  // Nights this property can still be booked for (stay-allowance); null: no limit sent.
+  // Each room (2 guests) uses a night per night: 4 guests for 3 nights use 6.
+  const max = property?.nightsLeft ?? null;
+  const noNights = max === 0;
+  const nights = nightsBetween(range.cin, range.cout);
+  const rooms = roomsFor(guests);
+  const longest = maxStayNights(max, guests); // the calendar's limit for this many guests
+  const tooLong = max != null && nights > 0 && nightsUsed(nights, guests) > max;
+  const ok = canSubmit({property, ...range, guests, max});
+  const uses = max != null && nights > 0 ? ` · uses ${nightsLabel(nightsUsed(nights, guests))}` : '';
+  const sumTop = ok ? `${property.name} · ${roomsLabel(rooms)}` : 'Pick your dates';
+  const sumBot = ok ? `${shortDate(range.cin)} → ${shortDate(range.cout)} · ${guestsLabel(guests)}${uses}` : tooLong ? `Up to ${nightsLabel(longest)} for ${guestsLabel(guests)}` : 'Check-in and check-out';
+  const pickProperty = id => {
+    setPid(id);
+    setRange({cin: null, cout: null}); // the next property may allow fewer nights
+  };
 
   const submit = async () => {
     if (!ok) {
-      toast(property ? 'Select check-in and check-out' : 'No property to book a stay at');
+      toast(!property ? 'No property to book a stay at' : tooLong ? `${roomsLabel(rooms)} for ${nightsLabel(nights)} uses ${nightsLabel(nightsUsed(nights, guests))}; you have ${nightsLabel(max)} left` : 'Select check-in and check-out');
       return;
     }
     setBusy(true);
@@ -281,7 +299,7 @@ export function CompStayScreen() {
     <Screen withTabBar={false} header={<Header title="Complimentary stay" back />}>
       <ScrollView contentContainerStyle={[styles.tb, {paddingBottom: 130 + insets.bottom}]} showsVerticalScrollIndicator={false}>
         {options.length ? (
-          <PropertyPicker list={options} value={property?.id} onChange={setPid} />
+          <PropertyPicker list={options} value={property?.id} onChange={pickProperty} />
         ) : (
           <GlassCard padding={16} inset>
             <Text style={styles.pn}>{waiting && allowance.message ? 'Complimentary stays' : 'No property to book a stay at'}</Text>
@@ -290,19 +308,30 @@ export function CompStayScreen() {
             </Text>
           </GlassCard>
         )}
-        {waiting ? null : (
+        {noNights && !waiting ? (
+          <GlassCard padding={16} inset>
+            <Text style={styles.pn}>No nights left</Text>
+            <Text variant="caption" style={styles.noteS}>
+              {`You’ve used all your complimentary nights at ${property.name}.`}
+            </Text>
+          </GlassCard>
+        ) : null}
+        {waiting || noNights ? null : (
           <>
             <View style={styles.fld}>
-              <Label>Dates</Label>
-              <RangeCalendar cin={range.cin} cout={range.cout} onPick={dt => setRange(r => pickDay(r, dt))} />
+              <View style={styles.flRow}>
+                <Label>Dates</Label>
+                {max != null ? <Text style={styles.left}>{`${nightsLabel(max)} left`}</Text> : null}
+              </View>
+              <RangeCalendar cin={range.cin} cout={range.cout} max={longest} onPick={dt => setRange(r => pickDay(r, dt, undefined, longest))} />
             </View>
-            <Guests value={guests} onChange={setGuests} />
+            <Guests value={guests} onChange={setGuests} max={maxGuestsFor(max, nights)} />
             <FeeNote />
           </>
         )}
         <StayRequests list={requests} />
       </ScrollView>
-      {waiting ? null : (
+      {waiting || noNights ? null : (
         <View style={[styles.dock, {bottom: 14 + insets.bottom}]}>
           <View style={styles.flex}>
             <Text variant="caption" numberOfLines={1}>
@@ -335,6 +364,8 @@ const styles = StyleSheet.create({
   flex: {flex: 1, minWidth: 0},
   tb: {paddingTop: 18, paddingHorizontal: 20, gap: 12},
   fld: {gap: 8},
+  flRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  left: {fontFamily: fonts.bold, fontSize: 12, color: colors.positiveBright, marginRight: 2},
   fl: {fontFamily: fonts.extrabold, fontSize: 10.5, letterSpacing: ls(0.14, 10.5), textTransform: 'uppercase', color: '#8E8E93', marginLeft: 2},
   sel: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingLeft: 10, paddingRight: 14},
   up: {transform: [{rotate: '180deg'}]},

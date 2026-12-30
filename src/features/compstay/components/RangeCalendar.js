@@ -6,10 +6,10 @@ import {canGoBack, monthCells, monthLabel, nightsBetween, nightsLabel, shortDate
 
 const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export function RangeCalendar({cin, cout, onPick}) {
+export function RangeCalendar({cin, cout, onPick, max = null}) {
   const now = new Date();
   const [ym, setYm] = useState({y: (cin || now).getFullYear(), m: (cin || now).getMonth()});
-  const cells = useMemo(() => monthCells(ym.y, ym.m, {cin, cout}), [ym, cin, cout]);
+  const cells = useMemo(() => monthCells(ym.y, ym.m, {cin, cout}, undefined, max), [ym, cin, cout, max]);
   const step = d => {
     const x = new Date(ym.y, ym.m + d, 1);
     if (d < 0 && !canGoBack(ym.y, ym.m)) {
@@ -44,17 +44,17 @@ export function RangeCalendar({cin, cout, onPick}) {
           return (
             <Pressable
               key={c.key}
-              disabled={c.past}
+              disabled={c.past || c.blocked}
               onPress={() => onPick(c.date)}
               accessibilityRole="button"
               accessibilityLabel={`${c.day} ${monthLabel(ym.y, ym.m)}`}
-              accessibilityState={{selected: edge, disabled: c.past}}
+              accessibilityState={{selected: edge, disabled: c.past || c.blocked}}
               style={styles.cell}>
               {c.inRange ? <View style={styles.band} /> : null}
               {c.start && range ? <View style={[styles.band, styles.half, styles.right]} /> : null}
               {c.end && range ? <View style={[styles.band, styles.half]} /> : null}
               {edge ? <View style={styles.pick} /> : null}
-              <Text style={[styles.dy, c.past && styles.past, edge && styles.dyOn]}>{c.day}</Text>
+              <Text style={[styles.dy, (c.past || c.blocked) && styles.past, edge && styles.dyOn]}>{c.day}</Text>
             </Pressable>
           );
         })}

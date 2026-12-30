@@ -1,6 +1,6 @@
 // `.cmx`: night-time villa card that opens the complimentary stay request.
-// The board's "7 nights available" has no backend field, so it is not shown
-// (backend spec, "Fields Profile, Site visits and Comp stays need").
+// "7 nights available" (board B · 07 · Profile · v2) from stay-allowance's
+// nightsAvailable; the "Stay at the homes you co-own" line when it isn't sent.
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -65,8 +65,9 @@ function Scene() {
  * `canBook` false (stay-allowance canRequest false): the server's `message`
  * replaces the line and the button, and the whole card opens the stays
  * screen, where the full message and past requests are shown.
+ * `nights`: nights available (a number), or null when the server sends none.
  */
-export function CompStayCard({label, onBook, canBook = true, message}) {
+export function CompStayCard({label, onBook, canBook = true, message, nights = null}) {
   const info = !canBook && message;
   const body = (
     <View style={styles.cmx}>
@@ -88,32 +89,43 @@ export function CompStayCard({label, onBook, canBook = true, message}) {
             </Text>
             <Text style={styles.more}>View details →</Text>
           </View>
+        ) : typeof nights === 'number' ? (
+          <View style={styles.nRow}>
+            <Text style={styles.n}>{nights}</Text>
+            <Text style={styles.nl}>{nights === 1 ? 'night available' : 'nights available'}</Text>
+          </View>
         ) : (
           <Text style={styles.t}>Stay at the homes{'\n'}you co-own</Text>
         )}
         {canBook ? (
-          <PressScale to={0.94} onPress={onBook} accessibilityRole="button" style={styles.btn}>
+          <View style={styles.btn}>
             <Text style={styles.bt}>Book stay →</Text>
-          </PressScale>
+          </View>
         ) : null}
       </View>
     </View>
   );
-  return canBook ? (
-    body
-  ) : (
-    <PressScale to={0.98} onPress={onBook} accessibilityRole="button" accessibilityLabel={[label || 'Complimentary stays', message].filter(Boolean).join('. ')}>
+  // The whole card opens the stays screen (the button is part of it).
+  const a11y = canBook
+    ? [label || 'Complimentary stays', typeof nights === 'number' ? `${nights} ${nights === 1 ? 'night' : 'nights'} available` : null, 'Book stay']
+    : [label || 'Complimentary stays', message];
+  return (
+    <PressScale to={0.98} onPress={onBook} accessibilityRole="button" accessibilityLabel={a11y.filter(Boolean).join('. ')}>
       {body}
     </PressScale>
   );
 }
 
 const styles = StyleSheet.create({
-  cmx: {height: 128, borderRadius: 24, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: '#0B1029'},
-  c: {position: 'absolute', left: 16, top: 14, bottom: 14, justifyContent: 'space-between', alignItems: 'flex-start'},
+  // Grows with its content (the scene fills it), so each line keeps its own gap.
+  cmx: {minHeight: 128, borderRadius: 24, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: '#0B1029'},
+  c: {paddingHorizontal: 16, paddingVertical: 16, alignItems: 'flex-start', gap: 6},
   k: {fontFamily: fonts.semibold, fontSize: 10.5, letterSpacing: ls(0.08, 10.5), textTransform: 'uppercase', color: colors.periwinkleSoft},
   t: {fontFamily: fonts.bold, fontSize: 14, lineHeight: 18, color: colors.white},
-  btn: {height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.ink, justifyContent: 'center'},
+  nRow: {flexDirection: 'row', alignItems: 'baseline', gap: 8},
+  n: {fontFamily: fonts.extrabold, fontSize: 30, lineHeight: 36, letterSpacing: ls(-0.02, 30), color: colors.white, includeFontPadding: false},
+  nl: {fontFamily: fonts.medium, fontSize: 13, color: colors.text},
+  btn: {marginTop: 10, height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.ink, justifyContent: 'center'},
   bt: {fontFamily: fonts.extrabold, fontSize: 12.5, color: colors.onInk},
   infoBox: {maxWidth: 190},
   msg: {fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15.5, color: colors.text},
