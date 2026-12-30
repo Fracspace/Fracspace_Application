@@ -11,7 +11,7 @@ import {inr, inrOrText, inrShort} from '@utils/money';
 import {bookableUnowned, earningsSource, holdingsOf, onePerProperty} from '../logic';
 import {usePortfolio} from '../hooks';
 import {recipeFor, useStampRecipes} from '@features/passport';
-import {DiscoverCard, EmptyPortfolio, ExitNoticeCard, HoldingCard, PassportCard} from '../components/Cards';
+import {BrandCard, DiscoverCard, EmptyPortfolio, ExitNoticeCard, HoldingCard, PassportCard} from '../components/Cards';
 import {EarningsCard} from '../components/EarningsCard';
 
 function TopGlow() {
@@ -45,6 +45,7 @@ export function CoOwnScreen() {
   const discover = useMemo(() => bookableUnowned(all, ownedIds).slice(0, 8), [all, ownedIds]);
   const investedTotal = holdings.reduce((s, h) => s + h.invested, 0);
   const totals = portfolio?.totals;
+  const cards = portfolio?.segments; // Dreamscape / Fracspace (backend, 30 Dec); null = not sent
 
   useEffect(() => {
     if (!all.length) {
@@ -75,7 +76,21 @@ export function CoOwnScreen() {
         <PassportCard holdings={onePerProperty(holdings)} recipeOf={h => recipeFor(stampRecipes, h)} onPress={() => nav.navigate('Passport')} />
       </Animated.View>
 
-      <Animated.View entering={rise(2)} style={styles.pad14}>
+      {cards?.length ? (
+        <Animated.View entering={rise(2)} style={styles.brands}>
+          <View style={styles.brandsHead}>
+            <Text style={styles.brandsTitle}>My investment portfolio</Text>
+            <Text variant="caption">Tap to explore</Text>
+          </View>
+          <View style={styles.bgrid}>
+            {cards.map(c => (
+              <BrandCard key={c.key} card={c} onPress={() => nav.navigate('Brand', {segment: c.key})} />
+            ))}
+          </View>
+        </Animated.View>
+      ) : null}
+
+      <Animated.View entering={rise(2)} style={cards?.length ? styles.pad24 : styles.pad14}>
         <EarningsCard
           rows={earningsSource(portfolio, user?.QPaymentInfo)}
           // Active holdings, the same sum as "Your properties" below. totals.investedAmount
@@ -93,24 +108,27 @@ export function CoOwnScreen() {
           </Animated.View>
         ))}
 
-      <Animated.View entering={rise(3)}>
-        <View style={styles.propsHead}>
-          <Text style={styles.propsTitle}>Your properties</Text>
-          <Text variant="caption">
-            {holdings.length} · {inrShort(investedTotal)} invested
-          </Text>
-        </View>
-        <FlatList
-          horizontal
-          data={holdings}
-          keyExtractor={h => String(h.id)}
-          renderItem={({item}) => <HoldingCard h={item} onPress={() => nav.navigate('Dashboard', {ownedProDetails: item.raw})} />}
-          contentContainerStyle={styles.rail}
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={222}
-          decelerationRate="fast"
-        />
-      </Animated.View>
+      {/* Without the portfolio cards (older server, or the call failed): today's list. */}
+      {cards?.length ? null : (
+        <Animated.View entering={rise(3)}>
+          <View style={styles.propsHead}>
+            <Text style={styles.propsTitle}>Your properties</Text>
+            <Text variant="caption">
+              {holdings.length} · {inrShort(investedTotal)} invested
+            </Text>
+          </View>
+          <FlatList
+            horizontal
+            data={holdings}
+            keyExtractor={h => String(h.id)}
+            renderItem={({item}) => <HoldingCard h={item} onPress={() => nav.navigate('Dashboard', {ownedProDetails: item.raw})} />}
+            contentContainerStyle={styles.rail}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={222}
+            decelerationRate="fast"
+          />
+        </Animated.View>
+      )}
 
       {discover.length > 0 && (
         <View style={styles.grow}>
@@ -136,6 +154,10 @@ export function CoOwnScreen() {
 
 const styles = StyleSheet.create({
   glow: {position: 'absolute', top: 0, left: 0},
+  brands: {paddingTop: 26, paddingHorizontal: spacing.gutter},
+  brandsHead: {flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12},
+  brandsTitle: {fontFamily: fonts.extrabold, fontSize: 16, color: colors.white},
+  bgrid: {flexDirection: 'row', gap: 10},
   centered: {flexGrow: 1, justifyContent: 'center'},
   title: {fontFamily: fonts.bold, fontSize: 17, lineHeight: 22, letterSpacing: -0.17, color: colors.text, textAlign: 'center', paddingTop: 28, paddingHorizontal: spacing.gutter},
   pad24: {paddingTop: 24, paddingHorizontal: spacing.gutter},

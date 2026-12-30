@@ -1,4 +1,5 @@
 export {CoOwnScreen} from './screens/CoOwnScreen';
+export {BrandScreen} from './screens/BrandScreen';
 export {InvestmentScreen} from './screens/InvestmentScreen';
 export {TransferScreen} from './screens/TransferScreen';
 export {ExitScreen} from './screens/ExitScreen';

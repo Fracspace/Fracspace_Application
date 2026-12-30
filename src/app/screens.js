@@ -12,7 +12,7 @@ import {NotificationsScreen} from '@features/notifications';
 import {SavedScreen} from '@features/saved';
 import {PostcardScreen} from '@features/postcard';
 import {WalletScreen, WithdrawalDetailScreen} from '@features/wallet';
-import {CoOwnScreen, DocumentScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
+import {BrandScreen, CoOwnScreen, DocumentScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
 import {ListingScreen, PhotoViewerScreen, PropertyScreen} from '@features/property';
 import {BookScreen, BookingResultScreen} from '@features/book';
 import {AltairaScreen} from '@features/altaira';
@@ -81,6 +81,7 @@ export const NEW_ROUTES = NEW_UI
       {name: 'ExitV2', component: withProviders(ExitScreen)},
       {name: 'PhotoViewer', component: withProviders(PhotoViewerScreen)}, // property photos, params {images, index, title}
       {name: 'Kyc', component: withProviders(KycRoute)}, // e-KYC from Profile (the Wallet tab hosts it for unverified users); old flow when switched off
+      {name: 'Brand', component: withProviders(BrandScreen)}, // one portfolio card (Dreamscape / Fracspace), params {segment}
       {name: 'Passport', component: withProviders(PassportScreen)}, // Co-own Passport (Home's fracspace://passport, Portfolio's passport card)
       {name: 'ListProperty', component: withProviders(ListPropertyScreen)}, // List a Property, from Profile's card
       // Customer journey (My purchase). Entry points come in step 3; for now fracspace://purchase.

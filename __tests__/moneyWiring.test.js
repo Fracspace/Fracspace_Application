@@ -127,7 +127,7 @@ describe('holdings with portfolio figures', () => {
 
   it('fills holdings and keeps the legacy values when the portfolio is missing', () => {
     const [a, b] = holdingsOf([owned('h1', 'p1'), owned('h9', 'p9')], p);
-    expect(a).toMatchObject({fracs: 1, invested: 1000000, ownershipPct: 3.33, yieldPct: null, currentValue: null, earned: 0});
+    expect(a).toMatchObject({fracs: 1, invested: 1000000, ownershipPct: 3.33, yieldPct: null, currentValue: null, earned: null}); // earned now comes from `earned` (portfolio cards), not earnedToDate
     expect(b).toMatchObject({fracs: 1, invested: 500000, ownershipPct: null, earned: null, payouts: []});
     expect(holdingsOf([owned('h1', 'p1')])[0]).toMatchObject({invested: 500000, ownershipPct: null});
   });

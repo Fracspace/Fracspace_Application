@@ -186,7 +186,9 @@ export function holdingsOf(ownedProperties = [], portfolio = null) {
         ownershipPct: f?.ownershipPct ?? null,
         yieldPct: f?.yieldPct ?? null,
         currentValue: f?.currentValue ?? null,
-        earned: f?.earnedToDate ?? null,
+        earned: f?.earned ?? null, // every payout of this holding (portfolio cards); earnedToDate misses older ones
+        segment: f?.segment ?? null,
+        region: f?.region ?? null,
         payouts: f?.payouts ?? [],
         fullyPaidAt: f?.fullyPaidAt ?? null,
         status: num(d.PropertyStatus),
@@ -332,6 +334,10 @@ export function portfolioOf(data) {
       payouts: payoutRows(p.payouts),
       // The day this holding was paid in full (12:00 UTC); null = money still due or unknown.
       fullyPaidAt: typeof p.fullyPaidAt === 'string' && p.fullyPaidAt ? p.fullyPaidAt : null,
+      // Portfolio cards (backend, 30 Dec): which card the holding is on, and what it has paid; null = hide.
+      segment: p.segment || null, // 'dreamscape' | 'fracspace'
+      region: p.region || null, // 'domestic' | 'international'
+      earned: numOrNull(p.earned),
     };
     if (f.holdingId) {
       byHolding.set(f.holdingId, f);
@@ -355,6 +361,65 @@ export function portfolioOf(data) {
       complete: t.earningsComplete !== false && !(unattributed > 0),
     },
     history: payoutRows(data?.history),
+    segments: segmentsOf(data?.segments),
+  };
+}
+
+/** The design's line under each card name on the brand screen. */
+export const BRAND_KICKER = {dreamscape: 'Hotels & resorts', fracspace: 'Co-owned homes'};
+
+/**
+ * The portfolio's cards (Dreamscape, Fracspace), ready to draw: only those
+ * with a property in them. null = the server sent none (keep "Your properties").
+ * `earned` is null when it must be hidden (incomplete, or nothing paid yet).
+ */
+export function segmentsOf(list) {
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  return list
+    .filter(s => s && s.key && numOrNull(s.properties) > 0)
+    .map(s => ({
+      key: String(s.key),
+      name: s.name || String(s.key),
+      code: s.code || null,
+      properties: s.properties,
+      holdings: numOrNull(s.holdings),
+      fracsOwned: numOrNull(s.fracsOwned),
+      investedAmount: numOrNull(s.investedAmount),
+      earned: s.earnedComplete === true && numOrNull(s.earned) > 0 ? s.earned : null,
+      regions: segmentsOf(s.regions) || [],
+    }));
+}
+
+/** The holdings behind a card (or one region of it). */
+export const holdingsIn = (holdings, segment, region = null) => (holdings || []).filter(h => h.segment === segment && (!region || h.region === region));
+
+/**
+ * The brand screen's figures for one card: totals from the card, and the
+ * "Earnings by property" slices (one per property, its holdings added up,
+ * only properties that have paid something), largest first.
+ */
+export function brandView(card, holdings) {
+  const list = holdingsIn(holdings, card?.key);
+  const byProp = new Map();
+  list.forEach(h => {
+    if (!(h.earned > 0)) {
+      return;
+    }
+    const cur = byProp.get(h.propertyId);
+    byProp.set(h.propertyId, cur ? {...cur, amount: cur.amount + h.earned} : {id: String(h.propertyId), name: h.name, amount: h.earned});
+  });
+  const slices = [...byProp.values()].sort((a, b) => b.amount - a.amount);
+  const sliceTotal = slices.reduce((t, x) => t + x.amount, 0);
+  return {
+    holdings: list,
+    invested: card?.investedAmount ?? (list.length ? list.reduce((t, h) => t + (h.invested || 0), 0) : null),
+    earned: card?.earned ?? null,
+    properties: card?.properties ?? new Set(list.map(h => h.propertyId)).size,
+    fracs: card?.fracsOwned ?? (list.length ? list.reduce((t, h) => t + (h.fracs || 0), 0) : null),
+    slices: slices.map(x => ({...x, share: sliceTotal ? x.amount / sliceTotal : 0})),
+    sliceTotal,
   };
 }
 

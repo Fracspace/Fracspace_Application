@@ -3,10 +3,10 @@ import React, {useState} from 'react';
 import {Image, StyleSheet, View} from 'react-native';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import LinearGradient from 'react-native-linear-gradient';
-import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
+import Svg, {Circle, Defs, Ellipse, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
 import {Button, GlassCard, Icon, Pill, PressScale, Text, colors, fonts, kf, radii, useLoop} from '@ui';
 import {inr, priceLabel} from '@utils/money';
-import {shortCity} from '../logic';
+import {ek, shortCity} from '../logic';
 
 const AVATAR_TONES = [
   ['#E6E6E6', '#10163F'],
@@ -171,6 +171,55 @@ export function DiscoverCard({p, onPress}) {
   );
 }
 
+/** A brand card's accent (`--ac` on the board): Dreamscape silver, Fracspace periwinkle. */
+export const BRAND_ACCENT = {dreamscape: '#E8E8EC', fracspace: colors.periwinkle};
+const hexA = (hex, a) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+};
+
+/** `.bcard`: one portfolio card (Dreamscape / Fracspace) on the Portfolio tab. */
+export function BrandCard({card, onPress}) {
+  const ac = BRAND_ACCENT[card.key] || colors.periwinkle;
+  const count = `${card.properties} ${card.properties === 1 ? 'property' : 'properties'}`;
+  return (
+    <PressScale to={0.97} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${card.name}, ${count}, view earnings`} style={styles.bwrap}>
+      <View style={styles.bcard}>
+        <LinearGradient colors={[colors.glassTop, colors.glassMid, colors.glassBottom]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+        <Svg width={150} height={150} style={styles.bglow} pointerEvents="none">
+          <Defs>
+            <RadialGradient id={`bg-${card.key}`} cx="50%" cy="50%" r="50%">
+              <Stop offset="0" stopColor={ac} stopOpacity={0.3} />
+              <Stop offset="1" stopColor={ac} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={75} cy={75} r={75} fill={`url(#bg-${card.key})`} />
+        </Svg>
+        <View style={styles.btop}>
+          <View style={[styles.bmono, {backgroundColor: hexA(ac, 0.14), borderColor: hexA(ac, 0.38)}]}>
+            <Text style={[styles.bmonoText, {color: ac}]}>{card.code || card.name.slice(0, 2).toUpperCase()}</Text>
+          </View>
+          <View style={styles.bgo}>
+            <Icon name="arrowUpRight" size={14} color={colors.text} strokeWidth={2.4} />
+          </View>
+        </View>
+        <View style={styles.bmid}>
+          <Text style={styles.bn} numberOfLines={1}>
+            {card.name}
+          </Text>
+          <Text style={styles.bsub}>{count}</Text>
+        </View>
+        {card.earned != null ? (
+          <View style={styles.bstat}>
+            <Text style={styles.bup}>↑ {ek(card.earned)}</Text>
+            <Text style={styles.bsmall}>earned</Text>
+          </View>
+        ) : null}
+      </View>
+    </PressScale>
+  );
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayMonthYear = d => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 
@@ -308,6 +357,19 @@ const styles = StyleSheet.create({
   bookText: {fontFamily: fonts.extrabold, fontSize: 6, letterSpacing: 1.08, color: colors.white},
   ppc: {width: 210, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: colors.border},
   ppcImg: {height: 230, backgroundColor: colors.bgRaised},
+  bwrap: {flex: 1},
+  bcard: {height: 124, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 24, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, justifyContent: 'space-between'},
+  bglow: {position: 'absolute', right: -46, top: -54},
+  btop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  bmono: {width: 30, height: 30, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center'},
+  bmonoText: {fontFamily: fonts.extrabold, fontSize: 12, letterSpacing: 0.96},
+  bgo: {width: 26, height: 26, borderRadius: 13, borderWidth: 1, borderColor: colors.whiteA(0.14), alignItems: 'center', justifyContent: 'center'},
+  bmid: {marginTop: 'auto'},
+  bn: {fontFamily: fonts.extrabold, fontSize: 16, letterSpacing: -0.32, color: colors.white},
+  bsub: {fontFamily: fonts.regular, fontSize: 11.5, color: colors.label, marginTop: 1},
+  bstat: {flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 4},
+  bup: {fontFamily: fonts.extrabold, fontSize: 13, color: colors.positiveBright},
+  bsmall: {fontFamily: fonts.semibold, fontSize: 10.5, color: '#8A8A92'},
   exitTag: {position: 'absolute', left: 12, top: 12},
   flex: {flex: 1, minWidth: 0},
   notice: {padding: 16, gap: 12},
