@@ -41,42 +41,94 @@ export function parseQuarter(label) {
   return null;
 }
 
-const FY_SHORT = fy => `FY${String(fy).slice(-2)}`;
 const RANGES = ['Apr–Jun', 'Jul–Sep', 'Oct–Dec', 'Jan–Mar'];
 
-/**
- * userDetails.QPaymentInfo [{lable|label, value}] → periods, oldest first.
- * Each: {label, short, range, amount}. Unparseable labels are shown as-is.
- */
-export function quarterlySeries(qPaymentInfo = []) {
-  return (qPaymentInfo || [])
-    .map(x => {
-      const raw = x?.label ?? x?.lable ?? '';
-      const p = parseQuarter(raw);
-      return {
-        label: String(raw),
-        short: p && !p.monthOnly ? `Q${p.q} ${FY_SHORT(p.fy)}` : String(raw),
-        range: p && !p.monthOnly ? `${RANGES[p.q - 1]} ${String(p.q === 4 ? p.fy : p.fy - 1).slice(-2)}` : String(raw),
-        month: p?.month ?? null,
-        fy: p?.fy ?? null,
-        q: p?.q ?? null,
-        amount: num(x?.value),
-      };
-    })
-    .sort((a, b) => (a.fy && b.fy ? a.fy - b.fy || a.q - b.q || (a.month ?? 0) - (b.month ?? 0) : 0));
+const fullYear = y => (Number(y) < 100 ? 2000 + Number(y) : Number(y));
+const FY_QUARTER = /^Q[1-4]\b/i;
+
+/** The first "<month> <year>" anywhere in a label ("HY-November'26", "Sep-Nov'26" → Nov 2026), or null. */
+function monthYearIn(label) {
+  for (const m of String(label || '').toLowerCase().matchAll(/([a-z]{3,9})\s*['’]?\s*(\d{4}|\d{2})(?!\d)/g)) {
+    if (MONTHS.includes(m[1].slice(0, 3))) {
+      return {month: MONTHS.indexOf(m[1].slice(0, 3)), year: fullYear(m[2])};
+    }
+  }
+  return null;
 }
 
-/** Sum quarters into financial years (only if every label parsed). */
+/**
+ * Where a payout label sits in time: {key: year*12+month | null, year: calendar year | null}.
+ * "Nov'26", "HY-November'26" → Nov 2026; "Q3 FY26" → Dec 2025 (the quarter's last month);
+ * "Surplus'25" → no month (key null), year 2025.
+ */
+export function labelTime(label) {
+  const my = monthYearIn(label);
+  if (my) {
+    return {key: my.year * 12 + my.month, year: my.year};
+  }
+  const p = FY_QUARTER.test(String(label || '').trim()) ? parseQuarter(label) : null;
+  if (p) {
+    const year = p.q === 4 ? p.fy : p.fy - 1;
+    const month = [5, 8, 11, 2][p.q - 1];
+    return {key: year * 12 + month, year};
+  }
+  const y = String(label || '').match(/(?:^|[^\d])(\d{4}|\d{2})\s*$/);
+  return {key: null, year: y ? fullYear(y[1]) : null};
+}
+
+/** Full month names shortened for the chart's pills: "HY-November'26" → "HY-Nov'26" (like "HY-May'26"). */
+export const shortMonths = label =>
+  String(label || '').replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{2,}(?=\s*['’]?\s*\d)/gi, m => m.slice(0, 3));
+
+/** 'hy' for half-yearly payouts ("HY-Dec'25"), 'surplus' for "Surplus'25", else null. */
+export const payoutKind = label => (/^\s*HY\b/i.test(String(label || '')) ? 'hy' : /surplus/i.test(String(label || '')) ? 'surplus' : null);
+
+/**
+ * Payout rows [{label|lable, value}] (portfolio history or QPaymentInfo) →
+ * one entry per payout, oldest first, each shown with the label as entered
+ * (no renaming or merging, so users see the payouts they know; only a full
+ * month name is cut to 3 letters so it fits a pill).
+ * Order: by the month in the label; a label without a month ("Surplus'25")
+ * stays right after the payout it follows in the list. Each:
+ * {label, short, range, year, kind, amount}.
+ */
+export function quarterlySeries(qPaymentInfo = []) {
+  let prevKey = -Infinity;
+  return (qPaymentInfo || [])
+    .map((x, i) => {
+      const raw = String(x?.label ?? x?.lable ?? '');
+      const t = labelTime(raw);
+      const p = FY_QUARTER.test(raw.trim()) ? parseQuarter(raw) : null;
+      const key = t.key ?? prevKey;
+      prevKey = key;
+      return {
+        label: raw,
+        short: shortMonths(raw),
+        // A selected "Q3 FY26" chip names its months; any other label is shown as entered.
+        range: p ? `${RANGES[p.q - 1]} ${String(p.q === 4 ? p.fy : p.fy - 1).slice(-2)}` : shortMonths(raw),
+        year: t.year,
+        kind: payoutKind(raw),
+        amount: num(x?.value),
+        sortKey: key,
+        index: i,
+      };
+    })
+    .sort((a, b) => a.sortKey - b.sortKey || a.index - b.index)
+    .map(({sortKey, index, ...rest}) => rest);
+}
+
+/** Sum payouts into calendar years by the year in each label (only if every label has one). */
 export function yearlySeries(quarters) {
-  if (!quarters.length || quarters.some(q => !q.fy)) {
+  if (!quarters.length || quarters.some(q => !q.year)) {
     return null;
   }
   const by = new Map();
-  quarters.forEach(q => by.set(q.fy, (by.get(q.fy) || 0) + q.amount));
-  return [...by.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([fy, amount]) => ({label: `FY ${fy - 1}–${String(fy).slice(-2)}`, short: `FY ${fy - 1}–${String(fy).slice(-2)}`, range: `FY ${String(fy - 1).slice(-2)}–${String(fy).slice(-2)}`, fy, amount}));
+  quarters.forEach(q => by.set(q.year, (by.get(q.year) || 0) + q.amount));
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([year, amount]) => ({label: String(year), short: String(year), range: String(year), year, amount}));
 }
+
+/** Total of every payout in `year` (the donut's centre figure); null without a year. */
+export const yearTotal = (series, year) => (year == null ? null : series.filter(p => p.year === year).reduce((s, p) => s + p.amount, 0));
 
 /** Pages of `size`, newest page first; each page oldest → newest. */
 export function pages(series, size) {
@@ -234,8 +286,8 @@ export function exitNotice(o, now = new Date()) {
 /** A finite number, or null (null, missing, '' and text stay null: never 0). */
 export const numOrNull = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/** One payout row → the {label, value} shape quarterlySeries reads. fyLabel ("Q2 FY27") wins over the stored label. */
-const payoutRow = p => ({label: p?.fyLabel || p?.label || '', value: numOrNull(p?.amount) ?? 0, fyLabel: p?.fyLabel || null});
+/** One payout row → the {label, value} shape quarterlySeries reads. The label as entered ("Nov'26") wins; fyLabel only fills an empty one. */
+const payoutRow = p => ({label: p?.label || p?.fyLabel || '', value: numOrNull(p?.amount) ?? 0, fyLabel: p?.fyLabel || null});
 
 /**
  * Payout rows → quarterlySeries input, rows with the same label added up

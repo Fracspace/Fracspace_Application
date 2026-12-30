@@ -26,11 +26,8 @@ describe('series', () => {
     expect(q[1].amount).toBe(40000);
     expect(q[0].range).toBe('Jan–Mar 25');
   });
-  it('sums into financial years', () => {
-    expect(yearlySeries(quarterlySeries(info)).map(y => [y.fy, y.amount])).toEqual([
-      [2025, 30000],
-      [2026, 90000],
-    ]);
+  it('sums into calendar years (Q4 FY25 = Jan–Mar 2025)', () => {
+    expect(yearlySeries(quarterlySeries(info)).map(y => [y.year, y.amount])).toEqual([[2025, 120000]]);
   });
   it('has no yearly view when a label is unparseable', () => {
     expect(yearlySeries(quarterlySeries([{label: 'Bonus', value: 1}]))).toBeNull();
@@ -106,10 +103,10 @@ describe('month-style payout labels', () => {
       {label: "May'25", value: 10100},
     ]);
     expect(q.map(x => x.short)).toEqual(["Nov'24", "Feb'25", "May'25", "May'26"]);
-    expect(yearlySeries(q).map(y => [y.fy, y.amount])).toEqual([
-      [2025, 52000],
-      [2026, 10100],
-      [2027, 500],
+    expect(yearlySeries(q).map(y => [y.year, y.amount])).toEqual([
+      [2024, 22400],
+      [2025, 39700],
+      [2026, 500],
     ]);
   });
 });
@@ -177,5 +174,54 @@ describe('the same property bought again (backend, 28 Dec)', () => {
     expect(L.holdingsOfProperty(two, 'p1')).toBe(2);
     expect(L.holdingsOfProperty(two, 'p2')).toBe(1);
     expect(L.holdingsOfProperty(two, null)).toBe(0);
+  });
+});
+
+describe('payouts as entered: HY and Surplus (Fs_App_Demo, 30 Dec)', () => {
+  const {labelTime, payoutKind, yearTotal} = require('../src/features/portfolio/logic');
+  // The profile's QPaymentInfo as the server sent it.
+  const Q = [
+    ["Feb'25", '₹47,670'], ["May'25", '₹1,61,135'], ["Aug'25", '₹2,03,157'], ["Nov'25", '275744'], ["HY-Dec'25", '60000'], ["Feb'26", '272711'],
+    ["May'26", '₹1,90,883'], ["HY-May'26", '₹1,49,590'], ["Surplus'25", '22470'], ["Aug'26", '₹1,82,993'], ["Nov'26", '₹1,81,004'], ["HY-November'26", '₹1,50,410'],
+  ].map(([label, value]) => ({label, value}));
+  const ORDER = Q.map(x => x.label);
+
+  it('keeps every payout, its label and amount, in date order', () => {
+    const s = quarterlySeries(Q);
+    expect(s.map(x => x.label)).toEqual(ORDER);
+    expect(s.find(x => x.label === "HY-November'26")).toMatchObject({short: "HY-Nov'26", amount: 150410});
+    expect(pages(s, 4)[0].map(x => x.short)).toEqual(["Surplus'25", "Aug'26", "Nov'26", "HY-Nov'26"]);
+  });
+
+  it('orders the portfolio history (newest rows first) the same way', () => {
+    const shuffled = [Q[10], Q[11], ...Q.slice(0, 10)];
+    expect(quarterlySeries(shuffled).map(x => x.label)).toEqual(ORDER);
+  });
+
+  it('shortens only full month names', () => {
+    const {shortMonths} = require('../src/features/portfolio/logic');
+    expect(["HY-November'26", 'September 2025', "May'26", "Surplus'25", 'Q3 FY27', 'Oct-Dec 2025'].map(shortMonths)).toEqual(["HY-Nov'26", 'Sep 2025', "May'26", "Surplus'25", 'Q3 FY27', 'Oct-Dec 2025']);
+  });
+
+  it('tags HY and Surplus payouts', () => {
+    expect(["HY-Dec'25", "Surplus'25", "Nov'26", 'Q3 FY27'].map(payoutKind)).toEqual(['hy', 'surplus', null, null]);
+  });
+
+  it('reads the month and year anywhere in a label', () => {
+    expect(labelTime("HY-November'26")).toEqual({key: 2026 * 12 + 10, year: 2026});
+    expect(labelTime("Sep-Nov'26")).toEqual({key: 2026 * 12 + 10, year: 2026});
+    expect(labelTime('Q3 FY26')).toEqual({key: 2025 * 12 + 11, year: 2025});
+    expect(labelTime("Surplus'25")).toEqual({key: null, year: 2025});
+    expect(labelTime('Bonus')).toEqual({key: null, year: null});
+  });
+
+  it('calendar-year totals for the yearly view and the centre', () => {
+    const s = quarterlySeries(Q);
+    expect(yearlySeries(s).map(y => [y.short, y.amount])).toEqual([
+      ['2025', 47670 + 161135 + 203157 + 275744 + 60000 + 22470],
+      ['2026', 272711 + 190883 + 149590 + 182993 + 181004 + 150410],
+    ]);
+    expect(yearTotal(s, 2026)).toBe(1127591);
+    expect(yearTotal(s, null)).toBeNull();
   });
 });

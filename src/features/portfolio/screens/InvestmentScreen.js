@@ -20,7 +20,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {BackIcon, Button, ConfirmDialog, E, GlassCard, Icon, IconButton, Pill, PressScale, SectionHeader, SegmentedTabs, Text, colors, fonts, radii, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
-import {inr, priceLabel} from '@utils/money';
+import {inr, inrOrText, priceLabel} from '@utils/money';
 import {STAGES, holdingsOf, pctLabel, shortCity} from '../logic';
 import {usePortfolio} from '../hooks';
 import {GuestBookings} from '../components/GuestBookings';
@@ -30,21 +30,35 @@ const TABS = [
   {key: 'guests', label: 'Guest bookings'},
 ];
 
-function Tile({label, value, tone, note}) {
+/**
+ * "Your stake" card, as the old UI's figures: total invested up top, then
+ * collective cost (propertyDetails.Price) and
+ * frac value side by side. "Earned so far" (earnedToDate) isn't shown: payouts
+ * aren't matched to properties yet.
+ */
+function StakeCard({invested, collective, fracValue}) {
   return (
-    <View style={styles.tile}>
-      <Text variant="label">{label}</Text>
-      <View>
-        <Text style={[styles.tileVal, tone && {color: tone}]} numberOfLines={1}>
-          {value}
-        </Text>
-        {note ? (
-          <Text variant="caption" style={styles.tileNote}>
-            {note}
+    <GlassCard radius={24} inset style={styles.stake}>
+      <Text variant="label">Total invested</Text>
+      <Text style={styles.stakeVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {invested}
+      </Text>
+      <View style={styles.stakeRow}>
+        <View style={styles.flex1}>
+          <Text variant="label">Collective cost</Text>
+          <Text style={styles.stakeSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {collective}
           </Text>
-        ) : null}
+        </View>
+        <View style={styles.stakeDiv} />
+        <View style={styles.flex1}>
+          <Text variant="label">Frac value</Text>
+          <Text style={styles.stakeSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {fracValue}
+          </Text>
+        </View>
       </View>
-    </View>
+    </GlassCard>
   );
 }
 
@@ -160,7 +174,6 @@ export function InvestmentScreen({route}) {
     return list.find(o => (o.propertyDetails?._id || o.propertyId) === p?.propertyId) || null;
   }, [route?.params, ownedProperties]);
   const h = useMemo(() => (owned ? {...holdingsOf([{...owned, status: 'active'}], portfolio)[0], raw: owned} : null), [owned, portfolio]);
-  const earningsFinal = !portfolio || portfolio.totals.complete;
   const listing = useMemo(() => all.find(p => p._id === h?.propertyId), [all, h]);
 
   useEffect(() => {
@@ -219,9 +232,9 @@ export function InvestmentScreen({route}) {
         <Animated.View entering={FadeInDown.delay(50).duration(800)} style={styles.titleBlock}>
           <Text style={styles.kicker}>YOUR INVESTMENT</Text>
           <Text style={styles.h1}>{h.name}</Text>
-          {h.fracs || h.ownershipPct != null ? (
+          {h.fracs ? (
             <Text variant="small" color="muted">
-              {[h.fracs ? `${h.fracs} frac${h.fracs === 1 ? '' : 's'}` : null, h.ownershipPct != null ? `${pctLabel(h.ownershipPct)} owned` : null].filter(Boolean).join(' · ')}
+              {`${h.fracs} frac${h.fracs === 1 ? '' : 's'}`}
             </Text>
           ) : null}
         </Animated.View>
@@ -242,12 +255,11 @@ export function InvestmentScreen({route}) {
           <Animated.View style={[tab === 'inv' ? null : styles.behind, invFade]} {...panel(tab === 'inv')}>
             <Animated.View entering={FadeIn.duration(300)}>
               <View style={styles.bento}>
-                <Tile label="Frac value" value={listing?.FC_Price ? priceLabel(listing.FC_Price) : '—'} />
-                {h.earned != null ? (
-                  <Tile label="Earned so far" value={inr(h.earned)} note={earningsFinal ? null : 'Not final yet: some payouts aren’t matched to a property'} />
-                ) : (
-                  <Tile label="Total invested" value={h.invested ? inr(h.invested) : '—'} />
-                )}
+                <StakeCard
+                  invested={h.invested ? inr(h.invested) : '—'}
+                  collective={inrOrText(owned.propertyDetails?.Price) || '—'}
+                  fracValue={listing?.FC_Price ? priceLabel(listing.FC_Price) : '—'}
+                />
               </View>
 
               {owned.badRentalHistory && (
@@ -391,10 +403,13 @@ const styles = StyleSheet.create({
   h1: {fontFamily: fonts.extrabold, fontSize: 28, lineHeight: 31, letterSpacing: -0.56, color: colors.white},
   tabs: {paddingTop: 18, paddingHorizontal: spacing.gutter},
   behind: {position: 'absolute', top: 0, left: 0, right: 0},
-  bento: {flexDirection: 'row', gap: 10, paddingTop: 16, paddingHorizontal: spacing.gutter},
-  tile: {flex: 1, minHeight: 96, padding: 14, borderRadius: 22, justifyContent: 'space-between', backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
-  tileVal: {fontFamily: fonts.extrabold, fontSize: 20, lineHeight: 26, color: colors.white, includeFontPadding: false},
-  tileNote: {fontSize: 10.5, lineHeight: 14, marginTop: 4},
+  stake: {padding: 18},
+  stakeVal: {marginTop: 8, fontFamily: fonts.extrabold, fontSize: 30, lineHeight: 36, color: colors.white, includeFontPadding: false},
+  stakeRow: {flexDirection: 'row', alignItems: 'stretch', marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.07)'},
+  stakeDiv: {width: 1, marginHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.07)'},
+  stakeSub: {marginTop: 6, fontFamily: fonts.extrabold, fontSize: 17, lineHeight: 22, color: colors.white, includeFontPadding: false},
+  bento: {paddingTop: 16, paddingHorizontal: spacing.gutter},
+  flex1: {flex: 1, minWidth: 0},
   worth: {fontFamily: fonts.extrabold, fontSize: 20, lineHeight: 26, color: colors.white, includeFontPadding: false, marginTop: 2},
   pad16: {paddingTop: 16, paddingHorizontal: spacing.gutter},
   insight: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,120,110,0.25)'},

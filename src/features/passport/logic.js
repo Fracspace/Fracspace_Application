@@ -4,7 +4,7 @@
 // rule), no tier, no rewards, no share (3 Dec 2026). The stamp's month is the
 // day the holding was paid in full (portfolio fullyPaidAt, 29 Dec 2026), or
 // its first payment while money is still due.
-import {bookableUnowned, holdingsOf, ownershipSince, pctLabel, shortCity} from '@features/portfolio';
+import {bookableUnowned, holdingsOf, ownershipSince, shortCity} from '@features/portfolio';
 
 /**
  * The PassportV2B board's sixteen stamps (shape, ink, tilt), in board order.
@@ -117,8 +117,8 @@ export function mrzLines(name, count) {
 /** "1 frac" / "3 fracs"; null when unknown. */
 export const fracsLabel = n => (n > 0 ? `${n} frac${n === 1 ? '' : 's'}` : null);
 
-/** The stamp's "Your share": "1 frac · 3.33%", either part alone, or null. */
-export const shareLabel = (fracs, pct) => [fracsLabel(fracs), pctLabel(pct)].filter(Boolean).join(' · ') || null;
+/** The stamp's "Your share": "1 frac" / "3 fracs", or null. The ownership % is not shown (30 Dec). */
+export const shareLabel = fracs => fracsLabel(fracs);
 
 /**
  * How many "Invest to unlock" slots follow the stamps: finish the stamps' row

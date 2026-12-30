@@ -74,10 +74,11 @@ describe('portfolioOf', () => {
     expect(f.payouts).toEqual([]);
   });
 
-  it('labels payouts by fyLabel and adds up one quarter', () => {
+  it('keeps each payout under the label as entered (fyLabel does not merge them)', () => {
     expect(p.byHolding.get('h2').payouts).toEqual([
-      {label: 'Q3 FY26', value: 62000, fyLabel: 'Q3 FY26'},
-      {label: 'Q1 FY27', value: 50000, fyLabel: 'Q1 FY27'},
+      {label: 'Nov’25', value: 50000, fyLabel: 'Q3 FY26'},
+      {label: 'Dec’25', value: 12000, fyLabel: 'Q3 FY26'},
+      {label: 'Mar’26', value: 50000, fyLabel: 'Q1 FY27'},
     ]);
   });
 
@@ -150,14 +151,14 @@ describe('earnings card source', () => {
     expect(earningsSource(null, undefined)).toEqual([]);
   });
 
-  it('fyLabel rows build FY quarters the yearly view can sum', () => {
+  it('fyLabel rows keep their own labels and calendar years', () => {
     const rows = payoutRows([
       {label: 'Nov’25', fyLabel: 'Q3 FY26', amount: 100},
       {label: 'Feb’26', fyLabel: 'Q4 FY26', amount: 50},
     ]);
-    expect(quarterlySeries(rows).map(r => [r.short, r.fy, r.amount])).toEqual([
-      ['Q3 FY26', 2026, 100],
-      ['Q4 FY26', 2026, 50],
+    expect(quarterlySeries(rows).map(r => [r.short, r.year, r.amount])).toEqual([
+      ['Nov’25', 2025, 100],
+      ['Feb’26', 2026, 50],
     ]);
   });
 });
@@ -227,16 +228,12 @@ describe('exit form questions', () => {
 // ---- passport -------------------------------------------------------------------
 
 describe('passport ownership %', () => {
-  it('adds the percentage to the stamp share', () => {
+  it('the stamp share shows fracs only, never the percentage (30 Dec)', () => {
     const {stamps} = passportOf({ownedProperties: [owned('h1', 'p1')], verified: true, portfolio: portfolioOf(PORTFOLIO)});
     expect(stamps[0].ownershipPct).toBe(3.33);
-    expect(shareLabel(stamps[0].fracs, stamps[0].ownershipPct)).toBe('1 frac · 3.33%');
-  });
-  it('hides the percentage when missing', () => {
-    const {stamps} = passportOf({ownedProperties: [owned('h1', 'p1')], verified: true});
-    expect(shareLabel(stamps[0].fracs, stamps[0].ownershipPct)).toBe('1 frac');
-    expect(shareLabel(0, null)).toBeNull();
-    expect(shareLabel(0, 2.5)).toBe('2.5%');
+    expect(shareLabel(stamps[0].fracs)).toBe('1 frac');
+    expect(shareLabel(3)).toBe('3 fracs');
+    expect(shareLabel(0)).toBeNull();
   });
   it('sums the percentage of two holdings of one property, or hides it', () => {
     const pf = portfolioOf({properties: [{holdingId: 'a', propertyId: 'p', ownershipPct: 1.5}, {holdingId: 'b', propertyId: 'p', ownershipPct: 2}, {holdingId: 'c', propertyId: 'q', ownershipPct: 1}]});

@@ -1,15 +1,16 @@
-// `.ecard`: earnings donut with Quarterly / Yearly views, paging and period chips.
-// Data (`rows`, [{label, value}]): GET /users/me/portfolio history or a
-// holding's payouts, labelled by fyLabel ("Q2 FY27"); the profile's
-// QPaymentInfo when the portfolio isn't available. Yearly only when every
-// label parses to an FY quarter.
-import React, {useEffect, useMemo, useState} from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+// `.ecard`: earnings donut with Payouts / Yearly views, paging and period chips.
+// Data (`rows`, [{label, value}]): GET /users/me/portfolio history, else the
+// profile's QPaymentInfo. Every payout is shown as entered ("Nov'26",
+// "HY-Nov'26", "Surplus'25"; full month names cut to 3 letters), oldest →
+// newest, newest page first. Swipe the pills to change page.
+// The centre shows the calendar-year total of the page's latest payout. Yearly (calendar years) only when every label has a year.
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {PanResponder, Pressable, StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeInLeft, FadeInRight, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
 import {E, GlassCard, Icon, PressScale, SegmentedTabs, Text, colors, fonts, kf, radii, useLoop} from '@ui';
 import {inr} from '@utils/money';
-import {arcs, ek, pages, quarterlySeries, yearlySeries} from '../logic';
+import {arcs, ek, pages, quarterlySeries, yearTotal, yearlySeries} from '../logic';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const R = 54;
@@ -98,8 +99,12 @@ export function EarningsCard({rows, invested, earned, title = 'Earnings', foot =
   const palette = yearly ? Y_COLORS : Q_COLORS;
   const segs = arcs(cur, C);
   const total = cur.reduce((s, p) => s + p.amount, 0);
-  const centreLabel = sel >= 0 ? cur[sel]?.range : yearly ? 'AVG / YEAR' : 'AVG / QUARTER';
-  const centreValue = sel >= 0 ? ek(cur[sel]?.amount) : cur.length ? ek(total / cur.length) : '—';
+  // Centre: the calendar-year total of the page's latest payout ("2026 TOTAL").
+  const latestYear = cur.length ? cur[cur.length - 1].year : null;
+  const yearSum = yearTotal(series, latestYear);
+  const centreLabel = sel >= 0 ? cur[sel]?.range : yearSum != null ? `${latestYear} total` : 'Total';
+  // A tapped pill shows its exact amount (₹1,50,410), not the rounded ₹1.50 L.
+  const centreValue = sel >= 0 ? inr(cur[sel]?.amount) : cur.length ? ek(yearSum ?? total) : '—';
   const span = cur.length ? (cur.length > 1 ? `${cur[0].short} – ${cur[cur.length - 1].short}` : cur[0].short) : '';
 
   const go = d => {
@@ -111,6 +116,25 @@ export function EarningsCard({rows, invested, earned, title = 'Earnings', foot =
     setPage(next);
     setSel(-1);
   };
+  const goRef = useRef(go);
+  goRef.current = go;
+  // Swipe left → newer payouts, right → older (the pager arrows' directions).
+  // Claimed only on a sideways drag, so a tap still reaches the pill.
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderRelease: (_, g) => {
+          if (g.dx < -40) {
+            goRef.current(1);
+          } else if (g.dx > 40) {
+            goRef.current(-1);
+          }
+        },
+      }),
+    [],
+  );
 
   return (
     <GlassCard inset style={styles.card}>
@@ -121,7 +145,7 @@ export function EarningsCard({rows, invested, earned, title = 'Earnings', foot =
             <SegmentedTabs
               size="sm"
               options={[
-                {key: 'q', label: 'Quarterly'},
+                {key: 'q', label: 'Payouts'},
                 {key: 'y', label: 'Yearly'},
               ]}
               value={view}
@@ -154,8 +178,12 @@ export function EarningsCard({rows, invested, earned, title = 'Earnings', foot =
                 ))}
               </Svg>
               <View style={styles.centre} pointerEvents="none">
-                <Text style={styles.centreLabel}>{centreLabel}</Text>
-                <Text style={styles.centreValue}>{centreValue}</Text>
+                <Text style={styles.centreLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {centreLabel}
+                </Text>
+                <Text style={styles.centreValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                  {centreValue}
+                </Text>
               </View>
             </View>
             <View style={styles.flex}>
@@ -164,7 +192,7 @@ export function EarningsCard({rows, invested, earned, title = 'Earnings', foot =
                 {inr(total)}
               </Text>
               <Text variant="caption" style={styles.sub}>
-                {page === 0 ? (yearly ? `Across the last ${cur.length} financial years` : `Across the last ${cur.length} quarters`) : `Across ${span}`}
+                {page === 0 ? (yearly ? `Across the last ${cur.length} ${cur.length === 1 ? 'year' : 'years'}` : `Across the last ${cur.length} ${cur.length === 1 ? 'payout' : 'payouts'}`) : `Across ${span}`}
               </Text>
             </View>
           </View>
@@ -182,25 +210,27 @@ export function EarningsCard({rows, invested, earned, title = 'Earnings', foot =
             </View>
           )}
 
-          <Animated.View key={`${view}-${page}`} entering={(dir < 0 ? FadeInLeft : FadeInRight).duration(450)} style={styles.chips}>
-            {cur.map((p, i) => (
-              <Pressable
-                key={p.label + i}
-                onPress={() => setSel(s => (s === i ? -1 : i))}
-                style={[styles.qchip, sel === i && styles.qchipOn]}
-                accessibilityRole="button"
-                accessibilityState={{selected: sel === i}}
-                accessibilityLabel={`${p.short} ${inr(p.amount)}`}>
-                <View style={[styles.bar, {backgroundColor: palette[(palette.length - cur.length + i) % palette.length]}]} />
-                <Text style={styles.qlabel} numberOfLines={1}>
-                  {p.short}
-                </Text>
-                <Text style={styles.qamt} numberOfLines={1}>
-                  {yearly ? inr(p.amount) : ek(p.amount)}
-                </Text>
-              </Pressable>
-            ))}
-          </Animated.View>
+          <View {...swipe.panHandlers}>
+            <Animated.View key={`${view}-${page}`} entering={(dir < 0 ? FadeInLeft : FadeInRight).duration(450)} style={styles.chips}>
+              {cur.map((p, i) => (
+                <Pressable
+                  key={p.label + i}
+                  onPress={() => setSel(s => (s === i ? -1 : i))}
+                  style={[styles.qchip, sel === i && styles.qchipOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{selected: sel === i}}
+                  accessibilityLabel={`${p.short} ${inr(p.amount)}`}>
+                  <View style={[styles.bar, {backgroundColor: palette[(palette.length - cur.length + i) % palette.length]}]} />
+                  <Text style={styles.qlabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                    {p.short}
+                  </Text>
+                  <Text style={styles.qamt} numberOfLines={1}>
+                    {yearly ? inr(p.amount) : ek(p.amount)}
+                  </Text>
+                </Pressable>
+              ))}
+            </Animated.View>
+          </View>
         </>
       )}
 
@@ -246,7 +276,7 @@ const styles = StyleSheet.create({
   dot: {width: 5, height: 5, borderRadius: 3, backgroundColor: colors.whiteA(0.22)},
   dotOn: {width: 14, backgroundColor: colors.white},
   chips: {flexDirection: 'row', gap: 6, marginTop: 10},
-  qchip: {flex: 1, padding: 8, borderRadius: radii.sm, backgroundColor: colors.bgRaised, borderWidth: 1.5, borderColor: colors.hairline, gap: 3},
+  qchip: {flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 7, borderRadius: radii.sm, backgroundColor: colors.bgRaised, borderWidth: 1.5, borderColor: colors.hairline, gap: 3},
   qchipOn: {borderColor: colors.white, backgroundColor: colors.whiteA(0.07)},
   bar: {width: 14, height: 4, borderRadius: 2},
   qlabel: {fontFamily: fonts.bold, fontSize: 10, color: '#8E887F'},

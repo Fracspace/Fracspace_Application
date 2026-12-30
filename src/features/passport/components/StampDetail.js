@@ -122,7 +122,7 @@ export function StampDetail({stamp, onClose, onViewInvestment}) {
     return () => sub.remove();
   }, [onClose]);
   const ink = stamp.style.glow;
-  const share = shareLabel(stamp.fracs, stamp.ownershipPct);
+  const share = shareLabel(stamp.fracs);
   return (
     <View style={styles.root} accessibilityViewIsModal>
       <Animated.View entering={FadeIn.duration(350)} exiting={FadeOut.duration(200)} style={StyleSheet.absoluteFill}>
