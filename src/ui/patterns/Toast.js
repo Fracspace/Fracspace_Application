@@ -10,25 +10,40 @@ import {Text} from '../primitives/Text';
 //   const toast = useToast();
 //   toast('All marked as read');
 //   toast('Removed from saved', {action: {label: 'Undo', onPress: undo}, duration: 3500});
+// `paused` (the app passes "offline": its offline screen covers toasts): the
+// latest toast waits, and shows for its full time once `paused` ends.
 
 const ToastCtx = createContext(() => {});
 
 export const useToast = () => useContext(ToastCtx);
 
-export function ToastProvider({children}) {
+export function ToastProvider({children, paused = false}) {
   const insets = useSafeAreaInsets();
   const [msg, setMsg] = useState(null);
   const timer = useRef(null);
+  const last = useRef(null); // [text, opts] on screen now
+  const pending = useRef(null); // [text, opts] held while paused
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const p = useSharedValue(0);
 
   const hide = useCallback(() => {
     p.value = withTiming(0, {duration: 250});
-    timer.current = setTimeout(() => setMsg(null), 260);
+    timer.current = setTimeout(() => {
+      last.current = null;
+      setMsg(null);
+    }, 260);
   }, [p]);
 
   const show = useCallback(
-    (text, {action, duration = 1500} = {}) => {
+    (text, opts = {}) => {
+      const {action, duration = 1500} = opts;
+      if (pausedRef.current) {
+        pending.current = [text, opts];
+        return;
+      }
       clearTimeout(timer.current);
+      last.current = [text, opts];
       setMsg({text, action});
       p.value = withTiming(1, {duration: 500, easing: E.spring});
       timer.current = setTimeout(hide, duration);
@@ -37,6 +52,23 @@ export function ToastProvider({children}) {
   );
 
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  useEffect(() => {
+    if (paused) {
+      // Paused mid-toast: keep it for later.
+      if (last.current) {
+        pending.current = last.current;
+        last.current = null;
+        clearTimeout(timer.current);
+        p.value = 0;
+        setMsg(null);
+      }
+    } else if (pending.current) {
+      const [text, opts] = pending.current;
+      pending.current = null;
+      show(text, opts);
+    }
+  }, [paused, p, show]);
 
   const a = useAnimatedStyle(() => ({opacity: Math.min(1, p.value * 1.5), transform: [{translateY: (1 - p.value) * -20}]}));
   const value = useMemo(() => show, [show]);
