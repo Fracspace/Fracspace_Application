@@ -214,7 +214,7 @@ function CaseDetail({c, conf, nav}) {
   const kycTodo = hasKycTodo(c); // not when under review / not approved: nothing to do there
   const last = useLastSteps(c, nav);
   // Documents waiting to be confirmed come first (a push opens them here);
-  // otherwise they sit with the fractions under the journey.
+  // otherwise they come straight after the payment plan.
   const docsFirst = !!c.documents?.canAcknowledge;
   return (
     <View>
@@ -302,11 +302,11 @@ function CaseDetail({c, conf, nav}) {
         </>
       ) : null}
 
-      {/* Before the documents step (guide, 29 Dec): known before the agreement is made. */}
+      {/* The next step, so straight after the plan (user, 29 Dec). */}
+      {docsFirst ? null : last.documents}
+
       <ExitTermsCard terms={c.exitTerms} />
       <PromisedStaysCard stays={c.promisedStays} />
-
-      {docsFirst ? null : last.documents}
 
       <Eyebrow style={s.sec}>PAYMENTS</Eyebrow>
       {c.payments.length ? (

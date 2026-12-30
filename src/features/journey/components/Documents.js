@@ -3,7 +3,7 @@
 // fractions added to the portfolio. Drawn from documents.state and
 // ownership.state; the texts are shown as sent.
 import React from 'react';
-import {ActivityIndicator, Pressable, StyleSheet, View} from 'react-native';
+import {Pressable, StyleSheet, View} from 'react-native';
 import {Button, GlassCard, Icon, Text, colors, fonts, radii, ls} from '@ui';
 import {dayLabel, fileLine} from '../logic';
 import {Eyebrow, J} from './parts';
@@ -39,8 +39,17 @@ export function DocumentsCard({docs, label, onOpen, onConfirm, busy, error}) {
           </View>
         ) : null}
       </View>
-      {docs.message ? <Text style={d.msg}>{docs.message}</Text> : null}
-      {docs.state === 'preparing' ? <ActivityIndicator color={J.amber} style={d.spin} /> : null}
+      {docs.state === 'preparing' ? (
+        // A still clock, as on the payment check: preparing takes days, and a spinner looks stuck.
+        <View style={d.wait}>
+          <View style={d.waitIc}>
+            <Icon name="clock" size={16} color={J.amber} />
+          </View>
+          {docs.message ? <Text style={[d.msg, d.flex]}>{docs.message}</Text> : null}
+        </View>
+      ) : docs.message ? (
+        <Text style={d.msg}>{docs.message}</Text>
+      ) : null}
 
       {docs.items.length ? (
         <View style={d.list}>
@@ -130,7 +139,8 @@ const d = StyleSheet.create({
   pillG: {backgroundColor: 'rgba(110,231,160,0.12)'},
   pillT: {fontFamily: fonts.bold, fontSize: 11, color: J.blue},
   msg: {marginTop: 10, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textMuted},
-  spin: {marginTop: 12, alignSelf: 'flex-start'},
+  wait: {flexDirection: 'row', alignItems: 'flex-start', gap: 12},
+  waitIc: {width: 32, height: 32, borderRadius: 16, marginTop: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(242,184,92,0.14)'},
   list: {marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.hairline, overflow: 'hidden'},
   row: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12},
   rowLine: {borderTopWidth: 1, borderTopColor: colors.hairline},

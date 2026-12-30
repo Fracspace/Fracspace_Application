@@ -537,7 +537,11 @@ describe('payment plan on My purchase (28 Dec)', () => {
     const tree = open('paying');
     await sleep(700);
     const t = texts(tree);
-    expect(t).toContain('EXIT TERMS | Lock-in period | 1 year | Notice | 90 days | You can exit after 1 year, with 90 days’ notice. | You receive the value of your fraction at that time, by selling it or by Fracspace buying it back.');
+    // Collapsed: the summary only, until tapped.
+    expect(t).toContain('EXIT TERMS | You can exit after 1 year, with 90 days’ notice. | COMPLIMENTARY STAYS');
+    expect(t).not.toContain('Lock-in period');
+    await press(tree, 'You can exit after 1 year');
+    expect(texts(tree)).toContain('EXIT TERMS | You can exit after 1 year, with 90 days’ notice. | Lock-in period | 1 year | Notice | 90 days | You receive the value of your fraction at that time, by selling it or by Fracspace buying it back. | COMPLIMENTARY STAYS');
     expect(t).toContain('COMPLIMENTARY STAYS | 7 days a year | At any Fracspace property, in India or abroad');
     expect(t.indexOf('YOUR PAYMENT PLAN')).toBeLessThan(t.indexOf('EXIT TERMS'));
     expect(t.indexOf('EXIT TERMS')).toBeLessThan(t.indexOf('PAYMENTS'));
