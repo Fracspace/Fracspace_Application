@@ -26,7 +26,8 @@ const INDIAN_DOCS = ['Aadhaar card', 'PAN card', 'Cancelled cheque'];
 
 /**
  * The Documents row, as the old Profile had it:
- * - hidden unless the profile is verified;
+ * - hidden unless the profile is verified and has uploaded files (old
+ *   upload flow); e-KYC users verify without uploading, so they have none;
  * - Indian numbers (+91) expand to Aadhaar / PAN / cancelled cheque (documents[0..2]);
  * - anyone else has one document, opened straight from the row.
  * → null | {mode: 'single', doc} | {mode: 'list', docs: [{key, label, url}]}
@@ -36,6 +37,9 @@ export function documentsOf(user) {
     return null;
   }
   const docs = Array.isArray(user.documents) ? user.documents : [];
+  if (!docs.some(Boolean)) {
+    return null;
+  }
   const indian = String(user.phoneNumber || '').startsWith('+91');
   if (!indian) {
     return {mode: 'single', doc: docs[0] ? {key: 'doc0', label: 'Document', url: docs[0]} : null};

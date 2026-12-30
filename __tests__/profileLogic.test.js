@@ -42,7 +42,13 @@ describe('profile logic', () => {
       mode: 'single',
       doc: {key: 'doc0', label: 'Document', url: 'p.pdf'},
     });
-    expect(documentsOf({verification: true, phoneNumber: '+1', documents: []}).doc).toBeNull();
+  });
+
+  it('documents: hidden for e-KYC users, who verify without uploading files', () => {
+    expect(documentsOf({verification: true, phoneNumber: '+919154867608', documents: []})).toBeNull();
+    expect(documentsOf({verification: true, phoneNumber: '+919154867608'})).toBeNull();
+    expect(documentsOf({verification: true, phoneNumber: '+919154867608', documents: ['', null]})).toBeNull();
+    expect(documentsOf({verification: true, phoneNumber: '+1', documents: []})).toBeNull();
   });
 
   it('documents open PDFs in DisplayDoc and images in the photo viewer', () => {
