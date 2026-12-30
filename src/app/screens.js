@@ -12,7 +12,7 @@ import {NotificationsScreen} from '@features/notifications';
 import {SavedScreen} from '@features/saved';
 import {PostcardScreen} from '@features/postcard';
 import {WalletScreen, WithdrawalDetailScreen} from '@features/wallet';
-import {CoOwnScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
+import {CoOwnScreen, DocumentScreen, ExitScreen, InvestmentScreen, TransferScreen} from '@features/portfolio';
 import {ListingScreen, PhotoViewerScreen, PropertyScreen} from '@features/property';
 import {BookScreen, BookingResultScreen} from '@features/book';
 import {AltairaScreen} from '@features/altaira';
@@ -64,6 +64,7 @@ const OVERRIDES = {
   Profile: withProviders(ProfileScreen), // Profile tab root (and the root-stack Profile route)
   SiteHistory: withProviders(SiteVisitsScreen), // params {site} optional; the screen loads the list itself
   Enquire: withProviders(CompStayScreen), // complimentary stay request, params {property: ownedItem} optional
+  DisplayDoc: withProviders(DocumentScreen), // a PDF (agreement, profile documents), params {Link, title?}
 };
 
 /** The new screen for a legacy route when NEW_UI is on, else the legacy one. */

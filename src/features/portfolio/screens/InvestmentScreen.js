@@ -296,7 +296,7 @@ export function InvestmentScreen({route}) {
                       const same = docs.filter(u => docLabel(u)[0] === base);
                       const title = same.length > 1 ? `${base} ${same.indexOf(url) + 1}` : base;
                       return (
-                        <Pressable key={url} onPress={() => nav.navigate('DisplayDoc', {Link: url})} style={[styles.doc, i > 0 && styles.divider]} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
+                        <Pressable key={url} onPress={() => nav.navigate('DisplayDoc', {Link: url, title})} style={[styles.doc, i > 0 && styles.divider]} accessibilityRole="button" accessibilityLabel={`Open ${title}`}>
                           <View style={styles.docIcon}>
                             <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                               <Path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5M9 13h6M9 17h4" stroke={colors.goldDeep} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />

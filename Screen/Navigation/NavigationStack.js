@@ -368,7 +368,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="DisplayDoc"
-          component={DisplayDoc}
+          component={uiScreen('DisplayDoc', DisplayDoc)}
           options={{ headerShown: false }}
         />
         <Stack.Screen

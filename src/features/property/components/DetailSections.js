@@ -6,20 +6,17 @@ import Animated, {
   Easing,
   FadeIn,
   Keyframe,
-  useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, {Circle, Defs, Line, LinearGradient as SvgGradient, Path, Rect, Stop, SvgUri} from 'react-native-svg';
+import Svg, {Line, Rect, SvgUri} from 'react-native-svg';
 import {E, Icon, Nudge, PressScale, Reveal, Text, colors, fonts, ls, radii, useLoop, kf} from '@ui';
 import {AreaIcon, TypeIcon} from './ListingCard';
 import {breakdown, shortText, stepsProgress} from '../logic';
 
-const APath = Animated.createAnimatedComponent(Path);
-const GREEN = colors.positiveBright;
 
 export function SectionTitle({children, right}) {
   return (
@@ -295,59 +292,16 @@ export function Availability({d}) {
   );
 }
 
-/** The yield card's line drawing in (`.advln`, 160 units long). */
-function YieldLine() {
-  const reduced = useReducedMotion();
-  const p = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => {
-    if (!reduced) {
-      p.value = withDelay(300, withTiming(1, {duration: 1600, easing: E.out}));
-    }
-  }, [p, reduced]);
-  const props = useAnimatedProps(() => ({strokeDashoffset: 170 * (1 - p.value)}));
-  return (
-    <Svg width={110} height={56} viewBox="0 0 110 56">
-      <Defs>
-        <SvgGradient id="yl" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor={GREEN} stopOpacity={0.2} />
-          <Stop offset="1" stopColor={GREEN} stopOpacity={1} />
-        </SvgGradient>
-      </Defs>
-      <APath d="M4 50 C 30 46, 40 34, 58 30 S 90 12, 106 6" stroke="url(#yl)" strokeWidth={3} strokeLinecap="round" fill="none" strokeDasharray={170} animatedProps={props} />
-      <Circle cx={106} cy={6} r={4} fill={GREEN} />
-    </Svg>
-  );
-}
-
-/** "Why co-own here": the yield (investmentDetails.broi) and the Benefits tiles. */
+/** "Why co-own here": the Benefits tiles. The yield card (investmentDetails.broi) is not shown. */
 export function WhyCoOwn({d}) {
-  if (!d.yield && !d.benefits.length) {
+  if (!d.benefits.length) {
     return null;
   }
   return (
     <View style={styles.psec}>
       <SectionTitle>Why co-own here</SectionTitle>
-      {d.yield ? (
-        <Reveal dy={20}>
-          <View style={styles.advf}>
-            <View style={styles.advTop}>
-              <View>
-                <Text variant="label" style={{color: GREEN}}>
-                  {[d.yield.tenure, d.yield.label].filter(Boolean).join(' ')}
-                </Text>
-                <Text style={styles.advbig}>
-                  {d.yield.pct}
-                  <Text style={styles.advPct}>%</Text>
-                </Text>
-              </View>
-              <YieldLine />
-            </View>
-            {d.yield.note ? <Text style={styles.advNote}>{d.yield.note}</Text> : null}
-          </View>
-        </Reveal>
-      ) : null}
       {d.benefits.length ? (
-        <View style={[styles.advg, d.yield && styles.advgGap]}>
+        <View style={styles.advg}>
           {d.benefits.map(b => (
             <Reveal key={b.title} dy={20} style={styles.advCell}>
               <View style={styles.advt}>
@@ -577,13 +531,7 @@ const styles = StyleSheet.create({
   avbar: {height: 8, borderRadius: 4, backgroundColor: colors.whiteA(0.08), marginTop: 12, overflow: 'hidden'},
   avfill: {height: 8, borderRadius: 4, backgroundColor: colors.ink},
   avFoot: {fontFamily: fonts.regular, fontSize: 10.5, color: '#8E8E93', marginTop: 6},
-  advf: {padding: 18, borderRadius: radii.lg, backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(110,231,160,0.2)'},
-  advTop: {flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12},
-  advbig: {fontFamily: fonts.extrabold, fontSize: 46, lineHeight: 50, letterSpacing: ls(-0.03, 46), color: colors.white, marginTop: 4, includeFontPadding: false},
-  advPct: {fontSize: 24, color: GREEN},
-  advNote: {fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18.75, color: colors.label, marginTop: 8},
   advg: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10},
-  advgGap: {marginTop: 10},
   advCell: {width: '48.5%'},
   advt: {flex: 1, gap: 6, padding: 14, borderRadius: 20, backgroundColor: colors.glassMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
   aic: {width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(245,245,247,0.92)'},

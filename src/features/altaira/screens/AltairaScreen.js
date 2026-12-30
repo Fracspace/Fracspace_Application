@@ -7,7 +7,7 @@
 //   - "Enquire now" opens the enquiry form (the board links it to BookFrac;
 //     Altaira has never been bookable in the app).
 //   - "Schedule a call" offers call / email, as before.
-//   - The intro film plays when asked ("Watch the film"), not on every visit.
+//   - "Watch the film" plays the header video full screen with sound.
 // Shown only when the backend sends them: gallery captions, "why invest"
 // sub-lines, highlight kind / distance / travel time, the Share button
 // (shareUrl).
@@ -27,7 +27,8 @@ import {useAltairaList} from '../hooks';
 import {pickAltaira, shortText, toAltaira} from '../logic';
 
 const HERO_H = 560;
-// The legacy intro film (master playlist, so it can drop to 720p/360p).
+// The legacy intro film (master playlist, so it can drop to 720p/360p): played
+// by "Watch the film" only when the backend sends no header video.
 const INTRO_VIDEO = 'https://duixj37yn5405.cloudfront.net/hls-videos/31bee48c-8919-401f-b41c-3cb701c421ed/master.m3u8';
 const SUSTAIN = 'Built with local materials, powered by solar, and designed with zero-waste principles — because true luxury sustains what it touches.';
 
@@ -56,7 +57,7 @@ function Label({children}) {
   return <Text style={styles.st}>{children}</Text>;
 }
 
-function FilmModal({visible, onClose}) {
+function FilmModal({visible, uri, onClose}) {
   const insets = useSafeAreaInsets();
   const [buffering, setBuffering] = useState(true);
   return (
@@ -64,7 +65,7 @@ function FilmModal({visible, onClose}) {
       <View style={styles.film}>
         {visible ? (
           <Video
-            source={videoSource(INTRO_VIDEO)}
+            source={videoSource(uri)}
             style={StyleSheet.absoluteFill}
             resizeMode="contain"
             onReadyForDisplay={() => setBuffering(false)}
@@ -380,7 +381,7 @@ export function AltairaScreen() {
       </View>
 
       <ContactSheet ref={contact} name={a.name} />
-      <FilmModal visible={film} onClose={() => setFilm(false)} />
+      <FilmModal visible={film} uri={a.video || INTRO_VIDEO} onClose={() => setFilm(false)} />
     </View>
   );
 }

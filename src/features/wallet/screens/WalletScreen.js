@@ -2,7 +2,7 @@ import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {RefreshControl, StyleSheet, View} from 'react-native';
 import Animated, {FadeInRight} from 'react-native-reanimated';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import {Button, GlassCard, Header, Screen, SegmentedTabs, Text, colors, fonts, spacing, useToast} from '@ui';
+import {Button, GlassCard, Screen, SegmentedTabs, Text, colors, fonts, spacing, useToast} from '@ui';
 import {useSession} from '@hooks/useSession';
 import {inr} from '@utils/money';
 import {fetchWallet, fetchWalletNote} from '../api';
@@ -99,7 +99,6 @@ export function WalletScreen() {
   return (
     <Screen
       scroll
-      header={<Header title="Your Wallet" />}
       scrollProps={{refreshControl: <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}}>
       {!data && !error ? (
         <WalletSkeleton />

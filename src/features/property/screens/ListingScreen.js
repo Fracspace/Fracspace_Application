@@ -2,7 +2,7 @@
 // tabs, and the property cards. Answers the legacy `Home` route (params
 // {details} are ignored: the list comes from Redux, as on the old screen).
 import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, RefreshControl, StyleSheet, TextInput, View} from 'react-native';
+import {ActivityIndicator, FlatList, Keyboard, RefreshControl, StyleSheet, TextInput, View} from 'react-native';
 import Animated, {FadeInUp} from 'react-native-reanimated';
 import Svg, {Circle, Defs, Ellipse, Path, RadialGradient, Stop} from 'react-native-svg';
 import {useNavigation} from '@react-navigation/native';
@@ -99,6 +99,11 @@ export function ListingScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const input = useRef(null);
   const sheet = useRef(null);
+  const openFilters = useCallback(() => {
+    // Close the search keyboard so it doesn't sit over the filter sheet.
+    Keyboard.dismiss();
+    sheet.current?.present();
+  }, []);
 
   const inRegion = useMemo(() => forSale.filter(p => regionOf(p) === region), [forSale, region]);
   const typeOpts = useMemo(() => facets(inRegion, 'P_Type'), [inRegion]);
@@ -148,7 +153,7 @@ export function ListingScreen() {
         </IconButton>
         <View style={styles.hdrRight}>
           <ToggleButton on={searchOpen} label={searchOpen ? 'Close search' : 'Search'} onPress={toggleSearch} Glyph={SearchIcon} />
-          <ToggleButton badge={filterCount > 0} label={filterCount ? `Filters, ${filterCount} on` : 'Filters'} onPress={() => sheet.current?.present()} Glyph={FilterIcon} />
+          <ToggleButton badge={filterCount > 0} label={filterCount ? `Filters, ${filterCount} on` : 'Filters'} onPress={openFilters} Glyph={FilterIcon} />
         </View>
       </View>
       {searchOpen ? (

@@ -518,8 +518,9 @@ const styles = StyleSheet.create({
   title: {fontFamily: fonts.bold, fontSize: 17, color: colors.white},
   round: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center'},
   amt: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, marginBottom: 6},
-  rupee: {fontFamily: fonts.extrabold, fontSize: 30, color: colors.muted},
-  amtInput: {minWidth: 60, maxWidth: 220, fontFamily: fonts.extrabold, fontSize: 40, letterSpacing: -0.8, color: colors.white, padding: 0, textAlign: 'center'},
+  // Both get the same line box (Text's body line height clipped the 30pt ₹), so they centre on one line.
+  rupee: {fontFamily: fonts.extrabold, fontSize: 30, lineHeight: 52, height: 52, color: colors.muted, includeFontPadding: false, textAlignVertical: 'center'},
+  amtInput: {minWidth: 60, maxWidth: 220, height: 52, fontFamily: fonts.extrabold, fontSize: 40, letterSpacing: -0.8, color: colors.white, padding: 0, textAlign: 'center', includeFontPadding: false, textAlignVertical: 'center'},
   bad: {color: colors.negative},
   quick: {flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 10},
   limit: {fontSize: 11, marginTop: 10},
