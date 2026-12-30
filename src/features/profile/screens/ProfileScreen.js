@@ -17,7 +17,7 @@ import {refrerLink, useAccountActions} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {useEkyc} from '@features/kyc';
 import {applyPhoto, applyProfile, errorText, fetchProfile, uploadProfilePhoto} from '../account';
-import {docRoute, documentsOf, profileDraftOf, referralShareText} from '../logic';
+import {documentsOf, resolveDocRoute, profileDraftOf, referralShareText} from '../logic';
 import {useStayAllowance} from '@features/compstay';
 import {updateProfile} from '../api';
 import {EditCard} from '../components/EditCard';
@@ -93,8 +93,8 @@ export function ProfileScreen() {
   const stays = useStayAllowance();
   const shownPhoto = (photo ?? globalState?.userProfile ?? user?.profilePicture) || null;
 
-  const openDoc = doc => {
-    const r = docRoute(doc);
+  const openDoc = async doc => {
+    const r = await resolveDocRoute(doc);
     if (r) {
       nav.navigate(r.name, r.params);
     }

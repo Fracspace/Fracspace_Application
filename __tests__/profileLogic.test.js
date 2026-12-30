@@ -1,5 +1,6 @@
 import {
   PHOTO_LIBRARY,
+  docKindOf,
   docRoute,
   documentsOf,
   initialsOf,
@@ -7,6 +8,7 @@ import {
   photoFile,
   photoUploadOf,
   referralShareText,
+  resolveDocRoute,
 } from '../src/features/profile/logic';
 
 describe('profile logic', () => {
@@ -52,9 +54,22 @@ describe('profile logic', () => {
   });
 
   it('documents open PDFs in DisplayDoc and images in the photo viewer', () => {
-    expect(docRoute({url: 'x.pdf', label: 'PAN card'})).toEqual({name: 'DisplayDoc', params: {Link: 'x.pdf', screen: 'Doc'}});
+    expect(docRoute({url: 'x.pdf', label: 'PAN card'})).toEqual({name: 'DisplayDoc', params: {Link: 'x.pdf', title: 'PAN card', screen: 'Doc'}});
     expect(docRoute({url: 'x.png', label: 'PAN card'})).toEqual({name: 'PhotoViewer', params: {images: ['x.png'], index: 0, title: 'PAN card'}});
     expect(docRoute({url: null})).toBeNull();
+  });
+
+  it('S3 keys with no extension: the file type decides the viewer', async () => {
+    expect(docKindOf('https://b.s3.amazonaws.com/abcJZLXIj.sXYDXO3')).toBeNull();
+    expect(docKindOf('https://x/a.JPEG?sig=1')).toBe('image');
+    const answer = type => async () => ({headers: {get: () => type}});
+    const doc = {url: 'https://b.s3.amazonaws.com/key', label: 'Aadhaar card'};
+    expect((await resolveDocRoute(doc, answer('application/pdf'))).name).toBe('DisplayDoc');
+    expect((await resolveDocRoute(doc, answer('image/jpeg'))).name).toBe('PhotoViewer');
+    expect((await resolveDocRoute(doc, async () => { throw new Error('offline'); })).name).toBe('DisplayDoc');
+    const never = jest.fn();
+    expect((await resolveDocRoute({url: 'x.png', label: 'PAN card'}, never)).name).toBe('PhotoViewer');
+    expect(never).not.toHaveBeenCalled();
   });
 
   it('referral share text uses the backend link when there is one', () => {

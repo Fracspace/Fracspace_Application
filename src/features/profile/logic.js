@@ -47,14 +47,49 @@ export function documentsOf(user) {
   return {mode: 'list', docs: INDIAN_DOCS.map((label, i) => ({key: `doc${i}`, label, url: docs[i] || null}))};
 }
 
-/** Where a document opens: PDFs in the legacy DisplayDoc viewer, images in the photo viewer. */
-export function docRoute(doc) {
+const IMAGE_EXT = /\.(jpe?g|png|webp|heic|heif|gif)$/;
+
+/** 'pdf' | 'image' from the URL's extension; null when the path has none (S3 keys often don't). */
+export function docKindOf(url) {
+  const path = String(url || '').split('?')[0].trim().toLowerCase();
+  if (path.endsWith('.pdf')) {
+    return 'pdf';
+  }
+  return IMAGE_EXT.test(path) ? 'image' : null;
+}
+
+/** Content-Type → 'pdf' | 'image' | null. */
+export const kindOfType = type => {
+  const t = String(type || '').toLowerCase();
+  return t.startsWith('image/') ? 'image' : t.includes('pdf') ? 'pdf' : null;
+};
+
+/**
+ * Where a document opens: PDFs in the legacy DisplayDoc viewer, images in the
+ * photo viewer. `kind` comes from the file itself when the URL has no
+ * extension; still unknown → the PDF viewer (Aadhaar uploads are PDF only).
+ */
+export function docRoute(doc, kind = docKindOf(doc?.url)) {
   if (!doc?.url) {
     return null;
   }
-  return isPDF(doc.url)
-    ? {name: 'DisplayDoc', params: {Link: doc.url, screen: 'Doc'}}
-    : {name: 'PhotoViewer', params: {images: [doc.url], index: 0, title: doc.label}};
+  return kind === 'image'
+    ? {name: 'PhotoViewer', params: {images: [doc.url], index: 0, title: doc.label}}
+    : {name: 'DisplayDoc', params: {Link: doc.url, title: doc.label, screen: 'Doc'}};
+}
+
+/** docRoute, asking the server for the file type (a 1-byte read) when the URL doesn't say. */
+export async function resolveDocRoute(doc, fetchFn = fetch) {
+  let kind = docKindOf(doc?.url);
+  if (doc?.url && !kind) {
+    try {
+      const res = await fetchFn(doc.url, {headers: {Range: 'bytes=0-0'}});
+      kind = kindOfType(res?.headers?.get?.('content-type'));
+    } catch {
+      kind = null;
+    }
+  }
+  return docRoute(doc, kind);
 }
 
 /**
