@@ -48,7 +48,6 @@ export function WalletSkeleton() {
                 <Bone style={styles.pName} />
                 <Bone style={styles.pMeta} />
               </View>
-              <Bone style={styles.state} />
             </View>
           </GlassCard>
         ))}
@@ -93,5 +92,4 @@ const styles = StyleSheet.create({
   img: {width: 48, height: 48, borderRadius: 14},
   pName: {width: '70%', height: 13},
   pMeta: {width: '45%', height: 10},
-  state: {width: 84, height: 22, borderRadius: 11},
 });

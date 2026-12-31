@@ -1,16 +1,14 @@
 import React, {useEffect, useState} from 'react';
 import {Image, Pressable, StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
-import {E, GlassCard, Icon, Text, colors, fonts, radii} from '@ui';
+import {E, GlassCard, Icon, Text, colors, fonts} from '@ui';
 import {inr} from '@utils/money';
 
 const SHOWN = 2;
 
-const STATE_LABEL = {withdrawn: 'Withdrawn', pending: 'Yet to withdraw'};
-
 /**
  * `.qcard`: one quarter's total earnings and the properties that paid out.
- * Each row: the property's payout (when sent) and its withdrawn state; a
+ * Each row: the property's payout (when sent); no withdrawn tag (owner, 31 Dec 2026). A
  * partly withdrawn quarter says how much was withdrawn and how much is left.
  */
 export function QuarterCard({q}) {
@@ -26,11 +24,11 @@ export function QuarterCard({q}) {
     <GlassCard radius={22} inset>
       <View style={styles.head}>
         <View style={styles.flex}>
-          <Text variant="label">Quarter</Text>
+          <Text variant="label">Credited for</Text>
           <Text style={styles.qname}>{q.name}</Text>
         </View>
         <View style={styles.right}>
-          <Text variant="label">Total earnings</Text>
+          <Text variant="label">Amount</Text>
           <Text style={styles.total}>{inr(q.total)}</Text>
         </View>
       </View>
@@ -48,11 +46,6 @@ export function QuarterCard({q}) {
             </Text>
             {p.amount != null ? <Text style={styles.pamt}>{inr(p.amount)}</Text> : null}
           </View>
-          {p.state ? (
-            <View style={[styles.state, p.state === 'withdrawn' && styles.stateDone]}>
-              <Text style={[styles.stateText, p.state === 'withdrawn' && styles.stateTextDone]}>{STATE_LABEL[p.state]}</Text>
-            </View>
-          ) : null}
         </Animated.View>
       ))}
       {q.properties.length > SHOWN && (
@@ -78,10 +71,6 @@ const styles = StyleSheet.create({
   pname: {fontFamily: fonts.bold, fontSize: 14, color: colors.text},
   pamt: {fontFamily: fonts.semibold, fontSize: 12.5, color: colors.textMuted, marginTop: 2},
   partial: {paddingHorizontal: 16, paddingBottom: 12, marginTop: -4},
-  state: {height: 22, paddingHorizontal: 8, borderRadius: radii.pill, justifyContent: 'center', backgroundColor: 'rgba(167,167,167,0.12)', borderWidth: 1, borderColor: 'rgba(167,167,167,0.3)'},
-  stateDone: {backgroundColor: 'rgba(110,231,160,0.1)', borderColor: 'rgba(110,231,160,0.3)'},
-  stateText: {fontFamily: fonts.bold, fontSize: 10, color: '#A7A7A7'},
-  stateTextDone: {color: colors.positiveBright},
   vm: {height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderTopWidth: 1, borderTopColor: colors.hairline},
   vmText: {fontFamily: fonts.bold, fontSize: 13, color: colors.white},
 });
