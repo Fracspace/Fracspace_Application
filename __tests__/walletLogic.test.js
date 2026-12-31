@@ -8,6 +8,7 @@ import {
   groupHistory,
   isNoWallet,
   lastQuarterLabel,
+  quarterPaid,
   limitMatters,
   otpChannel,
   quarterEndKey,
@@ -290,5 +291,22 @@ describe('updateAccount sends the code inside the PUT, no verify call', () => {
     await updateAccount({accountNumber: '123456789012', bankDetails: {accountNumber: '123456789013'}, otp: '482913'});
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith('PUT', '/users/me/wallet/bank-accounts', {body: {accountNumber: '123456789012', bankDetails: {accountNumber: '123456789013'}, otp: '482913'}, timeout: 15000});
+  });
+});
+
+describe('Last quarter shows the full payout', () => {
+  it('uses the property amounts when the quarter total is only what is left', () => {
+    const q = quartersOf({
+      quarterlyPayouts: [
+        {quarterName: "HY-November'26", amount: 329, properties: [{propertyName: 'FRACSPACE @ HAVELOCK CITY', amount: 120329}]},
+        {quarterName: "Jun-Aug'26", amount: 2712, properties: [{propertyName: 'FRACSPACE @ HAVELOCK CITY', amount: 2712, debited: true}]},
+      ],
+    });
+    expect(lastQuarterLabel(q)).toBe('+₹1,20,329');
+  });
+  it('withdrawn + left, total, and negative adjustments', () => {
+    expect(quarterPaid({total: 329, partial: {withdrawn: 120000, left: 329}, properties: []})).toBe(120329);
+    expect(quarterPaid({total: 5000, properties: [{amount: 2000}, {amount: null}]})).toBe(5000);
+    expect(quarterPaid({total: -31053, properties: [{amount: 10}]})).toBe(-31053);
   });
 });

@@ -227,7 +227,7 @@ export function quartersOf(info) {
 }
 
 /**
- * "Last quarter" on the balance card, signed: the newest dated quarter (by
+ * "Last quarter" on the balance card, signed: the full payout (quarterPaid) of the newest dated quarter (by
  * the period in its name), so an undated "excess" adjustment never shows
  * there; the first one listed when none is dated.
  */
@@ -237,7 +237,25 @@ export function lastQuarterLabel(quarters) {
   if (!last) {
     return null;
   }
-  return last.total < 0 ? inr(last.total) : `+${inr(last.total)}`;
+  const v = quarterPaid(last);
+  return v < 0 ? inr(v) : `+${inr(v)}`;
+}
+
+/**
+ * What a quarter paid in full. The quarter's total can drop to what's left
+ * after money leaves it (an OMS adjustment, 18 Dec 2026: ₹1,20,329 paid,
+ * total sent as ₹329), while its property rows keep the full payout. So:
+ * the property amounts added up, or withdrawn + left, when larger.
+ */
+export function quarterPaid(q) {
+  const amounts = (q?.properties || []).map(p => p.amount);
+  const props = amounts.length && amounts.every(a => a !== null) ? amounts.reduce((x, y) => x + y, 0) : null;
+  const split = q?.partial ? q.partial.withdrawn + q.partial.left : null;
+  const total = num(q?.total);
+  if (total < 0) {
+    return total; // an adjustment, as sent
+  }
+  return Math.max(total, props ?? 0, split ?? 0);
 }
 
 /** Body for POST /users/me/wallet/withdrawals (old requestForBalanceWithdrawal, no email); accountNumber only when an account was chosen. */
