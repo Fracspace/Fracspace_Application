@@ -1,4 +1,4 @@
-import {brandView, holdingsIn, holdingsOf, portfolioOf, segmentsOf, brandCardsOf} from '../src/features/portfolio/logic';
+import {brandView, holdingsIn, holdingsOf, portfolioOf, segmentsOf, brandCardsOf, earningsOf, paidByProperty, pastLabel} from '../src/features/portfolio/logic';
 
 const seg = (key, properties, earned, ok = true, extra = {}) => ({key, name: key[0].toUpperCase() + key.slice(1), code: key.slice(0, 2).toUpperCase(), properties, holdings: properties, earned, earnedComplete: ok, ...extra});
 
@@ -64,7 +64,7 @@ describe('portfolio with cards', () => {
     const v = brandView(p.segments[0], holdings);
     expect(v).toMatchObject({invested: 2500000, earned: 40000, properties: 2, fracs: 3, sliceTotal: 40000});
     expect(v.holdings).toHaveLength(3); // the same property bought twice is 2 holdings
-    expect(v.slices).toEqual([{id: 'p1', name: 'Banjara Hills', amount: 40000, share: 1}]);
+    expect(v.slices).toEqual([{id: 'p1', group: 'own', name: 'Banjara Hills', amount: 40000, share: 1}]);
   });
 
   it('brand view falls back to the holdings when the card has no totals', () => {
@@ -89,5 +89,78 @@ describe('brandCardsOf', () => {
     expect(brandCardsOf([fs])).toBeNull();
     expect(brandCardsOf([])).toBeNull();
     expect(brandCardsOf(null)).toBeNull();
+  });
+});
+
+describe('earnings by property include properties they have left', () => {
+  // Shaped like a real investor's answer (31 Dec): 4 held, 1 not paid yet, 3 left, 1 shared row.
+  const data = {
+    properties: [
+      {holdingId: 'h1', propertyId: 'hav', segment: 'fracspace', status: 'active', earned: 422466},
+      {holdingId: 'h2', propertyId: 'vida4', segment: 'fracspace', status: 'active', earned: 272484},
+      {holdingId: 'h3', propertyId: 'alt', segment: 'fracspace', status: 'active', earned: 0},
+      {holdingId: 'h4', propertyId: 'first', segment: 'fracspace', status: 'transferred', earned: 118553},
+    ],
+    segments: [{key: 'fracspace', name: 'Fracspace', properties: 3, earned: 1100000, earnedComplete: true}],
+    earnings: {
+      total: 1100000,
+      quarters: [
+        {label: "Jun-Aug'25", amount: 500000, properties: [
+          {propertyId: 'hav', name: 'HAVELOCK', segment: 'fracspace', amount: 200000},
+          {propertyId: 'stream', name: 'STREAM', segment: 'fracspace', amount: 174960},
+          {propertyId: 'first', name: 'THE FIRST', segment: 'fracspace', amount: 61308},
+          {propertyId: null, name: 'Vida-IV, Hilltop and Vida-II', segment: 'fracspace', amount: 63732},
+        ]},
+        {label: "Sep-Nov'26", amount: 600000, properties: [
+          {propertyId: 'hav', name: 'HAVELOCK', segment: 'fracspace', amount: 222466},
+          {propertyId: 'vida4', name: 'VIDA-IV', segment: 'fracspace', amount: 272484},
+          {propertyId: 'first', name: 'THE FIRST', segment: 'fracspace', amount: 57245},
+          {propertyId: 'dh', name: 'DREAMSCAPE HOTELS', segment: 'dreamscape', amount: 47805},
+        ]},
+      ],
+    },
+  };
+  const p = portfolioOf(data);
+  const holdings = [
+    {id: 'h1', propertyId: 'hav', name: 'Havelock', segment: 'fracspace'},
+    {id: 'h2', propertyId: 'vida4', name: 'Vida-IV', segment: 'fracspace'},
+    {id: 'h3', propertyId: 'alt', name: 'Altaira', segment: 'fracspace'},
+  ];
+
+  it('adds each property up across quarters, per card', () => {
+    const paid = paidByProperty(p.earnings, 'fracspace');
+    expect(paid.get('hav').amount).toBe(422466);
+    expect(paid.get('first').amount).toBe(118553);
+    expect(paid.get('').amount).toBe(63732);
+    expect(paid.has('dh')).toBe(false);
+  });
+
+  it('groups own / left / shared and adds up to the card total', () => {
+    const v = brandView(p.segments[0], holdings, p);
+    expect(v.slices.map(x => [x.group, x.id, x.amount, x.tag])).toEqual([
+      ['own', 'hav', 422466, undefined],
+      ['own', 'vida4', 272484, undefined],
+      ['past', 'stream', 174960, 'Left'],
+      ['past', 'first', 118553, 'Transferred'],
+      ['shared', 'shared', 63732, undefined],
+    ]);
+    expect(v.sliceTotal).toBe(1052195);
+    expect(v.groups).toEqual({own: 694950, past: 293513, shared: 63732});
+    expect(v.unpaid).toEqual([{id: 'alt', name: 'Altaira'}]);
+    expect(v.slices[4].names).toEqual(['Vida-IV, Hilltop and Vida-II']);
+  });
+
+  it('without earnings: the held properties only, as before', () => {
+    const v = brandView({key: 'fracspace'}, [{...holdings[0], earned: 5}], null);
+    expect(v.slices.map(x => x.group)).toEqual(['own']);
+    expect(v.groups).toEqual({own: 5, past: null, shared: null});
+  });
+
+  it('labels and odd input', () => {
+    expect(pastLabel('transferred')).toBe('Transferred');
+    expect(pastLabel('exited')).toBe('Exited');
+    expect(pastLabel(undefined)).toBe('Left');
+    expect(earningsOf(null)).toBeNull();
+    expect(earningsOf({quarters: [{label: 'x', amount: 1, properties: [{amount: null}]}]}).quarters[0].properties).toEqual([]);
   });
 });

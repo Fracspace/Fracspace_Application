@@ -316,6 +316,7 @@ export function portfolioOf(data) {
   const props = Array.isArray(data?.properties) ? data.properties : [];
   const byHolding = new Map();
   const byProperty = new Map();
+  const pastStatus = new Map();
   props.forEach(p => {
     if (!p) {
       return;
@@ -338,9 +339,13 @@ export function portfolioOf(data) {
       segment: p.segment || null, // 'dreamscape' | 'fracspace'
       region: p.region || null, // 'domestic' | 'international'
       earned: numOrNull(p.earned),
+      status: p.status || null, // 'active' | 'transferred' | … (rows that aren't active are past holdings)
     };
     if (f.holdingId) {
       byHolding.set(f.holdingId, f);
+    }
+    if (f.propertyId && f.status && f.status !== 'active') {
+      pastStatus.set(f.propertyId, f.status);
     }
     if (f.propertyId) {
       // Two holdings of one property: a property lookup can't tell them apart.
@@ -362,8 +367,49 @@ export function portfolioOf(data) {
     },
     history: payoutRows(data?.history),
     segments: segmentsOf(data?.segments),
+    earnings: earningsOf(data?.earnings),
+    pastStatus,
   };
 }
+
+/** data.earnings (portfolio cards, 30 Dec): every quarter with what each property paid; propertyId null = paid for several properties together. */
+export function earningsOf(e) {
+  if (!e || !Array.isArray(e.quarters)) {
+    return null;
+  }
+  return {
+    total: numOrNull(e.total),
+    quarters: e.quarters.filter(Boolean).map(q => ({
+      label: q.fyLabel || q.label || '',
+      amount: numOrNull(q.amount) ?? 0,
+      properties: (Array.isArray(q.properties) ? q.properties : [])
+        .filter(x => x && numOrNull(x.amount) !== null)
+        .map(x => ({id: x.propertyId ? String(x.propertyId) : null, name: x.name || 'Property', segment: x.segment || null, amount: numOrNull(x.amount)})),
+    })),
+  };
+}
+
+/** All a card's payouts, added up per property across every quarter; key '' = the ones paid for several properties together. */
+export function paidByProperty(earnings, segment) {
+  if (!earnings) {
+    return null;
+  }
+  const by = new Map();
+  earnings.quarters.forEach(q =>
+    q.properties.forEach(x => {
+      if (x.segment !== segment) {
+        return;
+      }
+      const k = x.id || '';
+      const cur = by.get(k);
+      by.set(k, cur ? {...cur, amount: cur.amount + x.amount, names: cur.names.includes(x.name) ? cur.names : [...cur.names, x.name]} : {id: x.id, name: x.name, names: [x.name], amount: x.amount});
+    }),
+  );
+  return by;
+}
+
+/** "Transferred" / "Exited" / "Left": why a property that paid them isn't held now. */
+export const pastLabel = status => (status === 'transferred' ? 'Transferred' : /exit/i.test(String(status || '')) ? 'Exited' : 'Left');
 
 /** The brand cards to draw: only when the user holds both kinds; one kind (or none sent) keeps the plain property list. */
 export const brandCardsOf = segments => (Array.isArray(segments) && segments.length > 1 ? segments : null);
@@ -403,26 +449,56 @@ export const holdingsIn = (holdings, segment, region = null) => (holdings || [])
  * "Earnings by property" slices (one per property, its holdings added up,
  * only properties that have paid something), largest first.
  */
-export function brandView(card, holdings) {
+export function brandView(card, holdings, portfolio = null) {
   const list = holdingsIn(holdings, card?.key);
-  const byProp = new Map();
-  list.forEach(h => {
-    if (!(h.earned > 0)) {
-      return;
-    }
-    const cur = byProp.get(h.propertyId);
-    byProp.set(h.propertyId, cur ? {...cur, amount: cur.amount + h.earned} : {id: String(h.propertyId), name: h.name, amount: h.earned});
-  });
-  const slices = [...byProp.values()].sort((a, b) => b.amount - a.amount);
-  const sliceTotal = slices.reduce((t, x) => t + x.amount, 0);
+  const names = new Map(list.map(h => [String(h.propertyId), h.name]));
+  const paid = paidByProperty(portfolio?.earnings, card?.key);
+  let own = [];
+  const past = [];
+  let shared = null;
+  if (paid) {
+    // Every payout of the card: what they hold now, what they've left, and payouts not tied to one property.
+    paid.forEach((x, k) => {
+      if (!(x.amount > 0)) {
+        return;
+      }
+      if (!k) {
+        shared = {id: 'shared', group: 'shared', name: 'Shared payouts', names: x.names, amount: x.amount};
+      } else if (names.has(k)) {
+        own.push({id: k, group: 'own', name: names.get(k), amount: x.amount});
+      } else {
+        past.push({id: k, group: 'past', name: x.name, amount: x.amount, tag: pastLabel(portfolio?.pastStatus?.get(k))});
+      }
+    });
+  } else {
+    const byProp = new Map();
+    list.forEach(h => {
+      if (!(h.earned > 0)) {
+        return;
+      }
+      const cur = byProp.get(h.propertyId);
+      byProp.set(h.propertyId, cur ? {...cur, amount: cur.amount + h.earned} : {id: String(h.propertyId), group: 'own', name: h.name, amount: h.earned});
+    });
+    own = [...byProp.values()];
+  }
+  const big = (a, b) => b.amount - a.amount;
+  own.sort(big);
+  past.sort(big);
+  const all = [...own, ...past, ...(shared ? [shared] : [])];
+  const sliceTotal = all.reduce((t, x) => t + x.amount, 0);
+  const sum = xs => xs.reduce((t, x) => t + x.amount, 0);
+  const paidIds = new Set(own.map(x => x.id));
+  const unpaid = [...names.entries()].filter(([id]) => !paidIds.has(id)).map(([id, name]) => ({id, name}));
   return {
     holdings: list,
     invested: card?.investedAmount ?? (list.length ? list.reduce((t, h) => t + (h.invested || 0), 0) : null),
     earned: card?.earned ?? null,
     properties: card?.properties ?? new Set(list.map(h => h.propertyId)).size,
     fracs: card?.fracsOwned ?? (list.length ? list.reduce((t, h) => t + (h.fracs || 0), 0) : null),
-    slices: slices.map(x => ({...x, share: sliceTotal ? x.amount / sliceTotal : 0})),
+    slices: all.map(x => ({...x, share: sliceTotal ? x.amount / sliceTotal : 0})),
     sliceTotal,
+    groups: {own: sum(own), past: past.length ? sum(past) : null, shared: shared ? shared.amount : null},
+    unpaid,
   };
 }
 
