@@ -18,7 +18,7 @@ export const POLICIES = {
       ['Bookings & ownership', 'A booking fee reserves an opportunity but does not by itself create ownership. Ownership benefits begin once the full amount and onboarding are complete.'],
       ['Payments', 'Pay only through methods offered in the app, from your own accounts and lawful funds. Failed transactions are treated as unsuccessful until funds are received.'],
       ['Cancellations & refunds', 'Governed by the Refund & Cancellation Policy, which is part of these terms.'],
-      ['Lock-in, transfers & exit', 'Lock-in periods are set in your transaction documents. Transfers can take up to 7 working days; exits need 60 days’ notice, with any charges as communicated.'],
+      ['Lock-in, transfers & exit', 'Any lock-in period and its conditions are set out in your transaction documents. After the lock-in ends you can request an exit, with 90 business days’ notice. From the day we receive your exit request, no further returns, payouts or rental income are calculated or accrued. Your exit is settled within 90 business days.'],
       ['Rental income', 'Fracspace maintains the property. 30% of rentals goes to maintenance and 70% is shared among co-owners.'],
       ['Investment risks', 'Property values, rentals and occupancy can change. Returns and liquidity are not guaranteed — consider independent advice.'],
       ['Liability, law & disputes', 'Liability is limited as permitted by law. Indian law applies; disputes go to negotiation, then arbitration seated in Hyderabad.'],
