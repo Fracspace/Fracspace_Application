@@ -194,7 +194,8 @@ export function BrandScreen({route}) {
             </GlassCard>
           </Animated.View>
 
-          {view.slices.length ? (
+          {/* Only with the card's total: a figure the backend marks incomplete hides both. */}
+          {view.slices.length && view.earned != null ? (
             <>
               <View style={styles.sh}>
                 <Text style={styles.shTitle}>Earnings by property</Text>

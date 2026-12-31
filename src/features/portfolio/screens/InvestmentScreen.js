@@ -21,7 +21,7 @@ import {BackIcon, Button, ConfirmDialog, E, GlassCard, Icon, IconButton, Pill, P
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, inrOrText, priceLabel} from '@utils/money';
-import {STAGES, holdingsOf, pctLabel, shortCity} from '../logic';
+import {STAGES, holdingsOf, liveOwned, pctLabel, shortCity} from '../logic';
 import {usePortfolio} from '../hooks';
 import {GuestBookings} from '../components/GuestBookings';
 
@@ -164,7 +164,7 @@ export function InvestmentScreen({route}) {
   const owned = useMemo(() => {
     const p = route?.params;
     if (p?.ownedProDetails) {
-      return p.ownedProDetails;
+      return liveOwned(p.ownedProDetails, ownedProperties);
     }
     const list = ownedProperties || [];
     // holdingId first: a property bought twice has two holdings (backend, 28 Dec).

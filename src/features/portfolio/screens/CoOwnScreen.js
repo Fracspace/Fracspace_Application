@@ -8,7 +8,7 @@ import {Screen, SectionHeader, Text, colors, fonts, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, inrOrText, inrShort} from '@utils/money';
-import {bookableUnowned, brandCardsOf, earningsSource, holdingsOf, onePerProperty} from '../logic';
+import {bookableUnowned, brandCardsOf, earnedTotal, earningsSource, holdingsOf, onePerProperty} from '../logic';
 import {usePortfolio} from '../hooks';
 import {recipeFor, useStampRecipes} from '@features/passport';
 import {BrandCard, DiscoverCard, EmptyPortfolio, ExitNoticeCard, HoldingCard, PassportCard} from '../components/Cards';
@@ -96,7 +96,7 @@ export function CoOwnScreen() {
           // Active holdings, the same sum as "Your properties" below. totals.investedAmount
           // can include holdings that aren't listed (asked in the backend spec).
           invested={investedTotal ? inrShort(investedTotal) : totals?.investedAmount != null ? inrShort(totals.investedAmount) : user?.investedAmount ? String(user.investedAmount) : null}
-          earned={totals?.currentAmount != null ? inr(totals.currentAmount) : inrOrText(user?.currentAmount) || null}
+          earned={portfolio?.totals || portfolio?.earnings ? (earnedTotal(portfolio) != null ? inr(earnedTotal(portfolio)) : null) : inrOrText(user?.currentAmount) || null}
         />
       </Animated.View>
 

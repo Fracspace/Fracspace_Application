@@ -187,8 +187,9 @@ export function holdingsOf(ownedProperties = [], portfolio = null) {
         yieldPct: f?.yieldPct ?? null,
         currentValue: f?.currentValue ?? null,
         earned: f?.earned ?? null, // every payout of this holding (portfolio cards); earnedToDate misses older ones
-        segment: f?.segment ?? null,
-        region: f?.region ?? null,
+        // The portfolio row first; else the property's own group, so an unmatched holding still lands on its card.
+        segment: f?.segment ?? d.segment ?? d.group?.segment ?? null,
+        region: f?.region ?? d.region ?? d.group?.region ?? null,
         payouts: f?.payouts ?? [],
         fullyPaidAt: f?.fullyPaidAt ?? null,
         status: num(d.PropertyStatus),
@@ -317,6 +318,7 @@ export function portfolioOf(data) {
   const byHolding = new Map();
   const byProperty = new Map();
   const pastStatus = new Map();
+  const seen = new Map(); // propertyId → its rows
   props.forEach(p => {
     if (!p) {
       return;
@@ -348,8 +350,13 @@ export function portfolioOf(data) {
       pastStatus.set(f.propertyId, f.status);
     }
     if (f.propertyId) {
-      // Two holdings of one property: a property lookup can't tell them apart.
-      byProperty.set(f.propertyId, byProperty.has(f.propertyId) ? null : f);
+      // Two holdings of one property: a property lookup can't tell them apart,
+      // unless only one of them is active (the others were transferred or exited).
+      const active = r => !r.status || r.status === 'active';
+      const rows = [...(seen.get(f.propertyId) || []), f];
+      seen.set(f.propertyId, rows);
+      const live = rows.filter(active);
+      byProperty.set(f.propertyId, rows.length === 1 ? f : live.length === 1 ? live[0] : null);
     }
   });
   const t = data?.totals || {};
@@ -380,7 +387,8 @@ export function earningsOf(e) {
   return {
     total: numOrNull(e.total),
     quarters: e.quarters.filter(Boolean).map(q => ({
-      label: q.fyLabel || q.label || '',
+      label: q.label || q.fyLabel || '', // "Sep-Nov'26"
+      fyLabel: q.fyLabel || null, // "Q3 FY27"
       amount: numOrNull(q.amount) ?? 0,
       properties: (Array.isArray(q.properties) ? q.properties : [])
         .filter(x => x && numOrNull(x.amount) !== null)
@@ -502,6 +510,18 @@ export function brandView(card, holdings, portfolio = null) {
   };
 }
 
+/**
+ * A holding passed to a screen as route params is a snapshot; after an exit or
+ * transfer request the profile refreshes, so read the same holding (by _id)
+ * from the latest ownedProperties when it's there.
+ */
+export function liveOwned(snapshot, ownedProperties) {
+  if (!snapshot?._id || !Array.isArray(ownedProperties)) {
+    return snapshot || null;
+  }
+  return ownedProperties.find(o => String(o?._id) === String(snapshot._id)) || snapshot;
+}
+
 /** The first holding of each property (the Passport teaser's stamps: one per property). */
 export function onePerProperty(holdings = []) {
   const seen = new Set();
@@ -533,7 +553,28 @@ export const pctLabel = n => (numOrNull(n) === null ? null : `${+n.toFixed(2)}%`
  * has rows, else the profile's QPaymentInfo (the previous source).
  */
 export function earningsSource(portfolio, qPaymentInfo) {
+  // Quarterly earnings first: history and totals can count a quarter twice (backend guide, 30 Dec).
+  const quarters = portfolio?.earnings?.quarters;
+  if (quarters?.length) {
+    return quarters.map(q => ({label: q.label, value: q.amount, fyLabel: q.fyLabel}));
+  }
   return portfolio?.history?.length ? portfolio.history : qPaymentInfo || [];
+}
+
+/**
+ * "Earnings received" under the Earnings card: the quarterly earnings' total;
+ * else the portfolio total when the backend says it's complete; else the old
+ * profile figure when the portfolio didn't load. null = hide.
+ */
+export function earnedTotal(portfolio, legacy) {
+  if (portfolio?.earnings?.total != null) {
+    return portfolio.earnings.total;
+  }
+  const t = portfolio?.totals;
+  if (t && t.currentAmount != null) {
+    return t.complete ? t.currentAmount : null;
+  }
+  return legacy ?? null;
 }
 
 /** Parse "dd-mm-yyyy", "dd/mm/yyyy" or ISO. */

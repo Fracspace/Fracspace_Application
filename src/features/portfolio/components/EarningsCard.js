@@ -89,12 +89,14 @@ export function EarningsCard({rows, invested, earned, title = 'Earnings', foot =
   const quarters = useMemo(() => quarterlySeries(rows), [rows]);
   const years = useMemo(() => yearlySeries(quarters), [quarters]);
   const [view, setView] = useState('q');
-  const [page, setPage] = useState(0);
+  const [pageWanted, setPage] = useState(0);
   const [sel, setSel] = useState(-1);
   const [dir, setDir] = useState(1);
   const yearly = view === 'y' && years;
   const series = yearly ? years : quarters;
   const all = useMemo(() => pages(series, yearly ? 2 : 4), [series, yearly]);
+  // New data can have fewer pages than the one being viewed: stay on the last one that exists.
+  const page = Math.min(pageWanted, Math.max(all.length - 1, 0));
   const cur = all[page] || [];
   const palette = yearly ? Y_COLORS : Q_COLORS;
   const segs = arcs(cur, C);

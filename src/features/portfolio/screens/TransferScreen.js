@@ -15,7 +15,7 @@ import {useSession} from '@hooks/useSession';
 import {useRefreshProfile} from '@hooks/useRefreshProfile';
 import {priceLabel} from '@utils/money';
 import {errorText, sendTransferOtp, verifyAndTransfer} from '../ownershipApi';
-import {pendingLabel} from '../logic';
+import {liveOwned, pendingLabel} from '../logic';
 
 const PHONE = '+91 98806 26111';
 
@@ -195,9 +195,9 @@ export function TransferScreen({route}) {
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const otpRef = useRef(null);
-  const {email, user} = useSession();
+  const {email, user, ownedProperties} = useSession();
   const refreshProfile = useRefreshProfile();
-  const owned = route?.params?.OwnedPropertyDetails || route?.params?.ownedProDetails;
+  const owned = liveOwned(route?.params?.OwnedPropertyDetails || route?.params?.ownedProDetails, ownedProperties);
   const from = {id: owned?.propertyDetails?._id, name: owned?.propertyDetails?.name || 'this property', image: owned?.propertyDetails?.image?.Image1 || owned?.propertyDetails?.image?.Image};
   const phone = user?.phoneNumber || '';
   // An open request keeps the hub (and its pending card) up, even when opened at "choose".

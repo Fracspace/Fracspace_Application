@@ -13,7 +13,7 @@ import {Button, E, GlassCard, Header, OtpSheet, Pill, Screen, Text, colors, font
 import {useSession} from '@hooks/useSession';
 import {useRefreshProfile} from '@hooks/useRefreshProfile';
 import {errorText, fetchExitQuestions, sendExitOtp, submitExitFeedback, verifyExit} from '../ownershipApi';
-import {holdingsOfProperty, questionKind} from '../logic';
+import {holdingsOfProperty, liveOwned, questionKind} from '../logic';
 
 const EMOJI = ['😍', '🙂', '😐', '🙁', '😞'];
 const REASON_EMOJI = [
@@ -136,7 +136,7 @@ export function ExitScreen({route}) {
   const otpRef = useRef(null);
   const {email, user, ownedProperties} = useSession();
   const refreshProfile = useRefreshProfile();
-  const owned = route?.params?.ownedProDetails || route?.params?.OwnedPropertyDetails;
+  const owned = liveOwned(route?.params?.ownedProDetails || route?.params?.OwnedPropertyDetails, ownedProperties);
   const property = owned?.propertyDetails || {};
   const phone = user?.phoneNumber || '';
   const fracs = owned?.totalSharesOwned?.length || 0;
