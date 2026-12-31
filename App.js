@@ -161,7 +161,6 @@ const App = () => {
   const navigateWithAuthCheck = async (redirectData) => {
     store.dispatch(setDeepLinkNav(true));
     const token = await AsyncStorage.getItem('mytoken');
-    console.log('navigateWithAuthCheck: token:', token);
     if (token) {
       openDeepLinkTarget(redirectData);
     } else {
@@ -319,8 +318,7 @@ const App = () => {
   useEffect(() => {
     const getDeviceToken = async() => {
       try{
-        const data = await messaging().getToken();
-        console.log("FCM Token: ", data);
+        await messaging().getToken();
       }catch(error){
         console.log("Fcm token error: ",error);
       }
@@ -353,7 +351,10 @@ const App = () => {
         },
       };
     } else if (data.deep_link_value === 'wallet_section') {
-      redirectData = { screen: 'WalletAmount', params: {} };
+      // New UI: the Wallet tab (KYC there until verified). Old UI: its wallet screen.
+      redirectData = NEW_UI
+        ? { screen: 'BottomNavigations', params: { screen: 'VerificationOrWallet' } }
+        : { screen: 'WalletAmount', params: {} };
     } else if (data.deep_link_value === 'payment_link') {
       redirectData = {
         screen: 'Book',

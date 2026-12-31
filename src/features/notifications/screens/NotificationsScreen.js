@@ -51,11 +51,11 @@ function useOpenNotification() {
       case 'Stories':
         return nav.navigate('Blogs', {Blogfor: 'VaranasiBlog'});
       case 'Wallet':
-        return nav.navigate('WalletAmount');
+        return openWallet(nav);
       case 'appUpdate':
         return link && Linking.openURL(link);
       case 'inAppNav':
-        return r.screen && nav.navigate(r.screen);
+        return r.screen === 'WalletAmount' ? openWallet(nav) : r.screen && nav.navigate(r.screen);
       case 'fractionPurchase':
         // Purchase journey (payment request, received, documents, fractions
         // added): My purchase, not the button's link (guide, Push notifications).
@@ -65,6 +65,9 @@ function useOpenNotification() {
     }
   };
 }
+
+/** The Wallet tab, so unverified customers get KYC there, not an empty wallet. */
+const openWallet = nav => nav.navigate('BottomNavigations', {screen: 'VerificationOrWallet'});
 
 function Item({n, onOpen, onDelete, first}) {
   const c = CAT[n.category];

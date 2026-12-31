@@ -91,13 +91,11 @@ export default function HomePage() {
   useEffect(() => {
     const unsubscribe = messaging().onTokenRefresh(async token => {
       const email = await AsyncStorage.getItem('Email');
-      console.log("FCM Token Refreshed:", token);
 
       let payload = JSON.stringify({
         email: email,
         fcmToken: token,
       });
-      console.log("update token: ", payload);
 
       await updateFCMToken(payload);
       await AsyncStorage.setItem('fcmToken', token);
@@ -122,7 +120,6 @@ export default function HomePage() {
           email: email,
           fcmToken: newToken,
         });
-        console.log("Payload update fcm token: ", payload);
 
         const res = await updateFCMToken(payload);
         console.log('FCM update response:', res?.data);

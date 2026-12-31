@@ -163,7 +163,6 @@ const handleOTPLogin = async () => {
 
     if (response?.data?.success) {
       const token = response.data.data;
-      console.log('[OTP Login Success] Token received:', token);
 
       // Token and email are saved together or not at all (see saveSession), so
       // a failed write can't leave a token on disk behind a "wrong code" alert.
@@ -186,8 +185,6 @@ const handleOTPLogin = async () => {
         userEmail,
         userName: response.data.userName,
       }));
-
-      console.log('[OTP Login Success] Auth data saved', token);
 
       // ==================== DEEP LINK REDIRECT LOGIC ====================
       let targetRoute = { name: 'BottomNavigations' };

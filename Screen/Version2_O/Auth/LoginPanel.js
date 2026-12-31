@@ -59,8 +59,6 @@ const handleLoginSuccess = async (resData, fallbackPhone) => {
       token: resData?.data,
     }));
 
-    console.log('[Login Success] Auth data saved successfully', resData?.data);
-
     // ==================== DEEP LINK REDIRECT LOGIC ====================
     let targetRoute = { name: 'BottomNavigations' };
 

@@ -27,6 +27,7 @@ const CONNECT = {
 // Built-in Account and Fracspace rows: label and screen per kind.
 const ACCOUNT = {
   documents: {icon: 'document', label: 'Documents'},
+  myPurchase: {icon: 'cash', label: 'My purchase', route: 'MyPurchase'}, // only with a purchase in progress (purchaseShown)
   purchases: {icon: 'clock', label: 'Purchase history', route: 'BookingHistory'},
   siteVisits: {icon: 'pin', label: 'Site visit history', route: 'SiteHistory'},
   saved: {icon: 'heart', label: 'Saved properties', route: 'Like'},
@@ -158,12 +159,18 @@ function DocumentsRow({label, onTap}) {
 /** True when the `documents` row draws something for this user. */
 export const documentsShown = ({docs, user, ekyc}) => !!docs || (!!ekyc && !user?.verification);
 
+/** True when the `myPurchase` row is drawn: the purchase switch is on and there is a purchase. */
+export const purchaseShown = ({journey}) => !!journey?.visible;
+
+/** Whether an Account row draws something for this user. */
+const rowShown = (kind, ctx) => (kind === 'documents' ? documentsShown(ctx) : kind === 'myPurchase' ? purchaseShown(ctx) : true);
+
 function AccountSection({props, state, onTap}) {
   const ctx = useProfile();
   if (state === 'coming_soon') {
     return teaser('account', props, state);
   }
-  const rows = rowsFor('account', props).filter(r => r.kind !== 'documents' || documentsShown(ctx));
+  const rows = rowsFor('account', props).filter(r => rowShown(r.kind, ctx));
   return (
     <View>
       <Heading>{titleOf(props) || BUILT_IN_TITLE.account}</Heading>

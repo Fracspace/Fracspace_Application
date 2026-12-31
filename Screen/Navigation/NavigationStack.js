@@ -524,7 +524,7 @@ useEffect(() => {
         />
         <Stack.Screen
           name="WalletAmount"
-          component={WalletAmount}
+          component={uiScreen('WalletAmount', WalletAmount)}
           options={{ headerShown: false }}
         />
         <Stack.Screen

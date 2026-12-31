@@ -38,7 +38,7 @@ const https = v => {
 
 // Row kinds per section, in the built-in order. `items` rows are drawn from these only.
 export const ROW_KINDS = {
-  account: ['documents', 'purchases', 'siteVisits', 'saved', 'notifications'],
+  account: ['documents', 'myPurchase', 'purchases', 'siteVisits', 'saved', 'notifications'],
   connect: ['chat', 'instagram', 'whatsapp', 'rate'],
   about: ['policies', 'privacyData', 'aboutFracspace'],
 };

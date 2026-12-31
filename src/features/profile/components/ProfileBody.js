@@ -9,7 +9,7 @@ import {StyleSheet, View} from 'react-native';
 import {DEFAULT_LAYOUTS, SectionBoundary, cleanLayout, getSection, useLayout} from '@sdui';
 import {trackSectionTap} from '@services/analytics';
 import {bodyPlan, profileSections, rowsFor} from '../layout';
-import {ProfileContext, documentsShown} from '../sections';
+import {ProfileContext, documentsShown, purchaseShown} from '../sections';
 
 const SCREEN = 'profile';
 const FALLBACK = cleanLayout(DEFAULT_LAYOUTS.profile, SCREEN);
@@ -19,15 +19,16 @@ export function ProfileBody({value}) {
   const sections = useMemo(() => profileSections(layout, FALLBACK), [layout]);
   // Sections with nothing to show for this user are left out before spacing is worked out.
   const docsRow = documentsShown(value);
+  const purchaseRow = purchaseShown(value);
   const plan = useMemo(() => {
     const account = sections.find(s => s.type === 'account');
     return bodyPlan(sections, {
       compStays: !!value.stays?.show, // the server decides (stay-allowance, 29 Dec)
       referral: !!value.referral?.referralCode, // invite code only (Phase 4A)
-      // Account whose only listed row is Documents, for a user it draws nothing for.
-      account: !account || account.state === 'coming_soon' || rowsFor('account', account.props).some(r => r.kind !== 'documents' || docsRow),
+      // Account whose only listed rows (Documents, My purchase) draw nothing for this user.
+      account: !account || account.state === 'coming_soon' || rowsFor('account', account.props).some(r => (r.kind === 'documents' ? docsRow : r.kind === 'myPurchase' ? purchaseRow : true)),
     });
-  }, [sections, value.stays?.show, value.referral?.referralCode, docsRow]);
+  }, [sections, value.stays?.show, value.referral?.referralCode, docsRow, purchaseRow]);
 
   return (
     <ProfileContext.Provider value={value}>

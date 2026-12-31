@@ -185,7 +185,7 @@ describe('screens on the mock', () => {
     expect(t).toContain('PAID | ₹3,00,000 | VERIFYING | ₹0 | BALANCE | ₹7,00,000');
     expect(t).toContain('Booking amount | Received | Full payment | ₹7,00,000 to go | KYC | Verified | Ownership documents | After full payment and KYC | Fractions in your portfolio | The last step');
     expect(t).toContain('Make a payment');
-    expect(t).toMatch(/Requested by Fracspace · ₹3,00,000 · link valid till \d+ \w{3}, \d+:\d\d [ap]m/);
+    expect(t).toMatch(/Requested by Fracspace · ₹3,00,000 · link valid till \d+ \w{3}(?: \d{4})?, \d+:\d\d [ap]m/);
     expect(t).toContain('YOUR PAYMENT PLAN'); // the plan replaces the old Next payment row
     expect(t).not.toContain('Complete your KYC'); // KYC verified
     // Two verified rows; the link_active row is not listed.
