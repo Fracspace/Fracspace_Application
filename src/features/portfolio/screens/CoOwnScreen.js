@@ -8,7 +8,7 @@ import {Screen, SectionHeader, Text, colors, fonts, spacing} from '@ui';
 import {fetchProperties} from '@legacy/index';
 import {useSession} from '@hooks/useSession';
 import {inr, inrOrText, inrShort} from '@utils/money';
-import {bookableUnowned, earningsSource, holdingsOf, onePerProperty} from '../logic';
+import {bookableUnowned, brandCardsOf, earningsSource, holdingsOf, onePerProperty} from '../logic';
 import {usePortfolio} from '../hooks';
 import {recipeFor, useStampRecipes} from '@features/passport';
 import {BrandCard, DiscoverCard, EmptyPortfolio, ExitNoticeCard, HoldingCard, PassportCard} from '../components/Cards';
@@ -45,7 +45,7 @@ export function CoOwnScreen() {
   const discover = useMemo(() => bookableUnowned(all, ownedIds).slice(0, 8), [all, ownedIds]);
   const investedTotal = holdings.reduce((s, h) => s + h.invested, 0);
   const totals = portfolio?.totals;
-  const cards = portfolio?.segments; // Dreamscape / Fracspace (backend, 30 Dec); null = not sent
+  const cards = brandCardsOf(portfolio?.segments); // Dreamscape + Fracspace cards only when both are held; else the plain list
 
   useEffect(() => {
     if (!all.length) {
@@ -108,7 +108,7 @@ export function CoOwnScreen() {
           </Animated.View>
         ))}
 
-      {/* Without the portfolio cards (older server, or the call failed): today's list. */}
+      {/* One kind only, older server, or the call failed: the plain property list. */}
       {cards?.length ? null : (
         <Animated.View entering={rise(3)}>
           <View style={styles.propsHead}>

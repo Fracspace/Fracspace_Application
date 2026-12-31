@@ -365,6 +365,9 @@ export function portfolioOf(data) {
   };
 }
 
+/** The brand cards to draw: only when the user holds both kinds; one kind (or none sent) keeps the plain property list. */
+export const brandCardsOf = segments => (Array.isArray(segments) && segments.length > 1 ? segments : null);
+
 /** The design's line under each card name on the brand screen. */
 export const BRAND_KICKER = {dreamscape: 'Hotels & resorts', fracspace: 'Co-owned homes'};
 

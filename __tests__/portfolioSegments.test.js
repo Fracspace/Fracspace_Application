@@ -1,4 +1,4 @@
-import {brandView, holdingsIn, holdingsOf, portfolioOf, segmentsOf} from '../src/features/portfolio/logic';
+import {brandView, holdingsIn, holdingsOf, portfolioOf, segmentsOf, brandCardsOf} from '../src/features/portfolio/logic';
 
 const seg = (key, properties, earned, ok = true, extra = {}) => ({key, name: key[0].toUpperCase() + key.slice(1), code: key.slice(0, 2).toUpperCase(), properties, holdings: properties, earned, earnedComplete: ok, ...extra});
 
@@ -76,5 +76,18 @@ describe('portfolio with cards', () => {
     const old = portfolioOf({properties: [{holdingId: 'h1', propertyId: 'p1'}]});
     expect(old.segments).toBeNull();
     expect(holdingsOf([owned[0]], old)[0].segment).toBeNull();
+  });
+});
+
+describe('brandCardsOf', () => {
+  const ds = {key: 'dreamscape', properties: 1};
+  const fs = {key: 'fracspace', properties: 2};
+  it('shows the cards only when both kinds are held', () => {
+    expect(brandCardsOf([ds, fs])).toEqual([ds, fs]);
+  });
+  it('one kind, none, or not sent: the plain list', () => {
+    expect(brandCardsOf([fs])).toBeNull();
+    expect(brandCardsOf([])).toBeNull();
+    expect(brandCardsOf(null)).toBeNull();
   });
 });
